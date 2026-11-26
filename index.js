@@ -1,0 +1,275 @@
+/**
+ * DSH Host plugin: registers the invest-assistant tools and an agent-preset.
+ * @module index
+ */
+import Schema from '@deepseek-ai/schemastery'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import { loadConfig } from './lib/core/config.js'
+import { getStockTicker, renderTickerResults } from './lib/acquisition/ticker.js'
+import { build } from './lib/processing/ingest.js'
+import { runDcfWithLiveFx, fetchFxRate } from './lib/services/dcf.js'
+import { financialDataQuery } from './lib/services/query.js'
+import { financialSegmentQuery } from './lib/segment/segment.js'
+import { filingQa } from './lib/services/qa.js'
+import { download, downloadAndBuild } from './lib/acquisition/download.js'
+import { fcfAnalysis } from './lib/services/fcfAnalysis.js'
+import { companyProfile } from './lib/services/companyProfile.js'
+import { Store } from './lib/store/db.js'
+import { registerWebApi } from './lib/api/webApi.js'
+
+export const name = 'dsh-invest-assistant'
+export const inject = ['tools', 'webServer']
+
+export const Config = Schema.object({
+  home: Schema.string().description('Workspace directory (default: ${DSH_HOME}/invest-assistant/workspace)'),
+  sources: Schema.object({}).description('Data source settings'),
+  query: Schema.object({}).description('Query defaults'),
+  download: Schema.object({}).description('Filing download settings'),
+  llm: Schema.object({}).description('Optional OpenAI-compatible LLM settings'),
+  registerTools: Schema.boolean().default(true).description('Register the invest-assistant tools'),
+  webUi: Schema.boolean().default(true).description('Serve interactive profile page at /invest/ui'),
+}).description('Personal invest assistant (local-first financial data)')
+
+function textOutput(description) {
+  return {
+    schema: { type: 'string', description },
+    render(_args, value) { return [{ type: 'text', text: String(value) }] },
+  }
+}
+
+export function apply(ctx, config) {
+  let disposeWebApi = () => {}
+  // webServer is declared in inject, so activation ordering guarantees it is ready.
+  const webServer = ctx.webServer
+  if (config.webUi !== false && webServer) {
+    try { disposeWebApi = registerWebApi(ctx, config) }
+    catch (err) { ctx.logger?.warn?.('invest-assistant web API failed: ' + String(err?.message ?? err)) }
+  }
+  ctx.effect(() => disposeWebApi)
+  const cfg = () => loadConfig({ home: config.home, raw: {
+    sources: config.sources,
+    query: config.query,
+    download: config.download,
+    llm: config.llm,
+  } })
+
+  if (config.registerTools === false) return
+
+  const toolDefs = [
+    defineTool({
+      name: 'invest_get_stock_ticker',
+      description: '按公司名或代码查询股票代码、交易所、市场大区、公司类型、年报/季报/半年报类型与监管机构。输入如“阿里巴巴”“腾讯”“BABA”。',
+      parameters: {
+        company: { type: 'string', required: true, description: 'Company name or ticker, e.g. 阿里巴巴 / 腾讯 / BABA' },
+        limit: { type: 'number', description: 'Maximum candidates (default 1)' },
+        preferredExchanges: { type: 'string', description: 'Comma-separated exchange preference, e.g. HKG,NASDAQ,NYSE' },
+      },
+      output: textOutput('Markdown table of candidate stocks'),
+      async execute(args) {
+        const result = await getStockTicker(cfg(), args.company, { limit: args.limit ?? 1, preferredExchanges: args.preferredExchanges })
+        if (result.error) return result.error
+        return renderTickerResults(result.results)
+      },
+    }),
+    defineTool({
+      name: 'invest_build',
+      description: '采集指定股票的三大财务报表数据（多期）、归一化入库，并返回幂等采集结果。输入裸代码如 BABA / 00700 / 600519。',
+      parameters: {
+        ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. BABA / 00700 / 600519' },
+        periods: { type: 'number', description: 'Number of reporting periods (default 16)' },
+      },
+      output: textOutput('Build result message'),
+      async execute(args) {
+        const result = await build(cfg(), args.ticker, { periods: args.periods })
+        return result.message + (result.warnings.length ? '\n\n注意：\n- ' + result.warnings.join('\n- ') : '')
+      },
+    }),
+    defineTool({
+      name: 'invest_financial_query',
+      description: '查询个股财务指标，返回“分层指标树 × 期间”的 Markdown 表格。支持中文名/英文名/编码、期间、口径；查询时派生毛利率/净利率/ROE/FCF。',
+      parameters: {
+        ticker: { type: 'string', required: true, description: 'Bare ticker' },
+        metrics: { type: 'string', description: 'Comma-separated metric names/codes, e.g. 毛利率,净利润,REVENUE' },
+        periods: { type: 'string', description: 'Comma-separated periods, e.g. 2025Q1,FY2024' },
+        periodType: { type: 'string', description: 'SINGLE_Q / CUMULATIVE / FY (default SINGLE_Q with adaptive fallback)' },
+        limit: { type: 'number', description: 'Number of recent periods to show (default 6)' },
+        autoBuild: { type: 'boolean', description: 'Auto-fetch and store missing metrics/periods (default true)' },
+      },
+      output: textOutput('Markdown financial data table'),
+      async execute(args) {
+        const result = await financialDataQuery(cfg(), args.ticker, { metrics: args.metrics, periods: args.periods, period_type: args.periodType, limit: args.limit, autoBuild: args.autoBuild })
+        return result.markdown ?? result.error ?? 'No data'
+      },
+    }),
+    defineTool({
+      name: 'invest_segment_query',
+      description: '查询公司分部的收入/成本/毛利/EBITA 等数据，返回“分部 × 指标 × 期间”Markdown 表格；需先下载财报并完成分部提取。',
+      parameters: {
+        ticker: { type: 'string', required: true, description: 'Bare ticker' },
+        periods: { type: 'string', description: 'Comma-separated periods (optional)' },
+        limit: { type: 'number', description: 'Number of recent periods to show (default 6)' },
+        autoBuild: { type: 'boolean', description: 'Auto-extract and store segments when missing (default true)' },
+      },
+      output: textOutput('Markdown segment data table'),
+      async execute(args) {
+        const result = await financialSegmentQuery(cfg(), args.ticker, { periods: args.periods, limit: args.limit, autoBuild: args.autoBuild })
+        return result.markdown
+      },
+    }),
+    defineTool({
+      name: 'invest_filing_qa',
+      description: '基于已下载的本地财报文件回答问题，返回带 [Cn] 引用的答案或检索片段。需先下载财报。',
+      parameters: {
+        question: { type: 'string', required: true, description: 'Natural-language question' },
+        ticker: { type: 'string', description: 'Bare ticker (inferred from question when omitted)' },
+        period: { type: 'string', description: 'Period filter, e.g. 2025Q1 / FY2025' },
+        top_k: { type: 'number', description: 'Number of snippets (default 10)' },
+      },
+      output: textOutput('Answer with citations or ranked snippets'),
+      async execute(args) {
+        const result = await filingQa(cfg(), args.question, { ticker: args.ticker, period: args.period, top_k: args.top_k })
+        return result.answer
+      },
+    }),
+    defineTool({
+      name: 'invest_download',
+      description: '从官方渠道下载财报文件（SEC EDGAR / 披露易 / 巨潮），按市场/ticker 落盘；可接着运行完整采集。',
+      parameters: {
+        ticker: { type: 'string', required: true, description: 'Bare ticker' },
+        types: { type: 'string', description: 'Comma-separated report types (default per market)' },
+        startYear: { type: 'number', description: 'Start year' },
+        endYear: { type: 'number', description: 'End year' },
+        build: { type: 'boolean', description: 'Run full build after download' },
+      },
+      output: textOutput('Download report message'),
+      async execute(args) {
+        const result = args.build
+          ? await downloadAndBuild(cfg(), args.ticker, { types: args.types, startYear: args.startYear, endYear: args.endYear })
+          : await download(cfg(), args.ticker, { types: args.types, startYear: args.startYear, endYear: args.endYear })
+        return result.message + (result.warnings.length ? '\n\n注意：\n- ' + result.warnings.join('\n- ') : '')
+      },
+    }),
+    defineTool({
+      name: 'invest_metrics',
+      description: '列出标准财务指标目录（code、中文名、别名、层级、派生标记），可按报表过滤。',
+      parameters: {
+        statement: { type: 'string', description: 'income / balance / cashflow / derived' },
+      },
+      output: textOutput('Metric catalog text'),
+      async execute(args) {
+        return cfg().catalog.render(args.statement)
+      },
+    }),
+    defineTool({
+      name: 'invest_sql',
+      description: '对本地财务 SQLite 库执行只读 SELECT 查询，返回 JSON 行；供验收与调试。',
+      parameters: {
+        sql: { type: 'string', required: true, description: 'Read-only SQL SELECT statement' },
+      },
+      output: textOutput('JSON rows'),
+      async execute(args) {
+        const sql = String(args.sql ?? '').trim()
+        if (!/^(select|with)\b/i.test(sql)) return 'invest_sql failed: only SELECT/WITH statements are allowed'
+        const store = new Store(cfg().paths.db)
+        try { return JSON.stringify(store.raw(sql), null, 2) }
+        catch (err) { return 'invest_sql failed: ' + String(err?.message ?? err) }
+        finally { store.close() }
+      },
+    }),
+    defineTool({
+      name: 'invest_dcf',
+      description: 'DCF 估值：基于本地三大表历史数据（或用户自定义参数）构建 5 年 DCF 模型，支持覆盖无风险利率、债务利率、收入增长率、EBITA 率、WACC、永续增长率、 Beta、税率、CapEx 等，返回 WACC、自由现金流、估值汇总与敏感性表。',
+      parameters: {
+        ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. BABA / 00700 / 600519' },
+        riskFreeRate: { type: 'string', description: 'Risk-free rate, e.g. 2.5% or 0.025 (default by currency)' },
+        interestRate: { type: 'string', description: 'Pre-tax cost of debt / interest rate, e.g. 4.5%' },
+        revenueGrowth: { type: 'string', description: 'FY1 revenue growth, e.g. 10% (decays 0.3%/yr)' },
+        ebitaMargin: { type: 'string', description: 'EBIT/EBITA margin, e.g. 15%' },
+        daPct: { type: 'string', description: 'D&A as % of revenue' },
+        capexPct: { type: 'string', description: 'CapEx as % of revenue' },
+        taxRate: { type: 'string', description: 'Tax rate, e.g. 25%' },
+        beta: { type: 'number', description: 'Beta for CAPM (default 1.2)' },
+        erp: { type: 'string', description: 'Equity risk premium, e.g. 6.5%' },
+        wacc: { type: 'string', description: 'Explicit WACC override, e.g. 9%' },
+        terminalGrowth: { type: 'string', description: 'Terminal growth rate, e.g. 2.5%' },
+        netDebt: { type: 'number', description: 'Net debt in reporting currency million (default from store)' },
+        shares: { type: 'number', description: 'Diluted shares outstanding in millions' },
+        stockPrice: { type: 'number', description: 'Current stock price in trading currency' },
+        revenue: { type: 'number', description: 'Base revenue in reporting currency million (default latest FY from store)' },
+        fxRate: { type: 'number', description: '1 trading currency = X reporting currency' },
+        scenario: { type: 'string', description: 'bear / base / bull (default base)' },
+        years: { type: 'number', description: 'Projection years (default 5)' },
+        currency: { type: 'string', description: 'Reporting currency, e.g. CNY / USD / HKD' },
+        sensitivity: { type: 'boolean', description: 'Include sensitivity tables (default true)' },
+      },
+      output: textOutput('DCF valuation Markdown report'),
+      async execute(args) {
+        const p = { ...args }
+        if (args.interestRate !== undefined) { p.preTaxKd = args.interestRate; delete p.interestRate }
+        try {
+          return (await runDcfWithLiveFx(cfg(), args.ticker, p)).markdown
+        } catch (err) {
+          return `invest_dcf failed: ${String(err?.message ?? err)}`
+        }
+      },
+    }),
+    defineTool({
+      name: 'invest_company_profile',
+      description: '公司财务档案：按 view.md 生成收入利润/现金债务/股东回报三板块，含最近季度关键指标+同比、最近N季度趋势（折线图数据）、分部数据、FCF变化分析与股东回报历史。自动适配美股/港股/A股。',
+      parameters: {
+        ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. 00700 / BABA / 600519' },
+        quarter: { type: 'string', description: 'Latest quarter, e.g. 2026Q3 (default: latest)' },
+        quarters: { type: 'number', description: 'Number of recent quarters for trends (default 16)' },
+        years: { type: 'number', description: 'Number of recent years for shareholder returns (default 8)' },
+        year: { type: 'string', description: 'Base year for returns, e.g. FY2025 (default: latest)' },
+        fcfAnalysis: { type: 'boolean', description: 'Include FCF change analysis (default true)' },
+        html: { type: 'boolean', description: 'Generate interactive HTML dossier (period selector, table/line-chart switch)' },
+      },
+      output: textOutput('Markdown company dossier plus HTML path when requested'),
+      async execute(args) {
+        try {
+          const result = await companyProfile(cfg(), args.ticker, { quarter: args.quarter, quarters: args.quarters, years: args.years, year: args.year, fcfAnalysis: args.fcfAnalysis, html: args.html })
+          if (!result.ok) return result.error
+          return result.htmlPath ? result.markdown + '\n\n交互版档案已生成：' + result.htmlPath : result.markdown
+        } catch (err) {
+          return 'invest_company_profile failed: ' + String(err?.message ?? err)
+        }
+      },
+    }),
+    defineTool({
+      name: 'invest_fcf_analysis',
+      description: 'FCF变化组成分析：按经营/投资/融资三大现金流同比净额变化、现金来源与去向、三表钩稽，归因某公司FCF变化；自动适配美股/港股/A股。输入裸代码如 00700 / BABA / 600519。',
+      parameters: {
+        ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. 00700 / BABA / 600519' },
+        period: { type: 'string', description: 'Analysis period, e.g. 2026Q3 (default: latest)' },
+        basePeriod: { type: 'string', description: 'YoY base period, e.g. 2025Q3 (default: same quarter last year)' },
+        periodType: { type: 'string', description: 'SINGLE_Q / CUMULATIVE (default SINGLE_Q)' },
+      },
+      output: textOutput('Markdown FCF change-composition report with three-statement articulation'),
+      async execute(args) {
+        try {
+          const result = await fcfAnalysis(cfg(), args.ticker, { period: args.period, basePeriod: args.basePeriod, periodType: args.periodType })
+          return result.ok ? result.report : result.error
+        } catch (err) {
+          return 'invest_fcf_analysis failed: ' + String(err?.message ?? err)
+        }
+      },
+    }),
+    defineTool({
+      name: 'invest_fx_rate',
+      description: '获取实时汇率（1 交易币种 = X 报表币种），来源新浪财经开放接口，用于 DCF 估值的币种换算。',
+      parameters: {
+        from: { type: 'string', required: true, description: 'From currency, e.g. USD' },
+        to: { type: 'string', required: true, description: 'To currency, e.g. CNY' },
+      },
+      output: textOutput('Live FX rate with source'),
+      async execute(args) {
+        const r = await fetchFxRate(args.from, args.to)
+        if (!r) return 'invest_fx_rate failed: all FX sources unavailable'
+        return '1 ' + String(args.from).toUpperCase() + ' = ' + r.rate.toFixed(6) + ' ' + String(args.to).toUpperCase() + ' (' + r.source + ')'
+      },
+    }),
+  ]
+
+  for (const def of toolDefs) ctx.tools.register(def)
+}

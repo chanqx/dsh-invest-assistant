@@ -1,0 +1,83 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { registerWebApi, buildAllData } from '../lib/api/webApi.js'
+import { loadConfig } from '../lib/core/config.js'
+
+test('webApi: registers health, profile and ui routes', () => {
+  const routes = new Map()
+  const ctx = {
+    webServer: {
+      register(route) { routes.set(route.path, route); return () => routes.delete(route.path) },
+    },
+    effect(fn) { fn() },
+    logger: { warn() {} },
+  }
+  const dispose = registerWebApi(ctx, { home: '../invest-assistant-workspace' })
+  assert.deepEqual([...routes.keys()].sort(), ['/invest/api/health', '/invest/api/profile', '/invest/ui'])
+  dispose()
+  assert.equal(routes.size, 0)
+})
+
+test('webApi: health returns ok JSON', async () => {
+  const routes = new Map()
+  const ctx = {
+    webServer: { register(route) { routes.set(route.path, route); return () => {} } },
+    effect() {},
+    logger: { warn() {} },
+  }
+  registerWebApi(ctx, { home: '../invest-assistant-workspace' })
+  const res = await routes.get('/invest/api/health').resource(new Request('http://x/invest/api/health'))
+  const body = await res.json()
+  assert.equal(res.status, 200)
+  assert.equal(body.ok, true)
+})
+
+test('webApi: ui page includes ticker input and build button', async () => {
+  const routes = new Map()
+  const ctx = {
+    webServer: { register(route) { routes.set(route.path, route); return () => {} } },
+    effect() {},
+    logger: { warn() {} },
+  }
+  registerWebApi(ctx, { home: '../invest-assistant-workspace' })
+  const res = await routes.get('/invest/ui').resource(new Request('http://x/invest/ui'))
+  const html = await res.text()
+  assert.match(html, /id="tickerInput"/)
+  assert.match(html, /id="searchBtn"/)
+  assert.match(html, /id="buildBtn"/)
+  assert.match(html, /id="trendModal"/)
+  assert.match(html, /echarts/)
+})
+
+test('webApi: profile route builds and returns full profile', async () => {
+  const routes = new Map()
+  const ctx = {
+    webServer: { register(route) { routes.set(route.path, route); return () => {} } },
+    effect() {},
+    logger: { warn() {} },
+  }
+  registerWebApi(ctx, { home: '../invest-assistant-workspace' })
+  const res = await routes.get('/invest/api/profile').resource(
+    new Request('http://x/invest/api/profile?ticker=00700&quarters=8&years=5'),
+  )
+  const body = await res.json()
+  assert.equal(body.ok, true)
+  assert.ok(body.profile.revenueProfit.keyMetrics.length > 0)
+  assert.ok(body.profile.cashDebt.keyMetrics.length > 0)
+  assert.ok(body.profile.shareholderReturns.trend.length > 0)
+  assert.ok(body.profile.cashDebt.fcfChange.markdown.includes('经营现金流'))
+})
+
+test('webApi: missing ticker returns 400', async () => {
+  const routes = new Map()
+  const ctx = {
+    webServer: { register(route) { routes.set(route.path, route); return () => {} } },
+    effect() {},
+    logger: { warn() {} },
+  }
+  registerWebApi(ctx, { home: '../invest-assistant-workspace' })
+  const res = await routes.get('/invest/api/profile').resource(new Request('http://x/invest/api/profile'))
+  assert.equal(res.status, 400)
+  const body = await res.json()
+  assert.equal(body.ok, false)
+})

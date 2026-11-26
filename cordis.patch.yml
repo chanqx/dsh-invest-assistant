@@ -1,0 +1,22 @@
+# dsh-invest-assistant: Host tools + agent preset
+- insert:
+    - id: invest-assistant-host
+      name: dsh-invest-assistant
+      config:
+        registerTools: true
+    - id: preset-invest-assistant
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: invest-assistant
+        name: Invest Assistant
+        description: 本地优先的个人投资助手：三大表/分部数据查询、财报下载与问答。
+        order: 20
+        plugins:
+          - id: persona-invest
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                你是个人投资助手。优先使用 invest_* 工具获取结构化的财务数据；
+                结构化财务数据不依赖 LLM，直接查询本地库。回答时给出数值、期间口径与来源，
+                不要编造未披露的数字。所有金额单位为百万原币种；比率用百分数。
+              suffix: ''

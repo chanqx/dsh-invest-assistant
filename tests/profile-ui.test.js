@@ -1,0 +1,90 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import vm from 'node:vm'
+import { renderInteractivePage } from '../lib/view/interactiveHtml.js'
+import { loadConfig } from '../lib/core/config.js'
+import { buildRichProfile } from '../lib/services/profileData.js'
+
+function clientScope() {
+  const html = renderInteractivePage(null, 't')
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
+  let main = scripts[scripts.length - 1]
+  main += '\n;globalThis.__T={pkey,ascBy,ppTag,compBase,returnsTree,segmentTree,setRich:(v)=>{S.rich=v},setN:(v)=>{N=v},setComp:(v)=>{S.comp=v}};'
+  const noop = () => {}
+  const el = () => ({ style: {}, classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, addEventListener: noop, innerHTML: '', textContent: '', value: '', querySelector: () => null, dataset: {} })
+  const document = { querySelector: () => el(), querySelectorAll: () => [], addEventListener: noop }
+  const ctx = { document, window: { addEventListener: noop }, location: { protocol: 'http:', origin: 'http://x' }, fetch: noop, console, setTimeout }
+  ctx.globalThis = ctx
+  vm.createContext(ctx)
+  new vm.Script(main).runInContext(ctx)
+  return ctx.__T
+}
+
+test('trend x-axis is chronological oldest -> newest', () => {
+  const T = clientScope()
+  const sorted = ['2026Q2', '2025Q4', '2026Q1', '2024Q3'].sort((a, b) => T.pkey(a) - T.pkey(b))
+  assert.deepEqual(sorted, ['2024Q3', '2025Q4', '2026Q1', '2026Q2'])
+  // FY sorts after the quarters of the same year.
+  assert.ok(T.pkey('FY2025') > T.pkey('2025Q4'))
+})
+
+test('ratio metrics use percentage-point YoY (never 0%)', () => {
+  const T = clientScope()
+  const tag = T.ppTag(-0.65)
+  assert.match(tag, /0\.65pp/)
+  assert.match(tag, /down/)
+  assert.equal(T.ppTag(null), '<span class="yoy none">同比 —</span>')
+})
+
+test('composition group routing keeps statement scopes separate', () => {
+  const T = clientScope()
+  assert.equal(T.compBase('section:income'), 'income')
+  assert.equal(T.compBase('section:segment'), 'segment')
+  assert.equal(T.compBase('section:returns'), 'returns')
+  assert.equal(T.compBase('section:cashflow'), 'cashflow')
+  assert.equal(T.compBase('OPERATING_CF'), 'cashflow')
+  assert.equal(T.compBase('TOTAL_ASSETS'), 'cashflow')
+  assert.equal(T.compBase('REVENUE'), 'income')
+})
+
+test('composition trees respect statement scoping', async () => {
+  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+  const rich = await buildRichProfile(config, '00700', { quarters: 16, years: 8 })
+  assert.ok(rich.ok, 'profile must build')
+  const incomeCodes = rich.compositions.income.map((n) => n.code)
+  const balanceCodes = rich.compositions.balance.map((n) => n.code)
+  const cashCodes = rich.compositions.cashflow.map((n) => n.code)
+  assert.ok(incomeCodes.includes('REVENUE'))
+  assert.ok(incomeCodes.includes('GROSS_MARGIN'))
+  assert.ok(incomeCodes.includes('OPERATING_MARGIN'))
+  // Income composition holds no balance-sheet / cash-flow items.
+  assert.ok(!incomeCodes.includes('TOTAL_ASSETS'))
+  assert.ok(!incomeCodes.includes('OPERATING_CF'))
+  // Free-cash-flow composition holds balance sheet AND cash flow.
+  assert.ok(cashCodes.includes('TOTAL_ASSETS'))
+  assert.ok(cashCodes.includes('OPERATING_CF'))
+  assert.ok(balanceCodes.length > 0)
+})
+
+test('segment cards expose top-level segments only', async () => {
+  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+  const rich = await buildRichProfile(config, 'BABA', { quarters: 16, years: 8 })
+  assert.ok(rich.ok)
+  const codes = rich.segmentCards.map((c) => c.segmentCode)
+  assert.deepEqual(codes.sort(), ['AI_LAB', 'CLOUD_INTELLIGENCE', 'INTERNATIONAL_DIGITAL_COMMERCE', 'TAOBAO_TMALL'])
+  // The hierarchy is still available for the composition modal.
+  const levels = new Set(rich.segmentComposition.segments.map((s) => s.level))
+  assert.ok(levels.has(1) && levels.has(2) && levels.has(3))
+})
+
+test('shareholder-return series are annual and oldest -> newest', async () => {
+  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+  const rich = await buildRichProfile(config, '00700', { quarters: 16, years: 8 })
+  const buyback = rich.returns.find((r) => r.code === 'buyback')
+  assert.ok(buyback)
+  const periods = buyback.series.map((s) => s.period)
+  assert.ok(periods.every((p) => /^FY\d{4}$/.test(p)))
+  assert.deepEqual(periods, [...periods].sort())
+  assert.ok(periods.length <= 8)
+})

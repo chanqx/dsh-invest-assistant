@@ -1,0 +1,85 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { deriveSegmentQuarters, aggregateChildMetrics, filterSegmentPeriodTypes, SEGMENT_RULES } from '../lib/segment/segmentDerive.js'
+import { reportNaturalPeriod } from '../lib/segment/segment.js'
+import { extractSegmentTxt } from '../lib/segment/segmentTxt.js'
+import { loadConfig, loadExtractionConfig } from '../lib/core/config.js'
+
+test('deriveSegmentQuarters: Q3 = QTD9 - QTD6, never overwrites direct values', () => {
+  const values = [
+    { metric_code: 'REVENUE', fiscal_period: '2025QTD6', value: 100, ticker: 'T', segment_code: 'S' },
+    { metric_code: 'REVENUE', fiscal_period: '2025QTD9', value: 160, ticker: 'T', segment_code: 'S' },
+    { metric_code: 'REVENUE', fiscal_period: '2025Q3', value: 999, ticker: 'T', segment_code: 'S' },
+  ]
+  const n = deriveSegmentQuarters(values)
+  assert.equal(n, 0) // direct Q3 exists -> no overwrite
+})
+
+test('deriveSegmentQuarters: derives Q3 when absent and marks DERIVED/60', () => {
+  const values = [
+    { metric_code: 'REVENUE', fiscal_period: '2025QTD6', value: 100, ticker: 'T', segment_code: 'S' },
+    { metric_code: 'REVENUE', fiscal_period: '2025QTD9', value: 160, ticker: 'T', segment_code: 'S' },
+  ]
+  assert.equal(deriveSegmentQuarters(values), 1)
+  const d = values.find((r) => r.fiscal_period === '2025Q3')
+  assert.equal(d.value, 60)
+  assert.equal(d.source, 'DERIVED')
+  assert.equal(d.confidence, 60)
+})
+
+test('deriveSegmentQuarters: chain Q2/Q3/Q4 rules in order', () => {
+  assert.deepEqual(SEGMENT_RULES, [['Q2','QTD6','Q1'], ['Q3','QTD9','QTD6'], ['Q4','FY','QTD9']])
+  const values = [
+    { metric_code: 'REVENUE', fiscal_period: '2025Q1', value: 40, ticker: 'T', segment_code: 'S' },
+    { metric_code: 'REVENUE', fiscal_period: '2025QTD6', value: 100, ticker: 'T', segment_code: 'S' },
+  ]
+  assert.equal(deriveSegmentQuarters(values), 1)
+  assert.equal(values.find((r) => r.fiscal_period === '2025Q2').value, 60)
+})
+
+test('aggregateChildMetrics: parent only when it has no direct metrics', () => {
+  const segments = [
+    { segment_code: 'P', parent_code: null },
+    { segment_code: 'C1', parent_code: 'P' },
+    { segment_code: 'C2', parent_code: 'P' },
+  ]
+  const values = [
+    { segment_code: 'C1', metric_code: 'REVENUE', fiscal_period: '2025Q1', value: 10, ticker: 'T' },
+    { segment_code: 'C2', metric_code: 'REVENUE', fiscal_period: '2025Q1', value: 20, ticker: 'T' },
+  ]
+  assert.equal(aggregateChildMetrics(segments, values), 1)
+  const parent = values.find((r) => r.segment_code === 'P')
+  assert.equal(parent.value, 30)
+  assert.equal(parent.source, 'AGGREGATED')
+})
+
+test('filterSegmentPeriodTypes keeps Q periods, drops QTD', () => {
+  const values = [
+    { fiscal_period: '2025Q1' }, { fiscal_period: '2025QTD6' }, { fiscal_period: 'FY2025' },
+  ]
+  const out = filterSegmentPeriodTypes(values, ['Q1', 'Q2', 'Q3', 'Q4'])
+  assert.equal(out.length, 2)
+})
+
+test('reportNaturalPeriod: HKEX sidecar naming', () => {
+  assert.equal(reportNaturalPeriod('2026_1118_2026111800448.txt', 12), '2026Q3')
+  assert.equal(reportNaturalPeriod('2023_0322_2023032200281.txt', 12), 'FY2022')
+})
+
+test('segmentTxt: extracts 00700 revenue and gross profit tables', () => {
+  const cfg = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+  const recs = extractSegmentTxt(cfg.paths.reports + '/00700')
+  const q3 = recs.find((r) => r.period === '2026Q3')
+  assert.ok(q3)
+  assert.equal(q3.revenue.VAS, 98326)
+  assert.equal(q3.grossProfit.VAS, 63017)
+})
+
+test('config: BABA / 00700 / 83690 extraction configs load with segments', () => {
+  const cfg = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+  for (const t of ['BABA', '00700', '83690']) {
+    const c = loadExtractionConfig(cfg, t)
+    assert.ok(c, t + ' config missing')
+    assert.ok(c.segments.length > 0, t + ' has no segments')
+  }
+})

@@ -1,0 +1,32 @@
+# Invest Assistant — 个人投资助手
+
+使用本技能前，先确认 DSH 已加载 dsh-invest-assistant 组合包。所有能力通过 invest_* 工具提供。
+
+## 工具
+
+| 工具 | 用途 |
+| --- | --- |
+| invest_get_stock_ticker | 公司名/代码 → 候选股票（交易所、市场、财报类型、监管机构） |
+| invest_build | 采集三大表 N 期数据，归一化入库（幂等） |
+| invest_financial_query | 分层指标 × 期间表格；支持别名、派生比率、FCF、口径 |
+| invest_segment_query | 分部 × 指标 × 期间表格（需先下载财报） |
+| invest_filing_qa | 基于本地财报文件检索问答，带 [Cn] 引用 |
+| invest_download | 官方渠道下载财报（SEC/披露易/巨潮） |
+| invest_dcf | DCF 估值：可配置无风险利率/债务利率/收入增长/EBITA 率/WACC 等，输出 WACC、FCF、估值与敏感性表 |
+| invest_metrics | 指标目录 |
+| invest_sql | 只读 SQL 验收 |
+
+## 标准工作流
+
+1. 用户问"X 的股票代码/财报类型" → invest_get_stock_ticker。
+2. 用户问财务数据 → invest_financial_query；本地无数据时会自动补采一次。
+3. 用户问分部数据 → invest_download(types=ANNUAL,10-Q 等) → invest_build（best-effort 分部提取）→ invest_segment_query。
+4. 用户问财报细节（回购/分红/口径） → invest_download → invest_filing_qa。
+5. 用户要求导出或核对原始数值 → invest_sql。
+
+## 回答规范
+
+- 每个数值带期间标签（2025Q1 / FY2025）和口径（单季/累计/年报）。
+- 金额单位：百万原币种；比率：%；缺失用 —，不要推测。
+- 财报问答要标注 [Cn] 引用（文件名 + 行号）。
+- 离线演示：默认使用随包分发的东方财富录制 JSON（fixtures/statements/）。

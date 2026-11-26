@@ -1,0 +1,40 @@
+{
+  "companies": {
+    "BABA": [
+      {
+        "code": "ICS_CAPEX",
+        "keywords": "资本开支",
+        "hint": "现金流口径的资本开支。"
+      },
+      {
+        "code": "SHARE_BUYBACK",
+        "keywords": "Share Repurchase",
+        "hint": "股份回购实际支出。"
+      }
+    ],
+    "00700": [
+      {
+        "code": "ICS_CAPEX",
+        "keywords": "资本开支",
+        "hint": "现金流口径的资本开支。"
+      },
+      {
+        "code": "SHARE_BUYBACK",
+        "keywords": "購回的股份",
+        "hint": "股份回购实际支出。"
+      },
+      {
+        "code": "DIVIDENDS_PAID",
+        "keywords": "該等股息",
+        "hint": "股息实际支持。"
+      }
+    ],
+    "GOOG": [
+      {
+        "code": "ICS_CAPEX",
+        "keywords": "资本开支",
+        "hint": "现金流口径的资本开支。"
+      }
+    ]
+  }
+}

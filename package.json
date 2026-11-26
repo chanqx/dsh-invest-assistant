@@ -1,0 +1,39 @@
+{
+  "name": "dsh-invest-assistant",
+  "version": "0.5.0",
+  "description": "Personal invest assistant: local-first financial statements, segments, filing QA for DSH",
+  "type": "module",
+  "main": "index.js",
+  "private": true,
+  "files": [
+    "index.js",
+    "icon.svg",
+    "lib",
+    "config",
+    "skills",
+    "locale",
+    "cordis.patch.yml",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./lib/*": "./lib/*",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/schemastery": "~3.19.0"
+  },
+  "engines": {
+    "dsh": ">=0.2.0 <0.3.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
