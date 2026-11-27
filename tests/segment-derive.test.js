@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deriveSegmentQuarters, aggregateChildMetrics, filterSegmentPeriodTypes, SEGMENT_RULES } from '../lib/domain/segment/segmentDerive.js'
 import { reportNaturalPeriod } from '../lib/domain/segment/service.js'
-import { extractSegmentTxt } from '../lib/domain/segment/segmentTxt.js'
+import { canonicalFileName, dateFromFileName } from '../lib/infra/segment/engine.js'
 import { loadConfig, loadExtractionConfig } from '../lib/core/config.js'
 
 test('deriveSegmentQuarters: Q3 = QTD9 - QTD6, never overwrites direct values', () => {
@@ -66,13 +66,13 @@ test('reportNaturalPeriod: HKEX sidecar naming', () => {
   assert.equal(reportNaturalPeriod('2023_0322_2023032200281.txt', 12), 'FY2022')
 })
 
-test('segmentTxt: extracts 00700 revenue and gross profit tables', () => {
-  const cfg = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-  const recs = extractSegmentTxt(cfg.paths.reports + '/00700')
-  const q3 = recs.find((r) => r.period === '2026Q3')
-  assert.ok(q3)
-  assert.equal(q3.revenue.VAS, 98326)
-  assert.equal(q3.grossProfit.VAS, 63017)
+test('segment engine: staging rewrites legacy/EM names into <TICKER>_<date>_<TYPE>', () => {
+  assert.equal(dateFromFileName('2023_0322_2023032200281.pdf'), '2023-03-22')
+  assert.equal(dateFromFileName('EM_20260929_AN202609291829976701.pdf'), '2026-09-29')
+  assert.equal(canonicalFileName('00700', '/x/2023_0322_2023032200281.pdf'), '00700_2023-03-22_ANNUAL.pdf')
+  assert.equal(canonicalFileName('00700', '/x/EM_20260929_AN202609291829976701.pdf'), '00700_2026-09-29_QUARTERLY.pdf')
+  // Already canonical names pass through untouched.
+  assert.equal(canonicalFileName('BABA', '/x/BABA_2026-09-22_10-Q.html'), 'BABA_2026-09-22_10-Q.html')
 })
 
 test('config: BABA / 00700 / 83690 extraction configs load with segments', () => {

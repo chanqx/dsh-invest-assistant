@@ -6,7 +6,6 @@ import { renderInteractivePage } from '../lib/interaction/view/interactiveHtml.j
 import { loadConfig } from '../lib/core/config.js'
 import { buildRichProfile } from '../lib/application/profileData.js'
 import { deriveMissingFirstQuarter } from '../lib/domain/segment/segmentDerive.js'
-import { extractSegmentTxt } from '../lib/domain/segment/segmentTxt.js'
 
 /** Period order helper (same rule as the page's pkey). */
 function pkeyOf(period) {
@@ -66,16 +65,7 @@ test('deriveMissingFirstQuarter skips incomplete quarter sets', () => {
   assert.equal(deriveMissingFirstQuarter(values), 0)
 })
 
-test('segmentTxt reads both the quarter table and the full-year table', () => {
-  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-  const recs = extractSegmentTxt(config.paths.reports + '/00700')
-  const q2 = recs.find((r) => r.period === '2024Q2')
-  const fy = recs.find((r) => r.period === 'FY2024')
-  assert.ok(q2 && fy, 'quarter and full-year blocks must both be present')
-  assert.equal(q2.revenue.VAS, 78822)
-  assert.equal(fy.revenue.VAS, 319168)
-  assert.equal(fy.fy, true)
-})
+
 
 test('YoY axis caps outliers so one quarter cannot flatten the chart', () => {
   const T = clientScope()

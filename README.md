@@ -165,10 +165,10 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 
 ## 分部数据提取（参考 iagent segment-financial-report）
 
-- lib/domain/segment/service.js 的解析路径参考 Python skill 实现修复：
-  - 期间短语支持 "three/six/nine months ended Month DD, YYYY"（优先于裸日期），并支持 HKEX  sidecar 命名 <yyyy>_<MMdd>_<id>.txt。
-  - 单周期表（无期间列）回退：取每行首个数值作为当期值（SEC 新闻稿常见 [当期, 同期, 同比%] 重复列）。
-  - TXT sidecar 走专用 segmentTxt.js 解析器（支持 SEGMENTS_AS_ROWS 的 flattened PDF 表）。
+- 分部解析走 vendored Python 引擎（scripts/segments/，来自 iagent segment-financial-report skill），完全由 config/extraction/<TICKER>.json 驱动（segments / metricMappingRules / pdfColumnMappings），JS 侧不含任何分部名硬编码。
+  - lib/infra/segment/engine.js 负责解释器发现（复用 PDF venv）、文件名 staging（把 `EM_20260929_*.pdf` / `2023_0322_*.pdf` 规范成 `<TICKER>_<date>_<TYPE>.<ext>`，引擎据此推断报告期）与 execFile 调用。
+  - 退出码 2 表示「财报里没有分部表」，按无数据处理而不报错。
+  - HTML 财报仍走进程内 `extractFromHtml`（config 驱动，无硬编码分部名）。
   - 采集后按参考规则派生单季（Q2=QTD6−Q1、Q3=QTD9−QTD6、Q4=FY−QTD9，source=DERIVED/confidence=60），父分部无直接数据时从子分部聚合，再按 includePeriodTypes 过滤。
   - 映射与勾稽结果写入 fin.db（fin_segment / fin_segment_value），持久化复用。
 - 校验：BABA 与 00700 已能提取分部数据；83690 因披露易下载器未解析到 PDF 链接，暂无财报文件，给出明确诊断（配置已加载）。
