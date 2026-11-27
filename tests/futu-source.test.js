@@ -8,7 +8,7 @@ import path from 'node:path'
 // tiny fake provider script that mimics iagent's stdout summary + file write.
 test('futu provider parses a stdout summary with an output file path', async () => {
   const { loadConfig } = await import('../lib/core/config.js')
-  const { fetchStatements } = await import('../lib/acquisition/source.js')
+  const { fetchStatements } = await import('../lib/infra/futu/statements.js')
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'futu-src-'))
   const outJson = path.join(tmp, 'tsm_statements.json')

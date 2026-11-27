@@ -5,7 +5,7 @@
   python eastmoney_filings.py --ticker 00700 --workspace <ws> [--years 2023-2026] [--type pdf|txt|both]
 输出：JSON 摘要到最后一行 stdout。
 """
-import argparse, json, os, re, sys, time, urllib.parse, urllib.request
+import argparse, json, os, random, re, sys, time, urllib.parse, urllib.request
 
 try:
     import pymupdf as _fitz  # PyMuPDF: reliable CJK extraction
@@ -19,19 +19,53 @@ LIST_API = 'https://np-anotice-stock.eastmoney.com/api/security/ann'
 CONTENT_API = 'https://np-cnotice-stock.eastmoney.com/api/content/ann'
 UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0 Safari/537.36'
 
+# ---- 疲劳度控制：防止被东方财富拦截 ----
+class _RateLimiter:
+    """Minimum interval between requests + exponential backoff on failure.
+
+    东方财富对突发请求会返回空列表 / 反爬挑战，故：
+    - 任意两次 HTTP 请求之间至少间隔 MIN_INTERVAL 秒；
+    - 失败（超时 / 非 2xx / 空数据）按 2^n 指数退避并叠加抖动，最长 MAX_BACKOFF 秒。
+    """
+    MIN_INTERVAL = 1.0
+    BASE_BACKOFF = 2.0
+    MAX_BACKOFF = 60.0
+
+    def __init__(self):
+        self._last = 0.0
+
+    def wait(self):
+        now = time.monotonic()
+        gap = self.MIN_INTERVAL - (now - self._last)
+        if gap > 0:
+            time.sleep(gap)
+        self._last = time.monotonic()
+
+    def backoff(self, attempt):
+        delay = min(self.BASE_BACKOFF ** attempt, self.MAX_BACKOFF)
+        time.sleep(delay + random.random())
+
+
+_RATE = _RateLimiter()
+
+
 # 财报公告标题关键词（繁体/简体）
-FIN_KEYWORDS = ['业绩公告','業績公告','业绩公布','業績公佈','年报','年報','年度报告','年度報告',
-                '中期报告','中期報告','季度报告','季度報告','財報','财报']
+# 财报公告标题必须包含「业绩」字样（繁体/简体），其余公告（如减持、人事变动）一律过滤。
+FIN_KEYWORDS = ['业绩', '業績']
 
 def _get(url, referer='https://data.eastmoney.com/'):
     req = urllib.request.Request(url, headers={'User-Agent': UA, 'Referer': referer})
     last = None
-    for attempt in range(3):
+    for attempt in range(4):
+        _RATE.wait()
         try:
-            return urllib.request.urlopen(req, timeout=30).read()
+            body = urllib.request.urlopen(req, timeout=30).read()
+            if not body:
+                raise RuntimeError('empty response body (rate-limited?)')
+            return body
         except Exception as e:
             last = e
-            time.sleep(1 + attempt)
+            _RATE.backoff(attempt)
     raise last
 
 def list_announcements(ticker, start_year, end_year, page_size=50):
@@ -54,7 +88,6 @@ def list_announcements(ticker, start_year, end_year, page_size=50):
         total = (data.get('data') or {}).get('total_hits', 0) or 0
         if page * page_size >= total or page > 20: break
         page += 1
-        time.sleep(0.2)
     return out
 
 def fetch_content(art_code):
@@ -71,7 +104,6 @@ def fetch_content(art_code):
         if not c: break
         parts.append(c)
         if page >= int(data.get('page_size') or 1): break
-        time.sleep(0.8)
     return '\n'.join(parts)
 
 def fetch_pdf(art_code):
@@ -139,7 +171,7 @@ def main():
                             pass  # TXT sidecar is best-effort
         except Exception as e:
             errors.append({'art_code':code, 'error':str(e)[:150]})
-        time.sleep(1.5)  # be polite: content API rate-limits burst requests
+        # 疲劳度控制已由 _RateLimiter 统一执行（每次请求前强制最小间隔）
     print(json.dumps({'ticker':args.ticker,'announcements':len(anns),'written':len(written),'errors':errors[:10]}, ensure_ascii=False))
 
 if __name__ == '__main__':

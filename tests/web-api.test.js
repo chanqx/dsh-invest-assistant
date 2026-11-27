@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { registerWebApi, buildAllData } from '../lib/api/webApi.js'
+import { registerWebApi, buildAllData } from '../lib/interaction/api/webApi.js'
 import { loadConfig } from '../lib/core/config.js'
 
 test('webApi: registers health, profile and ui routes', () => {

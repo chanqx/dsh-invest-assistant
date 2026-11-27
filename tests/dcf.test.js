@@ -4,9 +4,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { loadConfig } from '../lib/core/config.js'
-import { Store } from '../lib/store/db.js'
-import { build } from '../lib/processing/ingest.js'
-import { parsePercent, computeWacc, computeDcf, runDcf, buildSensitivityTables, fetchFxRate } from '../lib/services/dcf.js'
+import { Store } from '../lib/infra/db/store.js'
+import { build } from '../lib/domain/statement/service.js'
+import { parsePercent, computeWacc, computeDcf, runDcf, buildSensitivityTables, fetchFxRate } from '../lib/application/dcf.js'
 
 function tempHome() { return fs.mkdtempSync(path.join(os.tmpdir(), 'dcf-test-')) }
 function fixture() {
@@ -79,10 +79,8 @@ test('Sensitivity center equals base implied price', () => {
 
 test('runDcf uses local history and user overrides, renders report', async () => {
   const home = tempHome()
-  fs.mkdirSync(path.join(home, 'fixtures'), { recursive: true })
-  fs.writeFileSync(path.join(home, 'fixtures', 'AAPL_statements.json'), JSON.stringify(fixture()))
-  const config = loadConfig({ home, raw: { sources: { provider: 'fixture', fixtureDir: path.join(home, 'fixtures') } } })
-  await build(config, 'AAPL')
+  const config = loadConfig({ home })
+  await build(config, 'AAPL', { fetcher: async () => ({ data: fixture(), provider: 'futu' }) })
   const result = runDcf(config, 'AAPL', { shares: 100, stockPrice: 10, riskFreeRate: '4%', interestRate: '5%', revenueGrowth: '10%', ebitaMargin: '12%' })
   assert.ok(result.markdown.includes('DCF 估值'))
   assert.ok(result.markdown.includes('无风险利率'))

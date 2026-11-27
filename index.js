@@ -5,18 +5,18 @@
 import Schema from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { loadConfig } from './lib/core/config.js'
-import { getStockTicker, renderTickerResults } from './lib/acquisition/ticker.js'
-import { build } from './lib/processing/ingest.js'
-import { runDcfWithLiveFx, fetchFxRate } from './lib/services/dcf.js'
-import { financialDataQuery } from './lib/services/query.js'
-import { financialSegmentQuery } from './lib/segment/segment.js'
-import { filingQa } from './lib/services/qa.js'
-import { download, downloadAndBuild, downloadEastmoney } from './lib/acquisition/download.js'
-import { fcfAnalysis } from './lib/services/fcfAnalysis.js'
-import { companyProfile } from './lib/services/companyProfile.js'
-import { Store } from './lib/store/db.js'
-import { registerWebApi } from './lib/api/webApi.js'
-import { checkFutuEnv, ensureFutuEnv, futuStatusText } from './lib/acquisition/futuEnv.js'
+import { getStockTicker, renderTickerResults } from './lib/infra/eastmoney/ticker.js'
+import { build, downloadFilings, forceBuildStatements } from './lib/application/orchestrator.js'
+import { runDcfWithLiveFx, fetchFxRate } from './lib/application/dcf.js'
+import { financialDataQuery } from './lib/application/query.js'
+import { financialSegmentQuery } from './lib/domain/segment/service.js'
+import { filingQa } from './lib/domain/filingQa/service.js'
+import { fcfAnalysis } from './lib/application/fcfAnalysis.js'
+import { companyProfileView as companyProfile } from './lib/interaction/api/profileView.js'
+import { createStore } from './lib/infra/db/store.js'
+import { registerWebApi } from './lib/interaction/api/webApi.js'
+import { checkFutuEnv, ensureFutuEnv, futuStatusText } from './lib/infra/futu/env.js'
+import { get as getUserConfig, renderConfig, set as setUserConfig, summary as userConfigSummary } from './lib/interaction/config/userConfig.js'
 
 export const name = 'dsh-invest-assistant'
 export const inject = ['tools', 'webServer']
@@ -26,6 +26,7 @@ export const Config = Schema.object({
   sources: Schema.object({}).description('Data source settings'),
   query: Schema.object({}).description('Query defaults'),
   download: Schema.object({}).description('Filing download settings'),
+  storage: Schema.object({}).description('Storage medium settings: {medium: "sqlite", path}'),
   llm: Schema.object({}).description('Optional OpenAI-compatible LLM settings'),
   registerTools: Schema.boolean().default(true).description('Register the invest-assistant tools'),
   webUi: Schema.boolean().default(true).description('Serve interactive profile page at /invest/ui'),
@@ -51,6 +52,7 @@ export function apply(ctx, config) {
     sources: config.sources,
     query: config.query,
     download: config.download,
+    storage: config.storage,
     llm: config.llm,
   } })
 
@@ -92,15 +94,25 @@ export function apply(ctx, config) {
     }),
     defineTool({
       name: 'invest_build',
-      description: '采集指定股票的三大财务报表数据（多期）、归一化入库，并返回幂等采集结果。输入裸代码如 BABA / 00700 / 600519。',
+      description: '采集指定股票的三大财务报表数据（多期）、归一化入库，并返回幂等采集结果。默认只补齐本地缺失的期间；force=true 时强制重建，且必须用 startPeriod/endPeriod 指定时间范围以限制工作量。输入裸代码如 BABA / 00700 / 600519。',
       parameters: {
         ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. BABA / 00700 / 600519' },
         periods: { type: 'number', description: 'Number of reporting periods (default 16)' },
+        startPeriod: { type: 'string', description: 'Range start, e.g. 2024Q1 (required with force)' },
+        endPeriod: { type: 'string', description: 'Range end, e.g. FY2025 (required with force)' },
+        force: { type: 'boolean', description: 'Force a rebuild inside [startPeriod, endPeriod] (default false)' },
       },
       output: textOutput('Build result message'),
       async execute(args) {
-        const result = await build(cfg(), args.ticker, { periods: args.periods })
-        return result.message + (result.warnings.length ? '\n\n注意：\n- ' + result.warnings.join('\n- ') : '')
+        const opts = { periods: args.periods, startPeriod: args.startPeriod, endPeriod: args.endPeriod, force: args.force === true }
+        try {
+          const result = args.force === true
+            ? await forceBuildStatements(cfg(), args.ticker, opts)
+            : await build(cfg(), args.ticker, opts)
+          return result.message + (result.warnings?.length ? '\n\n注意：\n- ' + result.warnings.join('\n- ') : '')
+        } catch (err) {
+          return 'invest_build failed: ' + String(err?.message ?? err)
+        }
       },
     }),
     defineTool({
@@ -152,31 +164,24 @@ export function apply(ctx, config) {
     }),
     defineTool({
       name: 'invest_download',
-      description: '从官方渠道下载财报文件（SEC EDGAR / 披露易 / 巨潮 / 东方财富），按市场/ticker 落盘；可指定 source=eastmoney 单独走东方财富（无需登录、下载原始 PDF），可接着运行完整采集。',
+      description: '从官方渠道下载财报文件（SEC EDGAR / 披露易 / 巨潮 / 东方财富），按市场/ticker 落盘；可指定 source=eastmoney 单独走东方财富（无需登录、下载原始 PDF），可接着运行三大表采集。',
       parameters: {
         ticker: { type: 'string', required: true, description: 'Bare ticker' },
         types: { type: 'string', description: 'Comma-separated report types (default per market)' },
         startYear: { type: 'number', description: 'Start year' },
         endYear: { type: 'number', description: 'End year' },
-        build: { type: 'boolean', description: 'Run full build after download' },
+        build: { type: 'boolean', description: 'Run a three-statement build after download' },
         source: { type: 'string', description: 'Download source: auto (default) or eastmoney' },
       },
       output: textOutput('Download report message'),
       async execute(args) {
-        const opts = { types: args.types, startYear: args.startYear, endYear: args.endYear }
-        let result
-        if (args.source === 'eastmoney') {
-          result = await downloadEastmoney(cfg(), args.ticker, opts)
-          if (result.success && args.build) {
-            const { build } = await import('./lib/processing/ingest.js')
-            const built = await build(cfg(), args.ticker, { periods: args.periods, withSegments: true, withKeyword: true })
-            result = { ...result, message: result.message + '；采集：' + built.message, warnings: [...result.warnings, ...built.warnings] }
-          }
-        } else {
-          result = args.build
-            ? await downloadAndBuild(cfg(), args.ticker, opts)
-            : await download(cfg(), args.ticker, opts)
-        }
+        const result = await downloadFilings(cfg(), args.ticker, {
+          types: args.types,
+          startYear: args.startYear,
+          endYear: args.endYear,
+          source: args.source,
+          build: args.build === true,
+        })
         return result.message + (result.warnings.length ? '\n\n注意：\n- ' + result.warnings.join('\n- ') : '')
       },
     }),
@@ -201,7 +206,7 @@ export function apply(ctx, config) {
       async execute(args) {
         const sql = String(args.sql ?? '').trim()
         if (!/^(select|with)\b/i.test(sql)) return 'invest_sql failed: only SELECT/WITH statements are allowed'
-        const store = new Store(cfg().paths.db)
+        const store = createStore(cfg())
         try { return JSON.stringify(store.raw(sql), null, 2) }
         catch (err) { return 'invest_sql failed: ' + String(err?.message ?? err) }
         finally { store.close() }
@@ -320,6 +325,54 @@ export function apply(ctx, config) {
           return lines.join('\n')
         } catch (err) {
           return 'invest_env_check failed: ' + String(err?.message ?? err)
+        }
+      },
+    }),
+    defineTool({
+      name: 'invest_config_get',
+      description: '读取工作区用户配置（一期支持 keyword-metrics 个股关键字指标提取规则、segment-extraction 个股分部提取配置），返回生效来源（用户覆盖/内置默认/未配置）与当前 JSON；省略 section 时列出全部可配置分区。',
+      parameters: {
+        section: { type: 'string', description: 'keyword-metrics / segment-extraction (omit to list every section)' },
+        ticker: { type: 'string', description: 'Bare ticker; required for segment-extraction, optional scope for keyword-metrics' },
+      },
+      output: textOutput('Effective user configuration as Markdown plus JSON'),
+      async execute(args) {
+        try {
+          const config = cfg()
+          const section = args.section ? String(args.section).trim() : ''
+          if (!section) {
+            const info = userConfigSummary(config, { ticker: args.ticker })
+            const lines = ['# 用户配置分区', '', '- 工作区: `' + info.home + '`', '- 用户配置目录: `' + info.userConfigDir + '`', '']
+            for (const s of info.sections) {
+              lines.push('- `' + s.section + '`（' + s.label + '）：' + ({ user: '用户覆盖', bundle: '内置默认', none: '未配置', error: '读取失败', 'requires-ticker': '需指定 ticker' }[s.source] ?? s.source) + (s.ticker ? ' / ' + s.ticker : ''))
+            }
+            lines.push('', '提示：读取某一分区用 section 参数，例如 section=keyword-metrics。')
+            return lines.join('\n')
+          }
+          return renderConfig(getUserConfig(config, { section, ticker: args.ticker }))
+        } catch (err) {
+          return 'invest_config_get failed: ' + String(err?.message ?? err)
+        }
+      },
+    }),
+    defineTool({
+      name: 'invest_config_set',
+      description: '写入工作区用户配置（一期支持 keyword-metrics 个股关键字指标提取规则、segment-extraction 个股分部提取配置），默认与内置默认深合并，不影响安装包；返回合并后的生效配置。',
+      parameters: {
+        section: { type: 'string', required: true, description: 'keyword-metrics / segment-extraction' },
+        ticker: { type: 'string', description: 'Bare ticker; required for segment-extraction, optional scope for keyword-metrics' },
+        value: { type: 'json', description: 'JSON payload: keyword-metrics takes an entries array or a {companies:{...}} map; segment-extraction takes the segment config object' },
+        mode: { type: 'string', description: 'merge (default) or replace' },
+      },
+      output: textOutput('Written user configuration as Markdown plus JSON'),
+      async execute(args) {
+        try {
+          const mode = args.mode === 'replace' ? 'replace' : 'merge'
+          const info = setUserConfig(cfg(), { section: args.section, ticker: args.ticker, value: args.value, mode })
+          if (!info.ok) return 'invest_config_set failed: ' + info.error
+          return renderConfig(info)
+        } catch (err) {
+          return 'invest_config_set failed: ' + String(err?.message ?? err)
         }
       },
     }),

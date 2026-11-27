@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { extractSegmentZh, segmentRowsFromZh } from '../lib/segment/segmentZh.js'
+import { extractSegmentZh, segmentRowsFromZh } from '../lib/domain/segment/segmentZh.js'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

@@ -4,9 +4,14 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { loadConfig } from '../lib/core/config.js'
-import { build } from '../lib/processing/ingest.js'
-import { Store } from '../lib/store/db.js'
-import { financialDataQuery } from '../lib/services/query.js'
+import { build } from '../lib/domain/statement/service.js'
+import { Store } from '../lib/infra/db/store.js'
+import { financialDataQuery } from '../lib/application/query.js'
+
+/** Statement fetcher stub: returns a recorded document instead of calling OpenD. */
+function fakeFetcher(makeDoc) {
+  return async () => ({ data: makeDoc(), provider: 'futu' })
+}
 
 function tempHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'invest-test-'))
@@ -99,10 +104,8 @@ function hkHalfYearFixture() {
 
 test('build is idempotent and query renders default grid with derived margins', async () => {
   const home = tempHome()
-  fs.mkdirSync(path.join(home, 'fixtures'), { recursive: true })
-  fs.writeFileSync(path.join(home, 'fixtures', 'AAPL_statements.json'), JSON.stringify(usFixture()))
-  const config = loadConfig({ home, raw: { sources: { provider: 'fixture', fixtureDir: path.join(home, 'fixtures') } } })
-  const first = await build(config, 'AAPL')
+  const config = loadConfig({ home })
+  const first = await build(config, 'AAPL', { fetcher: fakeFetcher(usFixture) })
   assert.equal(first.success, true, first.message)
   assert.ok(first.periodCount >= 8)
   const store = new Store(config.paths.db)
@@ -111,7 +114,7 @@ test('build is idempotent and query renders default grid with derived margins', 
   assert.ok(result.markdown.includes('AAPL'), result.markdown)
   assert.ok(result.markdown.includes('毛利率'), result.markdown)
   assert.ok(result.periods.length <= 6)
-  const second = await build(config, 'AAPL')
+  const second = await build(config, 'AAPL', { fetcher: fakeFetcher(usFixture) })
   assert.equal(second.success, true)
   assert.equal(store.countMetricValues('AAPL'), count1)
   const batches = store.listBatches('AAPL')
@@ -121,10 +124,8 @@ test('build is idempotent and query renders default grid with derived margins', 
 
 test('explicit metric + period returns the ratio row and honors period_type', async () => {
   const home = tempHome()
-  fs.mkdirSync(path.join(home, 'fixtures'), { recursive: true })
-  fs.writeFileSync(path.join(home, 'fixtures', 'AAPL_statements.json'), JSON.stringify(usFixture()))
-  const config = loadConfig({ home, raw: { sources: { provider: 'fixture', fixtureDir: path.join(home, 'fixtures') } } })
-  await build(config, 'AAPL')
+  const config = loadConfig({ home })
+  await build(config, 'AAPL', { fetcher: fakeFetcher(usFixture) })
   const store = new Store(config.paths.db)
   const result = await financialDataQuery(config, 'AAPL', { metrics: '毛利率', periods: '2025Q2', store })
   assert.ok(result.markdown.includes('毛利率'), result.markdown)
@@ -135,10 +136,8 @@ test('explicit metric + period returns the ratio row and honors period_type', as
 
 test('unknown metric and period produce notes, not a crash', async () => {
   const home = tempHome()
-  fs.mkdirSync(path.join(home, 'fixtures'), { recursive: true })
-  fs.writeFileSync(path.join(home, 'fixtures', 'AAPL_statements.json'), JSON.stringify(usFixture()))
-  const config = loadConfig({ home, raw: { sources: { provider: 'fixture', fixtureDir: path.join(home, 'fixtures') } } })
-  await build(config, 'AAPL')
+  const config = loadConfig({ home })
+  await build(config, 'AAPL', { fetcher: fakeFetcher(usFixture) })
   const store = new Store(config.paths.db)
   const result = await financialDataQuery(config, 'AAPL', { metrics: '不存在的指标', periods: '2099Q1', store })
   assert.ok(result.notes.length >= 2)
@@ -148,10 +147,8 @@ test('unknown metric and period produce notes, not a crash', async () => {
 
 test('half-year-only issuer adapts to cumulative display', async () => {
   const home = tempHome()
-  fs.mkdirSync(path.join(home, 'fixtures'), { recursive: true })
-  fs.writeFileSync(path.join(home, 'fixtures', '09992_statements.json'), JSON.stringify(hkHalfYearFixture()))
-  const config = loadConfig({ home, raw: { sources: { provider: 'fixture', fixtureDir: path.join(home, 'fixtures') } } })
-  await build(config, '09992')
+  const config = loadConfig({ home })
+  await build(config, '09992', { fetcher: fakeFetcher(hkHalfYearFixture) })
   const store = new Store(config.paths.db)
   const result = await financialDataQuery(config, '09992', { store })
   assert.equal(result.periodType, 'ADAPTIVE')
@@ -162,10 +159,8 @@ test('half-year-only issuer adapts to cumulative display', async () => {
 
 test('default query renders an explicit YoY column for recent periods', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'invest-test-'))
-  fs.mkdirSync(path.join(home, 'fixtures'), { recursive: true })
-  fs.writeFileSync(path.join(home, 'fixtures', 'AAPL_statements.json'), JSON.stringify(usFixture()))
-  const config = loadConfig({ home, raw: { sources: { provider: 'fixture', fixtureDir: path.join(home, 'fixtures') } } })
-  await build(config, 'AAPL')
+  const config = loadConfig({ home })
+  await build(config, 'AAPL', { fetcher: fakeFetcher(usFixture) })
   const store = new Store(config.paths.db)
   const result = await financialDataQuery(config, 'AAPL', { store })
   assert.ok(result.markdown.includes('同比变化'), result.markdown)

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { loadConfig } from '../lib/core/config.js'
-import { parseTickerResult, sortByPreferred, scoreByRank, fillStockDetail, renderTickerResults } from '../lib/acquisition/ticker.js'
+import { parseTickerResult, sortByPreferred, scoreByRank, fillStockDetail, renderTickerResults } from '../lib/infra/eastmoney/ticker.js'
 
 const config = loadConfig({ home: fs.mkdtempSync('/tmp/invest-ticker-') })
 const cfg = config.stockSearch

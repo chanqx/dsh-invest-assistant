@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { loadConfig } from '../lib/core/config.js'
-import { Store } from '../lib/store/db.js'
+import { Store } from '../lib/infra/db/store.js'
 import {
   canonicalPeriod,
   toFiscalLabel,
@@ -17,7 +17,7 @@ import {
   filterReportsByPeriods,
   reportNaturalPeriod,
   financialSegmentQuery,
-} from '../lib/segment/segment.js'
+} from '../lib/domain/segment/service.js'
 import { readJson } from '../lib/core/util.js'
 
 test('canonicalPeriod converts fiscal labels to natural-year labels', () => {

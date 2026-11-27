@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadConfig } from '../lib/core/config.js'
-import { fcfAnalysis } from '../lib/services/fcfAnalysis.js'
+import { fcfAnalysis } from '../lib/application/fcfAnalysis.js'
 
 const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
 

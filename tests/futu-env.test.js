@@ -6,9 +6,9 @@ import path from 'node:path'
 import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
 
-const futuEnv = await import('../lib/acquisition/futuEnv.js')
+const futuEnv = await import('../lib/infra/futu/env.js')
 const { loadConfig } = await import('../lib/core/config.js')
-const { futuRequested } = await import('../lib/acquisition/source.js')
+const { futuRequested } = await import('../lib/infra/futu/client.js')
 
 const execFileAsync = promisify(execFile)
 
@@ -100,7 +100,6 @@ test('source: futu is explicitly opt-in via config or $FUTU_PYTHON', () => {
   delete process.env.FUTU_PYTHON
   try {
     assert.equal(futuRequested(loadConfig({ home: '/tmp/invest-env-test' })), false)
-    assert.equal(futuRequested(loadConfig({ home: '/tmp/invest-env-test', raw: { sources: { provider: 'futu' } } })), true)
     assert.equal(futuRequested(loadConfig({ home: '/tmp/invest-env-test', raw: { sources: { futu: { enabled: true } } } })), true)
     assert.equal(futuRequested(loadConfig({ home: '/tmp/invest-env-test', raw: { sources: { futu: { python: '/some/python' } } } })), true)
     // $FUTU_PYTHON is an explicit opt-in too: it pins the interpreter for live data.

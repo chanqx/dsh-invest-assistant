@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mapStatements } from '../lib/processing/mapper.js'
+import { mapStatements } from '../lib/domain/statement/mapper.js'
 
 const fieldMapping = {
   markets: {

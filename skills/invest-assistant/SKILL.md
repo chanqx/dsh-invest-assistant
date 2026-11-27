@@ -7,16 +7,19 @@
 | 工具 | 用途 |
 | --- | --- |
 | invest_get_stock_ticker | 公司名/代码 → 候选股票（交易所、市场、财报类型、监管机构） |
-| invest_build | 采集三大表 N 期数据，归一化入库（幂等） |
+| invest_build | 采集三大表 N 期数据，归一化入库（幂等；默认只补本地缺失的期间，force=true 时用 startPeriod/endPeriod 限定强制重建范围） |
 | invest_financial_query | 分层指标 × 期间表格；支持别名、派生比率、FCF、口径 |
 | invest_segment_query | 分部 × 指标 × 期间表格（需先下载财报） |
 | invest_filing_qa | 基于本地财报文件检索问答，带 [Cn] 引用 |
 | invest_download | 官方渠道下载财报（SEC/披露易/巨潮） |
 | invest_dcf | DCF 估值：可配置无风险利率/债务利率/收入增长/EBITA 率/WACC 等，输出 WACC、FCF、估值与敏感性表 |
+| invest_company_profile | 公司财务档案（收入利润 / 现金债务 / 股东回报 / 分部 / FCF 变化），可生成交互式 HTML |
+| invest_fcf_analysis | FCF 变化组成分析（经营/投资/融资三大现金流同比归因、三表钩稽） |
 | invest_metrics | 指标目录 |
 | invest_sql | 只读 SQL 验收 |
 | invest_fx_rate | 实时汇率（1 交易币种 = X 报表币种） |
 | invest_env_check | 检查/修复 Python 与 futu OpenD 环境（install: true 自动建 venv 装 futu-api） |
+| invest_config_get / invest_config_set | 读写工作区用户配置（一期：keyword-metrics 个股关键字指标、segment-extraction 分部提取） |
 
 ## 标准工作流
 
@@ -32,5 +35,6 @@
 - 每个数值带期间标签（2025Q1 / FY2025）和口径（单季/累计/年报）。
 - 金额单位：百万原币种；比率：%；缺失用 —，不要推测。
 - 财报问答要标注 [Cn] 引用（文件名 + 行号）。
-- 离线演示：默认使用随包分发的东方财富录制 JSON（fixtures/statements/）。
-- futu 需要本地 Python + futu-api SDK + 已登录的 OpenD 客户端；脚本随包发布在插件 scripts/ 目录，无需外部 skills 路径。
+- 三大表与股东回报（股息/回购）均来自富途 OpenD；futu 需要本地 Python + futu-api SDK + 已登录的 OpenD 客户端，脚本随包发布在插件 scripts/ 目录，无需外部 skills 路径。
+- 财报文件下载（东方财富/披露易/巨潮）不依赖 futu SDK；下载后可用 invest_filing_qa 检索、invest_build 采集三大表、invest_segment_query 提取分部。
+- 用户想改配置（关键字指标规则、分部提取规则）：用 invest_config_get 查看生效值，invest_config_set 写入工作区覆盖（不会改动安装包）。

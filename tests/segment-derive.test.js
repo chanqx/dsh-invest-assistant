@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { deriveSegmentQuarters, aggregateChildMetrics, filterSegmentPeriodTypes, SEGMENT_RULES } from '../lib/segment/segmentDerive.js'
-import { reportNaturalPeriod } from '../lib/segment/segment.js'
-import { extractSegmentTxt } from '../lib/segment/segmentTxt.js'
+import { deriveSegmentQuarters, aggregateChildMetrics, filterSegmentPeriodTypes, SEGMENT_RULES } from '../lib/domain/segment/segmentDerive.js'
+import { reportNaturalPeriod } from '../lib/domain/segment/service.js'
+import { extractSegmentTxt } from '../lib/domain/segment/segmentTxt.js'
 import { loadConfig, loadExtractionConfig } from '../lib/core/config.js'
 
 test('deriveSegmentQuarters: Q3 = QTD9 - QTD6, never overwrites direct values', () => {

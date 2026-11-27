@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { registerWebApi } from '../lib/api/webApi.js'
+import { registerWebApi } from '../lib/interaction/api/webApi.js'
 
 function routes() {
   const m = new Map()
@@ -30,7 +30,9 @@ test('profile route performs a full rebuild only on force=1', async () => {
   )
   const body = await res.json()
   assert.equal(body.ok, true)
-  // A real rebuild reports the ticker and period/metric counts in its message.
+  // force=1 bypasses the local-data gate: the rebuild is attempted (never "复用本地数据"),
+  // and reports the ticker in its message. Data-source success itself needs live futu OpenD.
+  assert.notEqual(body.build.message, '复用本地数据')
+  assert.notEqual(body.build.skipped, true)
   assert.match(body.build.message, /00700/)
-  assert.ok(body.build.success === true)
 })

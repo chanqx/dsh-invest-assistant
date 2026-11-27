@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
-import { renderInteractivePage } from '../lib/view/interactiveHtml.js'
+import { renderInteractivePage } from '../lib/interaction/view/interactiveHtml.js'
 
 function renderer() {
   const html = renderInteractivePage(null, 't')

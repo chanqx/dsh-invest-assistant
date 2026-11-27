@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { renderInteractivePage } from '../lib/view/interactiveHtml.js'
+import { renderInteractivePage } from '../lib/interaction/view/interactiveHtml.js'
 
 test('section controls expose quarter ranges, builds and FCF inputs', () => {
   const html = renderInteractivePage(null, 't')
@@ -21,7 +21,7 @@ test('section controls expose quarter ranges, builds and FCF inputs', () => {
 
 test('rebuildSegmentsOnly re-ingests segments from local filings', async () => {
   const { loadConfig } = await import('../lib/core/config.js')
-  const { rebuildSegmentsOnly } = await import('../lib/services/profileData.js')
+  const { rebuildSegmentsOnly } = await import('../lib/application/profileData.js')
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
   const res = await rebuildSegmentsOnly(config, '00700')
   assert.equal(res.ok, true)

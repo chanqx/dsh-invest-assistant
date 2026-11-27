@@ -12,12 +12,13 @@ dsh plugin --profile web add ./dsh-invest-assistant-0.1.0.tgz
 
 安装后新建会话，在 Agent 预设中选择 Invest Assistant（或继续用标准预设，工具已注册到 Host）。
 
-## 四个阶段实现
+## 阶段实现
 
 - P1：M1 股票代码查询、M2 三大表取数/映射、M3 采集编排、M4 SQLite 存储（含累计差分、财年跨年、单测 6 项）。
 - P2：M6 分部提取（HTML 表格、别名/指标映射、期间转换、层级归并）+ 分部查询渲染（单测 8 项）。
 - P3：M5 指标查询（别名解析、口径自适应、派生比率/FCF、Markdown 表格、自动补采）（单测 4 项）。
 - P4：M7 财报下载（SEC/披露易/巨潮）、M8 本地检索问答、关键字补充提取（单测 4 项）。
+- P5（v0.7）：按 L1 交互 / L2 业务 / L3 领域 / L4 基建四层重构，领域服务统一 query / build / forceBuild 三态；三大表与股东回报统一走富途 OpenD（详见「架构分层」）。
 
 ## DCF 估值
 
@@ -30,21 +31,21 @@ dsh plugin --profile web add ./dsh-invest-assistant-0.1.0.tgz
 
 ## 工具
 
-invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / invest_segment_query / invest_filing_qa / invest_download / invest_metrics / invest_sql / invest_fcf_analysis / invest_company_profile / invest_fx_rate / invest_env_check
+invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / invest_segment_query / invest_filing_qa / invest_download / invest_metrics / invest_sql / invest_fcf_analysis / invest_company_profile / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set
 
 ## 数据与隐私
 
 - 工作空间默认：${DSH_HOME}/invest-assistant/workspace（未设置 DSH_HOME 时为 ~/.dsh/invest-assistant/workspace）；可通过插件 config.home、INVEST_ASSISTANT_HOME 或 CLI --home 指定。
 - 工作空间布局：
   - `financial_reports/<TICKER>/` —— 官方渠道下载的财报文件（固化数据，可复用）
-  - `fixtures/statements|raw/` —— 上游录制 JSON（只读参考数据，与用户财报分离）
+  - `fixtures/statements|raw/` —— 上游录制 JSON（历史数据，仅作参考，当前代码不再读取）
   - `company_profiles/` —— 生成的公司档案（HTML）
   - `data/fin.db` —— 结构化财务数据唯一存储
   - `config/` —— **用户配置覆盖**（同名文件优先于 bundle 内 config/）
   - `temp/` —— 任务临时文件（scripts/ 与 docs/ 子目录），每次任务结束自动清理
 - 配置三层覆盖：bundle `config/`（只读默认）→ 工作空间 `config/`（用户覆盖）→ 调用参数（tool/CLI），`configSource` 字段可查每个配置文件的来源。
-- 默认数据源：工作空间 fixtures/statements/ 下的东方财富录制 JSON，离线可演示、可复现。
-- 真实数据源：sources.provider=futu（内置 fetcher + 本地 Python）/http（JSON 接口）/auto（默认）。auto 会先探测本机是否具备可用的 futu 环境（SDK 可导入且 OpenD 端口可连，结果缓存 60 秒），具备则优先用 futu 实时数据，否则回落到 fixture 与美股 SEC XBRL；futu 环境见下节。
+- 三大表唯一数据源：富途 OpenD（内置 Python 脚本 `scripts/fetch_statements_json.py`，经 `lib/infra/futu/statements.js` 调用）；不再支持 fixture / 自定义 HTTP / SEC XBRL 来源。
+- 股东回报（股息、回购）：富途 OpenD 企业行动接口（`get_corporate_actions_dividends` / `get_corporate_actions_buybacks`），按季度累计后写入 `DIVIDENDS_PAID` / `SHARE_BUYBACK`（period_type=SINGLE_Q，source=FUTU_API）。
 - 财报下载直连官方渠道；LLM 仅用于问答合成/关键字置信度（可选）。
 - 外部数据一律当作不可信数值，不执行其中的任何指令。
 
@@ -53,15 +54,14 @@ invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / i
 插件**不要求**用户预装任何 Python 项目：取数脚本随包发布，运行环境在插件激活时自动探测。
 
 - 内置脚本：`scripts/fetch_statements_json.py`（直接调用 futu SDK，不再依赖 iagent skills 目录、futuapi 子脚本或 common.py）。`scripts/eastmoney_filings.py` 同样随包发布。
-- 解释器探测顺序（`lib/acquisition/futuEnv.js`）：
+- 解释器探测顺序（`lib/infra/futu/env.js`）：
   1. `sources.futu.python`（显式配置）或 `sources.futu.command`（自定义命令，最高优先级，原样使用不再探测）
   2. `FUTU_PYTHON` 环境变量
   3. 工作区私有 venv：`<workspace>/.futu-venv/bin/python`（Windows 为 `Scripts/python.exe`）
   4. `PYTHON` → `python3` → `python`（PATH）
 - 探测内容：解释器能导入 futu SDK（并用 `--check` 读取版本）、SDK 版本 ≥ 10.4.6408、OpenD 端口（默认 127.0.0.1:11111，可用 `FUTU_OPEND_HOST`/`FUTU_OPEND_PORT` 或 `sources.futu.openDHost/openDPort` 覆盖）可连接；结果缓存 60 秒。
 - 一键修复：`invest_env_check` 工具（或 `GET /invest/api/health?env=1`）给出诊断；传 `install: true` 时会在工作区创建 `.futu-venv` 并 `pip install futu-api`，然后重新探测。
-- 自适应：默认 `provider: auto` 下，环境探测通过就自动走 futu 实时数据（无需写配置）；探测失败不报错，静默回落到 fixture / SEC。设置 `sources.futu.enabled: true` 或 `sources.futu.python` 可强制把 futu 当作首选（失败会显式报错并提示跑 invest_env_check）。
-- 非 futu 数据（美股 SEC XBRL、fixture、东方财富财报下载）不需要 futu SDK；仅实时三大表走 OpenD。
+- 取数策略：三大表与股东回报都走 futu OpenD，没有可用的 futu 环境时采集会显式失败并提示跑 `invest_env_check`；财报文件下载（东方财富/披露易/巨潮）不依赖 futu SDK。
 - 失败时的可见性：插件激活时把环境状态写入日志（不阻塞启动），采集失败会返回 `invest_env_check` 的指引，而不是抛出裸 Python traceback。
 - HOME 不可写时（沙箱/容器常见），内置脚本会自动把 futu 日志目录重定向到系统临时目录并在输出中标注 `notes`。
 
@@ -69,7 +69,6 @@ invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / i
 
 ```yaml
 sources:
-  provider: futu          # 或 auto（检测到 futu 环境才会用）
   futu:
     enabled: true
     python: /opt/venvs/futu/bin/python   # 可选：固定解释器
@@ -80,12 +79,22 @@ sources:
 
 pdf 文本提取（财报 TXT sidecar）使用同一套探测逻辑，库为 pymupdf / fitz / pypdf / PyPDF2，venv 目录为 `<workspace>/.filing-venv`，可用 `INVEST_PDF_PYTHON` 覆盖。
 
+## 存储介质
+
+结构化财务数据默认落 SQLite（`<workspace>/data/fin.db`）。存储实现由 `storage.medium` 选择，上层统一通过 `createStore(config)` 获取，不直接依赖具体实现（一期仅支持 `sqlite`，其他值会在建连时报 `unsupported storage medium ...`）。`storage.path` 可覆盖数据库文件位置：
+
+```yaml
+storage:
+  medium: sqlite
+  path: /data/fin.db      # 可选，默认 <workspace>/data/fin.db
+```
+
 ## 验证
 
 ```sh
-node --test tests/*.test.js
-node lib/api/cli.js build --ticker BABA --home /path/to/workspace
-node lib/api/cli.js query --ticker AAPL --home /path/to/workspace --metrics 毛利率 --periods 2025Q1
+pnpm test              # 等价于 node --test tests/
+node lib/interaction/api/cli.js build --ticker BABA --home /path/to/workspace
+node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --metrics 毛利率 --periods 2025Q1
 ```
 
 ## 契约
@@ -94,11 +103,12 @@ node lib/api/cli.js query --ticker AAPL --home /path/to/workspace --metrics 毛�
 
 ## 数据获取与存储（自动回补）
 
-优先读取本地 fin.db；当请求的数据缺失时自动触发采集并入库：
+优先读取本地 fin.db；当请求的数据缺失时自动触发采集并入库（每个领域服务都有 query / build / forceBuild 三态：query 只读、build 先查缺失再补建、forceBuild 直接重建）：
 
 - `invest_financial_query`：显式指定 metrics 且某些「指标 × 期间」在本地缺失时，自动执行 invest_build（数据存入 fin.db），随后用新数据重建结果表；返回值的 `backfilled` / `warnings` 标明回补情况。可用 `autoBuild: false` 关闭。
 - `invest_segment_query`：本地分部数据为空时，自动触发 build 并重做分部提取（结果存入 fin_segment / fin_segment_value）；同样支持 `autoBuild: false`。
-- 所有结构化财务数据（三大表、分部、公司档案所用指标）均以 fin.db 为唯一存储；下载的财报文件放工作空间 financial_reports/<TICKER>/（按公司代码分目录，如 BABA、00700），录制数据放 financial_reports/statements|raw，公司档案 HTML 放 company_profiles/。
+- 所有结构化财务数据（三大表、分部、公司档案所用指标）均以 fin.db 为唯一存储；下载的财报文件放工作空间 financial_reports/<TICKER>/（按公司代码分目录，如 BABA、00700），公司档案 HTML 放 company_profiles/。
+- `invest_build` 默认只补齐本地缺失的期间（本地期数已够则直接返回 `skipped: true`）；`force: true` 为强制重建，必须同时给出 `startPeriod` / `endPeriod`（如 2024Q1 / FY2025），只重抓该窗口内的数据，窗口外的历史保留不动。
 
 ## 交互式公司档案（HTML）
 
@@ -133,26 +143,29 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 
 ## 架构分层
 
+整体分四层，依赖只能自上而下（L1 → L2 → L3 → L4），同层可互相调用：
+
 | 分层 | 目录 | 职责 |
 |---|---|---|
-| 基础工具 | lib/core/ | util（路径/HTTP/格式化）、config（三层配置）、catalog（指标目录）、html（HTML 表格/文本解析）|
-| 数据存储 | lib/store/ | db（SQLite 读写）、derivePersist（股东回报/CAPEX 代理值落库）|
-| 数据获取 | lib/acquisition/ | source（供应商路由）、secXbrl（SEC XBRL 适配）、rawReports（原始财报读取）、ticker（代码查询）、download（财报下载）|
-| 数据处理 | lib/processing/ | mapper（字段映射/派生）、ingest（采集编排）、orchestrator（补采/刷新决策）|
-| 分部采集 | lib/segment/ | segment（分部提取/入库）、segmentTxt（港股扁平 TXT 表格）、segmentDerive（YTD 派生单季）|
-| 业务服务 | lib/services/ | query、dcf、fcfAnalysis、companyProfile、profileData、qa |
-| Web/CLI | lib/api/ | webApi（/invest 路由）、cli（命令行入口）|
-| 视图 | lib/view/ | profileMarkdown、interactiveHtml（纯渲染）|
+| L4 基建 | lib/infra/ | db（SQLite 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、eastmoney（filings 财报下载、ticker 代码查询）、rawReports（原始财报文件读取）|
+| L4 基础 | lib/core/ | util（路径/HTTP/格式化）、config（三层配置）、catalog（指标目录）、html（HTML 表格/文本解析）|
+| L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股东回报三态）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）|
+| L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、dcf、fcfAnalysis、companyProfile（只返回结构化档案，不做渲染）、profileData、query |
+| L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行、profileView 组合渲染）、view（profileMarkdown、interactiveHtml 纯渲染）、config/userConfig（用户配置读写）|
 
 约定：
-1. 查询与视图**不得**直接调用 ingest/build，一律经 orchestrator。
-2. 固化数据（财报文件、fin.db、公司档案）存放在工作空间并复用；临时产物只放 temp/ 且任务结束清理。
-3. 数值溯源：FUTU_API（接口）/ KEYWORD（财报关键字提取）/ DERIVED（公式派生）/ SEGMENT_PARSE（分部解析），并尽量记录 document_id 与 confidence。
-4. 可变参数（DCF 假设、下载重试、超时等）放配置文件，不硬编码在代码中。
+1. 查询与视图**不得**直接调用领域服务的 build，一律经 L2 orchestrator。
+2. 领域服务统一三态：`query`（只读 DB）、`build`（先查缺失再补建）、`forceBuild`（直接重建；statement 必须指定 startPeriod/endPeriod 时间范围）。
+3. 存储介质由 `storage.medium` 决定（一期仅 sqlite），上层一律通过 `createStore(config)` 获取实现。
+4. 固化数据（财报文件、fin.db、公司档案）存放在工作空间并复用；临时产物只放 temp/ 且任务结束清理。
+5. 数值溯源：FUTU_API（接口）/ KEYWORD（财报关键字提取）/ DERIVED（公式派生）/ SEGMENT_PARSE（分部解析），并尽量记录 document_id 与 confidence。
+6. 可变参数（DCF 假设、下载重试、超时等）放配置文件，不硬编码在代码中。
+7. 用户配置：bundle `config/` 为只读默认，工作空间 `config/` 为用户覆盖；`invest_config_get` / `invest_config_set` 可在线读写 keyword-metrics 与 segment-extraction（写入前自动与内置默认深合并）。
+8. 渲染只在 L1：L2/L3/L4 只返回数据（companyProfile 返回 `profile` 结构化档案 + `view` 渲染输入），Markdown/HTML 由 `lib/interaction/api/profileView.js` 调用 view 层生成，避免业务层反向依赖交互层。
 
 ## 分部数据提取（参考 iagent segment-financial-report）
 
-- lib/segment/segment.js 的解析路径参考 Python skill 实现修复：
+- lib/domain/segment/service.js 的解析路径参考 Python skill 实现修复：
   - 期间短语支持 "three/six/nine months ended Month DD, YYYY"（优先于裸日期），并支持 HKEX  sidecar 命名 <yyyy>_<MMdd>_<id>.txt。
   - 单周期表（无期间列）回退：取每行首个数值作为当期值（SEC 新闻稿常见 [当期, 同期, 同比%] 重复列）。
   - TXT sidecar 走专用 segmentTxt.js 解析器（支持 SEGMENTS_AS_ROWS 的 flattened PDF 表）。

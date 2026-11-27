@@ -1,6 +1,6 @@
 {
   "name": "dsh-invest-assistant",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "Personal invest assistant: local-first financial statements, segments, filing QA for DSH",
   "type": "module",
   "main": "index.js",
@@ -27,6 +27,9 @@
     "@deepseek-ai/cordis": "~4.1.0",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
     "@deepseek-ai/schemastery": "~3.19.0"
+  },
+  "scripts": {
+    "test": "node --test tests/"
   },
   "engines": {
     "dsh": ">=0.2.0 <0.3.0"

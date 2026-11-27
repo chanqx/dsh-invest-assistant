@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
-import { renderInteractivePage } from '../lib/view/interactiveHtml.js'
+import { renderInteractivePage } from '../lib/interaction/view/interactiveHtml.js'
 import { loadConfig } from '../lib/core/config.js'
-import { buildRichProfile } from '../lib/services/profileData.js'
+import { buildRichProfile } from '../lib/application/profileData.js'
 
 function clientScope() {
   const html = renderInteractivePage(null, 't')

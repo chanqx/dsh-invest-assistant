@@ -4,27 +4,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { loadConfig } from '../lib/core/config.js'
-import { annualReturns, capexProxyFromBalance, roleMapFor } from '../lib/acquisition/rawReports.js'
-import { capexRowsFromProxy, returnRowsFromSeries, returnsFromStore, persistDerived } from '../lib/store/derivePersist.js'
-import { ensureData, ensureMetricCoverage, ensureSegmentData, refreshAll } from '../lib/processing/orchestrator.js'
-import { Store } from '../lib/store/db.js'
+import { capexProxyFromBalance, roleMapFor } from '../lib/infra/rawReports.js'
+import { annualizeReturns, capexRowsFromProxy, returnRowsFromSeries, returnsFromStore, persistDerived } from '../lib/infra/db/derivePersist.js'
+import { ensureData, ensureMetricCoverage, ensureSegmentData, refreshAll } from '../lib/application/orchestrator.js'
+import { Store } from '../lib/infra/db/store.js'
 
 const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-
-test('rawReports: annual returns carry source and document id', () => {
-  const res = annualReturns(config, '00700', 'HK', 5)
-  assert.ok(res.rows.length > 0)
-  assert.ok(res.source)
-  assert.equal(res.rows[0].source, 'FUTU_API')
-  assert.ok(res.rows[0].documentId.endsWith('00700_hk_cashflow.json'))
-})
-
-test('rawReports: received dividends are not shareholder returns', () => {
-  const res = annualReturns(config, '00700', 'HK', 3)
-  const fy2025 = res.rows.find((r) => r.period === 'FY2025')
-  // 已付股息(融资) = 39907; 已收股息(投资) = 6500 must be ignored.
-  assert.equal(fy2025.dividend, 39907)
-})
 
 test('rawReports: role map resolves per market', () => {
   const hk = roleMapFor('HK')
@@ -53,6 +38,22 @@ test('derivePersist: returns round-trip through the store', () => {
   assert.equal(back[0].buyback, 100)
   assert.equal(back[0].dividend, 50)
   store.close()
+})
+
+test('derivePersist: quarterly rows roll up to a fiscal year', () => {
+  const rows = annualizeReturns([
+    { period: '2025Q1', buyback: 10, dividend: 5 },
+    { period: '2025Q2', buyback: 20, dividend: 5 },
+    { period: '2025Q3', buyback: 30, dividend: null },
+    { period: '2025Q4', buyback: 40, dividend: 5 },
+    { period: '2024Q4', buyback: 100, dividend: 15 },
+  ])
+  assert.equal(rows[0].period, 'FY2025')
+  assert.equal(rows[0].buyback, 100)
+  assert.equal(rows[0].dividend, 15)
+  // An annual row (FY2024) is never re-summed from its quarters.
+  assert.equal(rows[1].period, 'FY2024')
+  assert.equal(rows[1].buyback, 100)
 })
 
 test('derivePersist: CAPEX proxy rows are tagged DERIVED with confidence', () => {

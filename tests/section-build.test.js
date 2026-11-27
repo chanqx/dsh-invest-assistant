@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildAllData } from '../lib/api/webApi.js'
+import { buildAllData } from '../lib/interaction/api/webApi.js'
 import { loadConfig } from '../lib/core/config.js'
-import { Store } from '../lib/store/db.js'
-import { rebuildFcfOnly, storedFcfReports } from '../lib/services/profileData.js'
+import { Store } from '../lib/infra/db/store.js'
+import { rebuildFcfOnly, storedFcfReports } from '../lib/application/profileData.js'
 
 // Section builds follow one rule: a normal build first inspects fin.db and only
 // acquires when the requested range is missing; a force build never inspects and

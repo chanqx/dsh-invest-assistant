@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadConfig } from '../lib/core/config.js'
-import { companyProfile } from '../lib/services/companyProfile.js'
+import { companyProfileView as companyProfile } from '../lib/interaction/api/profileView.js'
 
 const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
 

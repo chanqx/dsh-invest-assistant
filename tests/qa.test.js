@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { loadConfig } from '../lib/core/config.js'
-import { filingQa, extractKeywords, supplementKeywords } from '../lib/services/qa.js'
+import { filingQa, extractKeywords, supplementKeywords } from '../lib/domain/filingQa/service.js'
 
 test('extractKeywords expands buyback and dividend synonyms', () => {
   const words = extractKeywords('腾讯 2025 财年回购了多少股份？')
@@ -46,7 +46,7 @@ test('keyword extraction writes a KEYWORD-sourced metric', async () => {
   const result = await supplementKeywords(config, 'BABA')
   assert.ok(result.values.length > 0)
   assert.equal(result.values[0].source, 'KEYWORD')
-  const { Store } = await import('../lib/store/db.js')
+  const { Store } = await import('../lib/infra/db/store.js')
   const store = new Store(config.paths.db)
   const rows = store.listMetricValues('BABA', { source: 'KEYWORD' })
   assert.ok(rows.length > 0)
