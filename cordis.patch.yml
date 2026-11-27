@@ -4,10 +4,10 @@
       name: dsh-invest-assistant
       config:
         registerTools: true
-        sources:
-          futu:
-            command: /Users/kan/workspace/snowball/.futu-venv/bin/python
-            args: ['/Users/kan/projects/iagent-main/workspace/skills/futu-financial-report/scripts/fetch_statements_json.py', '{code}', '--num', '{num}']
+        # No absolute paths here: the bundled scripts/fetch_statements_json.py is
+        # run with a Python interpreter discovered at runtime (config > FUTU_PYTHON
+        # > <workspace>/.futu-venv > PATH). Run the invest_env_check tool (install:
+        # true) to create the venv and fetch futu-api when it is missing.
     - id: preset-invest-assistant
       name: '@deepseek-ai/dsh-agent-preset'
       config:

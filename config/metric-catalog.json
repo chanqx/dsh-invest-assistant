@@ -50,12 +50,27 @@
       ]
     },
     {
+      "code": "GROSS_PROFIT",
+      "name_cn": "毛利",
+      "name_en": "Gross profit",
+      "statement": "income",
+      "parent": null,
+      "sort_order": 30,
+      "value_type": "FLOW",
+      "unit": "million",
+      "derived": true,
+      "aliases": [
+        "毛利",
+        "gross profit",
+        "gross income"
+      ]
+    },
+    {
       "code": "OPERATING_EXPENSES",
       "name_cn": "营业费用",
       "name_en": "Operating expenses",
       "statement": "income",
-      "parent": "TOTAL_OPERATING_COST",
-      "sort_order": 22,
+      "sort_order": 31,
       "value_type": "FLOW",
       "unit": "million",
       "aliases": [
@@ -75,7 +90,7 @@
       "name_en": "Selling expense",
       "statement": "income",
       "parent": "OPERATING_EXPENSES",
-      "sort_order": 221,
+      "sort_order": 311,
       "value_type": "FLOW",
       "unit": "million",
       "aliases": [
@@ -93,7 +108,7 @@
       "name_en": "G&A expense",
       "statement": "income",
       "parent": "OPERATING_EXPENSES",
-      "sort_order": 222,
+      "sort_order": 312,
       "value_type": "FLOW",
       "unit": "million",
       "aliases": [
@@ -110,7 +125,7 @@
       "name_en": "R&D expense",
       "statement": "income",
       "parent": "OPERATING_EXPENSES",
-      "sort_order": 223,
+      "sort_order": 313,
       "value_type": "FLOW",
       "unit": "million",
       "aliases": [
@@ -126,7 +141,7 @@
       "name_en": "Selling & administrative",
       "statement": "income",
       "parent": "OPERATING_EXPENSES",
-      "sort_order": 224,
+      "sort_order": 314,
       "value_type": "FLOW",
       "unit": "million",
       "aliases": [
@@ -141,7 +156,7 @@
       "name_en": "Share-based compensation",
       "statement": "income",
       "parent": "OPERATING_EXPENSES",
-      "sort_order": 225,
+      "sort_order": 315,
       "value_type": "FLOW",
       "unit": "million",
       "aliases": [
@@ -152,22 +167,6 @@
         "share based compensation",
         "stock based compensation",
         "stock compensation expense"
-      ]
-    },
-    {
-      "code": "GROSS_PROFIT",
-      "name_cn": "毛利",
-      "name_en": "Gross profit",
-      "statement": "income",
-      "parent": null,
-      "sort_order": 30,
-      "value_type": "FLOW",
-      "unit": "million",
-      "derived": true,
-      "aliases": [
-        "毛利",
-        "gross profit",
-        "gross income"
       ]
     },
     {

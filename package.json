@@ -1,6 +1,6 @@
 {
   "name": "dsh-invest-assistant",
-  "version": "0.5.7",
+  "version": "0.6.2",
   "description": "Personal invest assistant: local-first financial statements, segments, filing QA for DSH",
   "type": "module",
   "main": "index.js",
@@ -14,8 +14,7 @@
     "skills",
     "locale",
     "cordis.patch.yml",
-    "README.md",
-    "THIRD_PARTY_NOTICES.md"
+    "README.md"
   ],
   "exports": {
     ".": "./index.js",

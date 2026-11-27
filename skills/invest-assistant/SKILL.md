@@ -15,6 +15,8 @@
 | invest_dcf | DCF 估值：可配置无风险利率/债务利率/收入增长/EBITA 率/WACC 等，输出 WACC、FCF、估值与敏感性表 |
 | invest_metrics | 指标目录 |
 | invest_sql | 只读 SQL 验收 |
+| invest_fx_rate | 实时汇率（1 交易币种 = X 报表币种） |
+| invest_env_check | 检查/修复 Python 与 futu OpenD 环境（install: true 自动建 venv 装 futu-api） |
 
 ## 标准工作流
 
@@ -23,6 +25,7 @@
 3. 用户问分部数据 → invest_download(types=ANNUAL,10-Q 等) → invest_build（best-effort 分部提取）→ invest_segment_query。
 4. 用户问财报细节（回购/分红/口径） → invest_download → invest_filing_qa。
 5. 用户要求导出或核对原始数值 → invest_sql。
+6. 实时三大表取数失败、或用户问"为什么取不到数据/装不上依赖" → 先跑 invest_env_check，把诊断结论反馈给用户；需要自动安装时再传 install: true（会创建 <workspace>/.futu-venv）。
 
 ## 回答规范
 
@@ -30,3 +33,4 @@
 - 金额单位：百万原币种；比率：%；缺失用 —，不要推测。
 - 财报问答要标注 [Cn] 引用（文件名 + 行号）。
 - 离线演示：默认使用随包分发的东方财富录制 JSON（fixtures/statements/）。
+- futu 需要本地 Python + futu-api SDK + 已登录的 OpenD 客户端；脚本随包发布在插件 scripts/ 目录，无需外部 skills 路径。

@@ -16,6 +16,7 @@ import { fcfAnalysis } from './lib/services/fcfAnalysis.js'
 import { companyProfile } from './lib/services/companyProfile.js'
 import { Store } from './lib/store/db.js'
 import { registerWebApi } from './lib/api/webApi.js'
+import { checkFutuEnv, ensureFutuEnv, futuStatusText } from './lib/acquisition/futuEnv.js'
 
 export const name = 'dsh-invest-assistant'
 export const inject = ['tools', 'webServer']
@@ -52,6 +53,24 @@ export function apply(ctx, config) {
     download: config.download,
     llm: config.llm,
   } })
+
+  // Auto-check the optional Python sidecar on activation. This never blocks
+  // startup and never throws: a missing interpreter / futu SDK / OpenD client is
+  // reported once in the log, and the user can run invest_env_check to fix it.
+  ctx.effect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const report = await checkFutuEnv({ config: cfg() })
+        if (cancelled) return
+        if (report.ok) ctx.logger?.info?.('invest-assistant: ' + futuStatusText(report))
+        else ctx.logger?.warn?.('invest-assistant: ' + futuStatusText(report))
+      } catch (err) {
+        if (!cancelled) ctx.logger?.debug?.('invest-assistant env check failed: ' + String(err?.message ?? err))
+      }
+    })()
+    return () => { cancelled = true }
+  })
 
   if (config.registerTools === false) return
 
@@ -264,6 +283,43 @@ export function apply(ctx, config) {
           return result.ok ? result.report : result.error
         } catch (err) {
           return 'invest_fcf_analysis failed: ' + String(err?.message ?? err)
+        }
+      },
+    }),
+    defineTool({
+      name: 'invest_env_check',
+      description: '检查/修复插件的外部 Python 依赖：Python 解释器、futu SDK、富途 OpenD 客户端连通性。默认只做诊断；install: true 时会在工作区自动创建私有 venv 并安装 futu-api。安装插件后建议先运行一次。',
+      parameters: {
+        install: { type: 'boolean', description: 'Auto-create <workspace>/.futu-venv and pip install futu-api when missing (default false)' },
+        refresh: { type: 'boolean', description: 'Ignore the 60s probe cache and re-check now (default true)' },
+      },
+      output: textOutput('Markdown environment report for the Python / futu OpenD sidecar'),
+      async execute(args) {
+        try {
+          const report = await ensureFutuEnv({ config: cfg(), install: args.install === true })
+          const lines = [futuStatusText(report)]
+          if (report.python) {
+            lines.push('', '- 解释器: `' + report.python + '`' + (report.source ? '（' + report.source + '）' : ''))
+            if (report.pythonVersion) lines.push('- Python: ' + report.pythonVersion)
+            lines.push('- futu SDK: ' + (report.sdkVersion ? report.sdkVersion : '未安装'))
+            if (report.openD) lines.push('- OpenD: ' + report.openD.host + ':' + report.openD.port + ' ' + (report.openD.reachable ? '可连接' : '不可连接'))
+            lines.push('- 内置脚本: `' + report.script + '`')
+          }
+          const failed = (report.attempts ?? []).filter((a) => !a.ok)
+          if (failed.length) {
+            lines.push('', '**已尝试的解释器**')
+            for (const a of failed) lines.push('- `' + a.python + '` (' + a.source + '): ' + (a.errorCode ?? 'unknown') + (a.error ? ' — ' + String(a.error).slice(0, 160) : ''))
+          }
+          if (Array.isArray(report.actions) && report.actions.length) {
+            lines.push('', '**本次自动修复**')
+            for (const action of report.actions) lines.push('- ' + action)
+          }
+          if (!report.ok) {
+            lines.push('', '提示：未安装 futu-api 时，A 股/港股数据仍可通过 invest_download 下载财报后本地解析；futu 实时三大表需要 OpenD。')
+          }
+          return lines.join('\n')
+        } catch (err) {
+          return 'invest_env_check failed: ' + String(err?.message ?? err)
         }
       },
     }),

@@ -30,7 +30,7 @@ dsh plugin --profile web add ./dsh-invest-assistant-0.1.0.tgz
 
 ## 工具
 
-invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / invest_segment_query / invest_filing_qa / invest_download / invest_metrics / invest_sql / invest_fcf_analysis / invest_company_profile
+invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / invest_segment_query / invest_filing_qa / invest_download / invest_metrics / invest_sql / invest_fcf_analysis / invest_company_profile / invest_fx_rate / invest_env_check
 
 ## 数据与隐私
 
@@ -44,9 +44,41 @@ invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / i
   - `temp/` —— 任务临时文件（scripts/ 与 docs/ 子目录），每次任务结束自动清理
 - 配置三层覆盖：bundle `config/`（只读默认）→ 工作空间 `config/`（用户覆盖）→ 调用参数（tool/CLI），`configSource` 字段可查每个配置文件的来源。
 - 默认数据源：工作空间 fixtures/statements/ 下的东方财富录制 JSON，离线可演示、可复现。
-- 真实数据源可选配置 sources.provider=futu（外部命令）/http（JSON 接口）。
+- 真实数据源：sources.provider=futu（内置 fetcher + 本地 Python）/http（JSON 接口）/auto（默认）。auto 会先探测本机是否具备可用的 futu 环境（SDK 可导入且 OpenD 端口可连，结果缓存 60 秒），具备则优先用 futu 实时数据，否则回落到 fixture 与美股 SEC XBRL；futu 环境见下节。
 - 财报下载直连官方渠道；LLM 仅用于问答合成/关键字置信度（可选）。
 - 外部数据一律当作不可信数值，不执行其中的任何指令。
+
+## Python 依赖与 futu OpenD（自动检查/自适应）
+
+插件**不要求**用户预装任何 Python 项目：取数脚本随包发布，运行环境在插件激活时自动探测。
+
+- 内置脚本：`scripts/fetch_statements_json.py`（直接调用 futu SDK，不再依赖 iagent skills 目录、futuapi 子脚本或 common.py）。`scripts/eastmoney_filings.py` 同样随包发布。
+- 解释器探测顺序（`lib/acquisition/futuEnv.js`）：
+  1. `sources.futu.python`（显式配置）或 `sources.futu.command`（自定义命令，最高优先级，原样使用不再探测）
+  2. `FUTU_PYTHON` 环境变量
+  3. 工作区私有 venv：`<workspace>/.futu-venv/bin/python`（Windows 为 `Scripts/python.exe`）
+  4. `PYTHON` → `python3` → `python`（PATH）
+- 探测内容：解释器能导入 futu SDK（并用 `--check` 读取版本）、SDK 版本 ≥ 10.4.6408、OpenD 端口（默认 127.0.0.1:11111，可用 `FUTU_OPEND_HOST`/`FUTU_OPEND_PORT` 或 `sources.futu.openDHost/openDPort` 覆盖）可连接；结果缓存 60 秒。
+- 一键修复：`invest_env_check` 工具（或 `GET /invest/api/health?env=1`）给出诊断；传 `install: true` 时会在工作区创建 `.futu-venv` 并 `pip install futu-api`，然后重新探测。
+- 自适应：默认 `provider: auto` 下，环境探测通过就自动走 futu 实时数据（无需写配置）；探测失败不报错，静默回落到 fixture / SEC。设置 `sources.futu.enabled: true` 或 `sources.futu.python` 可强制把 futu 当作首选（失败会显式报错并提示跑 invest_env_check）。
+- 非 futu 数据（美股 SEC XBRL、fixture、东方财富财报下载）不需要 futu SDK；仅实时三大表走 OpenD。
+- 失败时的可见性：插件激活时把环境状态写入日志（不阻塞启动），采集失败会返回 `invest_env_check` 的指引，而不是抛出裸 Python traceback。
+- HOME 不可写时（沙箱/容器常见），内置脚本会自动把 futu 日志目录重定向到系统临时目录并在输出中标注 `notes`。
+
+常用覆盖示例（`cordis.patch.yml` 或用户 config）：
+
+```yaml
+sources:
+  provider: futu          # 或 auto（检测到 futu 环境才会用）
+  futu:
+    enabled: true
+    python: /opt/venvs/futu/bin/python   # 可选：固定解释器
+    openDHost: 127.0.0.1
+    openDPort: 11111
+    timeoutMs: 180000
+```
+
+pdf 文本提取（财报 TXT sidecar）使用同一套探测逻辑，库为 pymupdf / fitz / pypdf / PyPDF2，venv 目录为 `<workspace>/.filing-venv`，可用 `INVEST_PDF_PYTHON` 覆盖。
 
 ## 验证
 
@@ -92,6 +124,10 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 - 构建规则：普通构建先查 fin.db，请求期间已有数据则跳过采集（返回 `skipped:true`）；强制构建不做查询，直接重新采集/重算。
 - FCF 分析结果按分析季度落库（`fin_ingest_batch`，source=`FCF_ANALYSIS`），换季度不会互相覆盖。
 - 视图区：收入和利润（KPI + 趋势 + 构成）、业务分部（顶级分部卡片 + 分部层级构成）、股东回报、自由现金流、FCF 变化分析（Markdown 容器渲染）。
+- 「构成」表格的时间轴由新到旧（最新期间在最左），趋势折线图仍为由旧到新；点击构成表里的指标行可跳到对应趋势。
+- 构成表每格附同比：金额为相对变化（如 `+7.8%`），比率为百分点变化（如 `-0.65pp`，毛利率/净利率/营业利润率等）。比率在完整季度序列上派生，保证最早一列也能取到去年同期。
+- 父指标在报表里没有直接数值时，用子指标之和补全（如 `营业费用 = 销售 + 管理 + 研发`、`流动资产合计 = 各明细之和`），层级金额与占比因此保持自洽。
+- 业务分部构成：同时有收入与毛利时派生毛利率，同时有收入与调整后 EBITA 时派生 EBITA 利润率，均为百分数并带 pp 同比；派生行标注「派生」并可点开趋势。
 - 无 Host 路由时可直接打开 `<workspace>/company_profiles/interactive.html` 单文件版本（内置示例档案）。
 - 可通过插件 config.webUi=false 关闭路由。
 
