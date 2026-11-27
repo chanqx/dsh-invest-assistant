@@ -11,7 +11,7 @@ import { runDcfWithLiveFx, fetchFxRate } from './lib/services/dcf.js'
 import { financialDataQuery } from './lib/services/query.js'
 import { financialSegmentQuery } from './lib/segment/segment.js'
 import { filingQa } from './lib/services/qa.js'
-import { download, downloadAndBuild } from './lib/acquisition/download.js'
+import { download, downloadAndBuild, downloadEastmoney } from './lib/acquisition/download.js'
 import { fcfAnalysis } from './lib/services/fcfAnalysis.js'
 import { companyProfile } from './lib/services/companyProfile.js'
 import { Store } from './lib/store/db.js'
@@ -133,19 +133,31 @@ export function apply(ctx, config) {
     }),
     defineTool({
       name: 'invest_download',
-      description: '从官方渠道下载财报文件（SEC EDGAR / 披露易 / 巨潮），按市场/ticker 落盘；可接着运行完整采集。',
+      description: '从官方渠道下载财报文件（SEC EDGAR / 披露易 / 巨潮 / 东方财富），按市场/ticker 落盘；可指定 source=eastmoney 单独走东方财富（无需登录、下载原始 PDF），可接着运行完整采集。',
       parameters: {
         ticker: { type: 'string', required: true, description: 'Bare ticker' },
         types: { type: 'string', description: 'Comma-separated report types (default per market)' },
         startYear: { type: 'number', description: 'Start year' },
         endYear: { type: 'number', description: 'End year' },
         build: { type: 'boolean', description: 'Run full build after download' },
+        source: { type: 'string', description: 'Download source: auto (default) or eastmoney' },
       },
       output: textOutput('Download report message'),
       async execute(args) {
-        const result = args.build
-          ? await downloadAndBuild(cfg(), args.ticker, { types: args.types, startYear: args.startYear, endYear: args.endYear })
-          : await download(cfg(), args.ticker, { types: args.types, startYear: args.startYear, endYear: args.endYear })
+        const opts = { types: args.types, startYear: args.startYear, endYear: args.endYear }
+        let result
+        if (args.source === 'eastmoney') {
+          result = await downloadEastmoney(cfg(), args.ticker, opts)
+          if (result.success && args.build) {
+            const { build } = await import('./lib/processing/ingest.js')
+            const built = await build(cfg(), args.ticker, { periods: args.periods, withSegments: true, withKeyword: true })
+            result = { ...result, message: result.message + '；采集：' + built.message, warnings: [...result.warnings, ...built.warnings] }
+          }
+        } else {
+          result = args.build
+            ? await downloadAndBuild(cfg(), args.ticker, opts)
+            : await download(cfg(), args.ticker, opts)
+        }
         return result.message + (result.warnings.length ? '\n\n注意：\n- ' + result.warnings.join('\n- ') : '')
       },
     }),

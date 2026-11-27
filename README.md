@@ -83,9 +83,15 @@ HTML 为自包含页面，图表库通过 CDN 引入（离线环境需内置 Cha
 
 Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 
-- `GET /invest/ui`：交互页面；`GET /invest/api/profile?ticker=...&quarters=...&years=...`：一键构建并获取数据。
-- 页面顶部输入股票代码、季度数、年度数，点击「构建」后由 Host 依次执行：三大表 + 分部 + 股东回报（回购/股息）+ FCF 钩稽分析，全部数据入 fin.db，返回结构化档案并渲染。
-- 视图区与公司档案一致：收入和利润、现金及债务两节支持「表格 / 折线图」切换与季度下拉筛选；股东回报年度表；FCF 钩稽分析。
+- `GET /invest/ui`：交互页面；`GET /invest/api/profile?ticker=...&quarters=...`：读取（或按需构建）公司档案数据。
+- 顶部只有三个控件：股票代码、季度数、查询。普通查询只读本地 fin.db，不回写、不触发采集。
+- 三大板块各自有独立的构建入口，互不连带：
+  - 收入和利润：季度数（1/4/8/16）+「构建档案」+「强制构建」→ `GET /invest/api/profile?...&build=1` / `&force=1`。
+  - 业务分部：季度数（1/4/8/16）+「构建分部」+「强制构建」→ `GET /invest/api/segments/build?ticker=...&force=0|1`。
+  - 自由现金流变化分析：待分析季度文本框 +「FCF 分析」+「强制分析」→ `GET /invest/api/fcf/build?ticker=...&quarter=...&force=0|1`；已有报告经 `GET /invest/api/fcf/summary` 回读。
+- 构建规则：普通构建先查 fin.db，请求期间已有数据则跳过采集（返回 `skipped:true`）；强制构建不做查询，直接重新采集/重算。
+- FCF 分析结果按分析季度落库（`fin_ingest_batch`，source=`FCF_ANALYSIS`），换季度不会互相覆盖。
+- 视图区：收入和利润（KPI + 趋势 + 构成）、业务分部（顶级分部卡片 + 分部层级构成）、股东回报、自由现金流、FCF 变化分析（Markdown 容器渲染）。
 - 无 Host 路由时可直接打开 `<workspace>/company_profiles/interactive.html` 单文件版本（内置示例档案）。
 - 可通过插件 config.webUi=false 关闭路由。
 
@@ -117,16 +123,3 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
   - 采集后按参考规则派生单季（Q2=QTD6−Q1、Q3=QTD9−QTD6、Q4=FY−QTD9，source=DERIVED/confidence=60），父分部无直接数据时从子分部聚合，再按 includePeriodTypes 过滤。
   - 映射与勾稽结果写入 fin.db（fin_segment / fin_segment_value），持久化复用。
 - 校验：BABA 与 00700 已能提取分部数据；83690 因披露易下载器未解析到 PDF 链接，暂无财报文件，给出明确诊断（配置已加载）。
-
-## 数据源（无本地财报也能构建）
-
-对没有录制 fixture、没有 futu 网关、也没有 HTTP 端点的美股代码（例如 LI），插件会自动回退到 **SEC EDGAR XBRL**：
-
-- `lib/acquisition/secXbrl.js` 通过 `company_tickers.json` 解析 CIK，读取 `companyfacts`，按 US-GAAP 标签映射到 futu 形状的三大表 JSON（金额归一到百万）。
-- 流量科目按期间跨度分类：≥330 天记为 `FY`，约 90 天记为单季；存量科目（资产负债表）只取时点值。
-- 同一字段配置多个 US-GAAP 标签时会**跨标签合并**（例如 `ProfitLoss` 补上 `NetIncomeLoss` 缺失的年度），先写入的标签优先。
-- 归一化结果持久化到 `fixtures/statements/<TICKER>_sec_xbrl.json` 作为录制快照：普通构建在 24 小时内复用快照（避免 EDGAR 限流），`force=1` 强制重新联网，网络失败时回退到最后一份可用快照。
-- 供应商优先级：fixture → futu/http → SEC XBRL；仅美股走 SEC 回退。
-
-相关修复：`fetchText` 现在大小写不敏感地读取 `User-Agent` 头（SEC 要求合规 UA，否则返回 403）；`companyProfile` 在没有季度收入时自动回退到 FY 口径；FCF 在缺少 OCF 或 CAPEX 时留空而不是误报为 OCF；SQLite 开启 `busy_timeout` 避免并发写入 `database is locked`。
-

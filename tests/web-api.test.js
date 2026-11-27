@@ -13,7 +13,7 @@ test('webApi: registers health, profile and ui routes', () => {
     logger: { warn() {} },
   }
   const dispose = registerWebApi(ctx, { home: '../invest-assistant-workspace' })
-  assert.deepEqual([...routes.keys()].sort(), ['/invest/api/health', '/invest/api/profile', '/invest/ui'])
+  assert.deepEqual([...routes.keys()].sort(), ['/invest/api/fcf/build', '/invest/api/fcf/summary', '/invest/api/health', '/invest/api/profile', '/invest/api/segments/build', '/invest/ui'])
   dispose()
   assert.equal(routes.size, 0)
 })
@@ -32,7 +32,7 @@ test('webApi: health returns ok JSON', async () => {
   assert.equal(body.ok, true)
 })
 
-test('webApi: ui page includes ticker input and build button', async () => {
+test('webApi: ui page includes ticker, quarter, search and section controls', async () => {
   const routes = new Map()
   const ctx = {
     webServer: { register(route) { routes.set(route.path, route); return () => {} } },
@@ -44,7 +44,7 @@ test('webApi: ui page includes ticker input and build button', async () => {
   const html = await res.text()
   assert.match(html, /id="tickerInput"/)
   assert.match(html, /id="searchBtn"/)
-  assert.match(html, /id="buildBtn"/)
+  assert.match(html, /id="incomeBuildBtn"/)
   assert.match(html, /id="trendModal"/)
   assert.match(html, /echarts/)
 })
@@ -65,7 +65,8 @@ test('webApi: profile route builds and returns full profile', async () => {
   assert.ok(body.profile.revenueProfit.keyMetrics.length > 0)
   assert.ok(body.profile.cashDebt.keyMetrics.length > 0)
   assert.ok(body.profile.shareholderReturns.trend.length > 0)
-  assert.ok(body.profile.cashDebt.fcfChange.markdown.includes('经营现金流'))
+  // FCF change report is produced by its own section build, not implicitly here.
+  assert.ok(body.profile.cashDebt.fcfChange == null || body.profile.cashDebt.fcfChange.markdown == null)
 })
 
 test('webApi: missing ticker returns 400', async () => {

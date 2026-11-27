@@ -110,9 +110,9 @@ test('segment composition defaults to a flat multi-metric layout', async () => {
   assert.equal(single.activeMetric, 'GROSS_PROFIT')
 })
 
-test('top bar exposes extra ranges and a force-build button', () => {
+test('section controls expose quarter ranges and force builds', () => {
   const html = renderInteractivePage(null, 't')
-  for (const token of ['36 季度', '48 季度', '1 年', '3 年', '强制构建', 'force=1']) {
+  for (const token of ['1个季度', '4个季度', '8个季度', '16个季度', '强制构建', 'force=1']) {
     assert.ok(html.includes(token), token + ' missing from the page')
   }
 })

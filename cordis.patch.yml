@@ -4,6 +4,10 @@
       name: dsh-invest-assistant
       config:
         registerTools: true
+        sources:
+          futu:
+            command: /Users/kan/workspace/snowball/.futu-venv/bin/python
+            args: ['/Users/kan/projects/iagent-main/workspace/skills/futu-financial-report/scripts/fetch_statements_json.py', '{code}', '--num', '{num}']
     - id: preset-invest-assistant
       name: '@deepseek-ai/dsh-agent-preset'
       config:
