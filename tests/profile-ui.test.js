@@ -78,6 +78,44 @@ test('segment cards expose top-level segments only', async () => {
   assert.ok(levels.has(1) && levels.has(2) && levels.has(3))
 })
 
+/** Minimal DOM stub so render() can be exercised without a browser. */
+function clientPage() {
+  const html = renderInteractivePage(null, 't')
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
+  let main = scripts[scripts.length - 1]
+  main += '\n;globalThis.__T={setData:(v)=>{S.data=v},setEmpty:(v)=>{S.empty=v},setRich:(v)=>{S.rich=v},setN:(v)=>{N=v},normalize,render,dash:()=>$("#dashboard").innerHTML};'
+  const noop = () => {}
+  const els = {}
+  const el = (id) => (els[id] = els[id] || { style: {}, classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, addEventListener: noop, innerHTML: '', textContent: '', value: '', querySelector: () => null, dataset: {} })
+  const document = { querySelector: (s) => el(s), querySelectorAll: () => [], addEventListener: noop }
+  const ctx = { document, window: { addEventListener: noop }, location: { protocol: 'http:', origin: 'http://x' }, fetch: noop, console, setTimeout }
+  ctx.globalThis = ctx
+  vm.createContext(ctx)
+  new vm.Script(main).runInContext(ctx)
+  return ctx.__T
+}
+
+test('a ticker without local data still renders all five panels with build buttons', async () => {
+  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+  const rich = await buildRichProfile(config, '03690', { quarters: 16, years: 8, emptyOnMissing: true })
+  assert.equal(rich.ok, true)
+  assert.equal(rich.empty, true)
+  assert.deepEqual(rich.periods, [])
+  assert.deepEqual(rich.compositions, { income: [], balance: [], cashflow: [] })
+  const T = clientPage()
+  T.setRich(rich)
+  T.setData(rich.profile)
+  T.setN(T.normalize())
+  T.render()
+  const dash = T.dash()
+  for (const title of ['收入和利润', '业务分部', '股东回报', '自由现金流', '自由现金流变化分析']) {
+    assert.ok(dash.includes(title), title + ' panel must render')
+  }
+  for (const id of ['incomeBuildBtn', 'incomeForceBtn', 'segBuildBtn', 'segForceBtn', 'fcfBuildBtn', 'fcfForceBtn']) {
+    assert.ok(dash.includes('id="' + id + '"'), id + ' must render on an empty dossier')
+  }
+})
+
 test('shareholder-return series are annual and oldest -> newest', async () => {
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
   const rich = await buildRichProfile(config, '00700', { quarters: 16, years: 8 })

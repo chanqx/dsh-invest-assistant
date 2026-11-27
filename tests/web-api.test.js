@@ -69,6 +69,33 @@ test('webApi: profile route builds and returns full profile', async () => {
   assert.ok(body.profile.cashDebt.fcfChange == null || body.profile.cashDebt.fcfChange.markdown == null)
 })
 
+test('webApi: ticker with no local data returns an empty dossier, not an error', async () => {
+  const routes = new Map()
+  const ctx = {
+    webServer: { register(route) { routes.set(route.path, route); return () => {} } },
+    effect() {},
+    logger: { warn() {} },
+  }
+  registerWebApi(ctx, { home: '../invest-assistant-workspace' })
+  const res = await routes.get('/invest/api/profile').resource(
+    new Request('http://x/invest/api/profile?ticker=03690&quarters=16&years=8'),
+  )
+  const body = await res.json()
+  // A plain query never acquires data: it still succeeds so the page can render
+  // every section (with its build button) above the empty states.
+  assert.equal(res.status, 200)
+  assert.equal(body.ok, true)
+  assert.equal(body.empty, true)
+  assert.equal(body.build.message, '复用本地数据')
+  assert.equal(body.profile.identity.ticker, '03690')
+  assert.equal(body.profile.revenueProfit.keyMetrics.length, 6)
+  assert.ok(Array.isArray(body.profile.cashDebt.keyMetrics))
+  assert.ok(Array.isArray(body.profile.shareholderReturns.trend))
+  assert.ok(Array.isArray(body.rich.periods) && body.rich.periods.length === 0)
+  assert.match(body.markdown, /## 一、收入和利润/)
+  assert.match(body.markdown, /## 三、股东回报/)
+})
+
 test('webApi: missing ticker returns 400', async () => {
   const routes = new Map()
   const ctx = {
