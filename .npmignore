@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.idea/
+tests/
+node_modules/
