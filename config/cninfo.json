@@ -1,0 +1,57 @@
+{
+  "baseUrl": "https://www.cninfo.com.cn",
+  "staticUrl": "https://static.cninfo.com.cn/",
+  "queryPath": "/new/hisAnnouncement/query",
+  "topSearchPath": "/new/information/topSearch/query",
+  "allStockPath": "/new/data/all_stock.json",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+  "timeoutMs": 30000,
+  "pageSize": 30,
+  "maxPages": 10,
+  "requestIntervalMs": 400,
+  "maxRequestsPerMinute": 10,
+  "maxConcurrency": 4,
+  "retries": 2,
+  "backoffMs": 30000,
+  "orgIdTtlDays": 30,
+  "disclosureLagYears": 1,
+  "disclosureLagEndMonth": 6,
+  "disclosureLagEndDay": 30,
+  "minPdfBytes": 20480,
+  "rateLimitText": "查询频繁请稍后再试",
+  "column": {
+    "HK": "hke",
+    "SH": "sse",
+    "SZ": "szse",
+    "BJ": "szse"
+  },
+  "plate": {
+    "HK": "hke",
+    "SH": "sh",
+    "SZ": "sz",
+    "BJ": "sz"
+  },
+  "orgIdPrefix": {
+    "HK": "gshk",
+    "SH": "gssh0",
+    "SZ": "gssz0"
+  },
+  "categories": {
+    "ANNUAL": "category_ndbg_szsh",
+    "INTERIM": "category_bndbg_szsh",
+    "Q1": "category_yjdbg_szsh",
+    "Q3": "category_sjdbg_szsh"
+  },
+  "searchKey": {
+    "HK": "业绩",
+    "ANNUAL": "年度报告",
+    "INTERIM": "半年度报告",
+    "Q1": "第一季度报告",
+    "Q3": "第三季度报告"
+  },
+  "titlePattern": {
+    "ANNUAL": "年度|全年|年报",
+    "INTERIM": "中期|半年|六个月",
+    "QUARTERLY": "季度|三个月|九个月|一季|三季"
+  }
+}

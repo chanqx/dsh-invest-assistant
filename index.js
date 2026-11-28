@@ -163,14 +163,14 @@ export function apply(ctx, config) {
     }),
     defineTool({
       name: 'invest_download',
-      description: '从官方渠道下载财报文件（SEC EDGAR / 披露易 / 巨潮 / 东方财富），按市场/ticker 落盘；可指定 source=eastmoney 单独走东方财富（无需登录、下载原始 PDF），可接着运行三大表采集。',
+      description: '按市场下载财报原始 PDF：美股优先 SEC EDGAR，港股/A 股优先巨潮资讯（CNINFO，规避东方财富风控空白文件）；可接着运行三大表采集。source=auto（默认）按市场优先选择，cninfo/eastmoney/sec 可单独指定渠道。',
       parameters: {
         ticker: { type: 'string', required: true, description: 'Bare ticker' },
         types: { type: 'string', description: 'Comma-separated report types (default per market)' },
         startYear: { type: 'number', description: 'Start year' },
         endYear: { type: 'number', description: 'End year' },
         build: { type: 'boolean', description: 'Run a three-statement build after download' },
-        source: { type: 'string', description: 'Download source: auto (default) or eastmoney' },
+        source: { type: 'string', description: 'Download source: auto (default, market-aware), cninfo (巨潮资讯), eastmoney, sec (SEC EDGAR)' },
       },
       output: textOutput('Download report message'),
       async execute(args) {
