@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { loadConfig } from '../lib/core/config.js'
+import { loadConfig } from '../lib/infra/base/config.js'
 import { download, ensure, query } from '../lib/domain/filing/service.js'
 
 function tempHome() {

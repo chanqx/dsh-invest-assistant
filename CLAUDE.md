@@ -37,8 +37,13 @@ dsh-invest-assistant/
 ├── README.md                # 面向用户的使用文档（产品行为变更要同步更新）
 ├── config/                  # 只读默认配置（可被 <workspace>/config/ 同名文件覆盖）
 ├── lib/                     # 四层实现（详见第 5 节）
-│   ├── core/                    # L4 基础：util / config / catalog / html
-│   ├── infra/                   # L4 基建：db / futu / eastmoney / segment / rawReports
+│   ├── infra/                   # L4 基建（RANK 4）
+│   │   ├── base/                #   util / config / catalog / html（无外部依赖的工具层）
+│   │   ├── db/                  #   SQLite 读写、createStore、派生值落库
+│   │   ├── futu/                #   OpenD 环境探测、三大表、企业行动、脚本桥
+│   │   ├── eastmoney/           #   财报下载、股票代码查询
+│   │   ├── segment/             #   分部解析引擎
+│   │   └── rawReports.js        #   原始财报文件读取
 │   ├── domain/                  # L3 领域：statement / shareholderReturn / filing / filingQa / keywordMetrics / segment
 │   ├── application/             # L2 业务：orchestrator / dcf / profileData / keyMetrics / query
 │   └── interaction/             # L1 交互：api(webApi/cli) / view(profileMarkdown/interactiveHtml) / config(userConfig)
@@ -92,17 +97,17 @@ Web 路由（`config.webUi=false` 可关闭）：`GET /invest/ui`、`/invest/api
 | L1 交互 | `lib/interaction/` | 1 | Web 路由、CLI、组合视图、用户配置读写 |
 | L2 业务 | `lib/application/` | 2 | 跨领域编排、DCF、关键指标业务实现、档案数据组装 |
 | L3 领域 | `lib/domain/` | 3 | 三大表 / 股东回报 / 财报文件 / 分部 / 财报问答 / 关键指标提取 |
-| L4 基建 | `lib/core/`、`lib/infra/` | 4 | 工具函数、配置、目录、存储、外部数据源适配 |
+| L4 基建 | `lib/infra/` | 4 | 工具函数、配置、目录（`base/`）、存储、外部数据源适配 |
 
 - **依赖只能向下**：模块只能 import 同层或更深层。`tests/architecture-layers.test.js` 会静态扫描 `lib/**/*.js` 的 import 并断言无反向依赖（含静态 import、export-from、动态 `import()`）。
-- `lib/` 下**只允许** `application/core/domain/infra/interaction` 五个目录。
+- `lib/` 下**只允许** `application/domain/infra/interaction` 四个目录。
 - **查询与视图不得直接调领域 build**，一律经 L2 `orchestrator`。
 
 ### 5.2 配置三层覆盖
 
 优先级由低到高：bundle `config/*.json`（只读）→ `<workspace>/config/*.json`（用户覆盖）→ 调用参数（tool / CLI）。
 
-- 新增可调参数一律进配置文件（`lib/core/config.js` 的 `DEFAULTS` + `config/`），**禁止硬编码** DCF 假设、重试次数、超时等。
+- 新增可调参数一律进配置文件（`lib/infra/base/config.js` 的 `DEFAULTS` + `config/`），**禁止硬编码** DCF 假设、重试次数、超时等。
 - 在结果里暴露 `configSource`，让用户能查到每个配置文件的实际来源（bundle / user）。
 - 用户配置写入只用 `lib/interaction/config/userConfig.js`（与内置默认深合并，`merge` / `replace` 两种模式），不改安装包。
 
@@ -132,7 +137,7 @@ Web 路由（`config.webUi=false` 可关闭）：`GET /invest/ui`、`/invest/api
 ### 6.2 结构与错误处理
 
 - 单函数职责单一，超过 ~60 行考虑拆分；避免深嵌套（>3 层 early return）。
-- 网络请求统一走 `lib/core/util.js` 的 `fetchText`（带默认 User-Agent、`timeoutMs` 超时、非 2xx 抛错并附 `status`/`body`），不要在业务层裸用 `fetch`；重试策略由调用方按 `download.retries` / `download.retryDelayMs` 处理。
+- 网络请求统一走 `lib/infra/base/util.js` 的 `fetchText`（带默认 User-Agent、`timeoutMs` 超时、非 2xx 抛错并附 `status`/`body`），不要在业务层裸用 `fetch`；重试策略由调用方按 `download.retries` / `download.retryDelayMs` 处理。
 - 日志用 `ctx.logger?.info/warn/debug`，不要 `console.log`（CLI 例外：结果 JSON 写 stdout）。
 - 用户可见文本中文；代码注释可中文，但模块级 JSDoc 与公开 API 描述用英文保持一致性。
 
@@ -167,7 +172,7 @@ Web 路由（`config.webUi=false` 可关闭）：`GET /invest/ui`、`/invest/api
 | 新领域能力 | `lib/domain/<name>/service.js`，导出 query/build/forceBuild 三态，并补架构测试断言 |
 | 跨领域流程 | `lib/application/orchestrator.js` 或新 application 模块 |
 | 新数据源 | `lib/infra/<source>/`，对外暴露纯函数/类，不感知上层 |
-| 新可调参数 | `config/*.json` + `lib/core/config.js` 的 `DEFAULTS` |
+| 新可调参数 | `config/*.json` + `lib/infra/base/config.js` 的 `DEFAULTS` |
 | 新指标 | `config/metric-catalog.json` + `config/field-mapping.json`（如来自上游字段） |
 | 新分部规则 | `config/extraction/<TICKER>.json`（**禁止**在 JS 里硬编码分部名） |
 | 新表 / 列 | `lib/infra/db/sqlite.js` DDL + `sdd/schema.md` + 迁移 |

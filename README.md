@@ -136,8 +136,7 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 
 | 分层 | 目录 | 职责 |
 |---|---|---|
-| L4 基建 | lib/infra/ | db（SQLite 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、eastmoney（filings 财报下载、ticker 代码查询）、rawReports（原始财报文件读取）|
-| L4 基础 | lib/core/ | util（路径/HTTP/格式化）、config（三层配置）、catalog（指标目录）、html（HTML 表格/文本解析）|
+| L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 表格/文本解析）、db（SQLite 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、eastmoney（filings 财报下载、ticker 代码查询）、rawReports（原始财报文件读取）|
 | L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股东回报三态）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）、keywordMetrics（三大表之外的关键指标提取，source=KEYWORD）|
 | L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、dcf、profileData（结构化档案装配 + 各板块构建）、keyMetrics、query |
 | L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行）、view（profileMarkdown、interactiveHtml 纯渲染）、config/userConfig（用户配置读写）|

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { loadConfig } from '../lib/core/config.js'
+import { loadConfig } from '../lib/infra/base/config.js'
 import { get, set, reset, summary, SECTIONS } from '../lib/interaction/config/userConfig.js'
 
 function tempHome() {
@@ -35,7 +35,7 @@ test('segment extraction writes a per-ticker override and loadExtractionConfig s
   assert.deepEqual(stored.segments.map((s) => s.segmentCode), ['NEW'])
 
   // loadExtractionConfig (the read path the segment domain uses) returns the override.
-  const { loadExtractionConfig } = await import('../lib/core/config.js')
+  const { loadExtractionConfig } = await import('../lib/infra/base/config.js')
   const effective = loadExtractionConfig(config, '00700')
   assert.deepEqual(effective.segments.map((s) => s.segmentCode), ['NEW'])
   assert.equal(effective.companyName, '腾讯控股', 'bundle metadata is preserved by the merge')

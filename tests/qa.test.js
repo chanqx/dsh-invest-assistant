@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { loadConfig } from '../lib/core/config.js'
+import { loadConfig } from '../lib/infra/base/config.js'
 import { filingQa, extractKeywords } from '../lib/domain/filingQa/service.js'
 
 test('extractKeywords expands buyback and dividend synonyms', () => {

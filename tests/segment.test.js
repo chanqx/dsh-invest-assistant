@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { loadConfig } from '../lib/core/config.js'
+import { loadConfig } from '../lib/infra/base/config.js'
 import { Store } from '../lib/infra/db/store.js'
 import {
   canonicalPeriod,
@@ -18,7 +18,7 @@ import {
   reportNaturalPeriod,
   financialSegmentQuery,
 } from '../lib/domain/segment/service.js'
-import { readJson } from '../lib/core/util.js'
+import { readJson } from '../lib/infra/base/util.js'
 
 test('canonicalPeriod converts fiscal labels to natural-year labels', () => {
   assert.equal(canonicalPeriod('2027Q1', 3), '2026Q2')

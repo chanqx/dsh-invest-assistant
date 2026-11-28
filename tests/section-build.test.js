@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildAllData } from '../lib/interaction/api/webApi.js'
-import { loadConfig } from '../lib/core/config.js'
+import { loadConfig } from '../lib/infra/base/config.js'
 import { Store } from '../lib/infra/db/store.js'
 
 // Section builds follow one rule: a normal build first inspects fin.db and only

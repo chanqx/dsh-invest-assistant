@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { deriveSegmentQuarters, aggregateChildMetrics, filterSegmentPeriodTypes, SEGMENT_RULES } from '../lib/domain/segment/segmentDerive.js'
 import { reportNaturalPeriod } from '../lib/domain/segment/service.js'
 import { canonicalFileName, dateFromFileName } from '../lib/infra/segment/engine.js'
-import { loadConfig, loadExtractionConfig } from '../lib/core/config.js'
+import { loadConfig, loadExtractionConfig } from '../lib/infra/base/config.js'
 
 test('deriveSegmentQuarters: Q3 = QTD9 - QTD6, never overwrites direct values', () => {
   const values = [

@@ -7,7 +7,7 @@ import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
 
 const futuEnv = await import('../lib/infra/futu/env.js')
-const { loadConfig } = await import('../lib/core/config.js')
+const { loadConfig } = await import('../lib/infra/base/config.js')
 const { futuRequested } = await import('../lib/infra/futu/client.js')
 
 const execFileAsync = promisify(execFile)

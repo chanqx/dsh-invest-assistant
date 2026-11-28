@@ -17,7 +17,7 @@ test('section controls expose quarter ranges and builds', () => {
 })
 
 test('rebuildSegmentsOnly re-ingests segments from local filings', async () => {
-  const { loadConfig } = await import('../lib/core/config.js')
+  const { loadConfig } = await import('../lib/infra/base/config.js')
   const { rebuildSegmentsOnly } = await import('../lib/application/profileData.js')
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
   const res = await rebuildSegmentsOnly(config, '00700')

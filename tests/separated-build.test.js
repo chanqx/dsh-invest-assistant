@@ -14,7 +14,7 @@ function routes() {
 
 test('financial build (profile force) does not trigger segment build', async () => {
   const { buildAllData } = await import('../lib/interaction/api/webApi.js')
-  const { loadConfig } = await import('../lib/core/config.js')
+  const { loadConfig } = await import('../lib/infra/base/config.js')
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
   const res = await buildAllData(config, '00700', { quarters: 16, years: 8, force: true })
   // A financial rebuild reports the ticker and never unleashes segment extraction.
@@ -26,7 +26,7 @@ test('financial build (profile force) does not trigger segment build', async () 
 
 test('segments/build endpoint exists and returns ok', async () => {
   const m = routes()
-  const { loadConfig } = await import('../lib/core/config.js')
+  const { loadConfig } = await import('../lib/infra/base/config.js')
   const { Store } = await import('../lib/infra/db/store.js')
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
   const store = new Store(config.paths.db)

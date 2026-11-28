@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseTable, parseCellNumber, htmlToText, findTables, decodeEntities, mergeSplitParentheses } from '../lib/core/html.js'
+import { parseTable, parseCellNumber, htmlToText, findTables, decodeEntities, mergeSplitParentheses } from '../lib/infra/base/html.js'
 
 test('parseTable uses thead headers and merges split parentheses', () => {
   const table = `<table><thead><tr><th>Metric</th><th>2025 Q1</th><th>2024 Q1</th></tr></thead>

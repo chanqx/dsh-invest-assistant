@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import { renderInteractivePage } from '../lib/interaction/view/interactiveHtml.js'
-import { loadConfig } from '../lib/core/config.js'
+import { loadConfig } from '../lib/infra/base/config.js'
 import { buildRichProfile } from '../lib/application/profileData.js'
 
 function clientScope() {

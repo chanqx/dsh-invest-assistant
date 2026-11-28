@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { loadConfig } from '../lib/core/config.js'
+import { loadConfig } from '../lib/infra/base/config.js'
 import { createStore } from '../lib/infra/db/store.js'
 import { query, build, forceBuild } from '../lib/domain/segment/service.js'
 

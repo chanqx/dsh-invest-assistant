@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { loadConfig } from '../lib/core/config.js'
+import { loadConfig } from '../lib/infra/base/config.js'
 import { buildRichProfile } from '../lib/application/profileData.js'
 
 test('buildRichProfile with force=true succeeds for an issuer with filings', async () => {

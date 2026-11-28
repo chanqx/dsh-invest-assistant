@@ -6,8 +6,8 @@ import path from 'node:path'
 const LIB = path.join(import.meta.dirname, '..', 'lib')
 // Higher number = deeper layer. A module may import its own layer, anything
 // deeper, and never anything above it — that is what keeps the split honest.
-const RANK = { core: 4, infra: 4, domain: 3, application: 2, interaction: 1 }
-const LAYER_LABEL = { core: 'L4 core', infra: 'L4 infra', domain: 'L3 domain', application: 'L2 application', interaction: 'L1 interaction' }
+const RANK = { infra: 4, domain: 3, application: 2, interaction: 1 }
+const LAYER_LABEL = { infra: 'L4 infra', domain: 'L3 domain', application: 'L2 application', interaction: 'L1 interaction' }
 
 function jsFiles(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -59,7 +59,7 @@ test('architecture: modules only depend downwards through the four layers', () =
 
 test('architecture: lib only contains the four layers', () => {
   const dirs = fs.readdirSync(LIB, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()
-  assert.deepEqual(dirs, ['application', 'core', 'domain', 'infra', 'interaction'])
+  assert.deepEqual(dirs, ['application', 'domain', 'infra', 'interaction'])
 })
 
 test('architecture: every domain service exposes query / build / forceBuild', async () => {

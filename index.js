@@ -4,7 +4,7 @@
  */
 import Schema from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { loadConfig } from './lib/core/config.js'
+import { loadConfig } from './lib/infra/base/config.js'
 import { getStockTicker, renderTickerResults } from './lib/infra/eastmoney/ticker.js'
 import { build, downloadFilings, forceBuildStatements } from './lib/application/orchestrator.js'
 import { runDcfWithLiveFx, fetchFxRate } from './lib/application/dcf.js'
