@@ -81,7 +81,9 @@ pdf 文本提取（财报 TXT sidecar）使用同一套探测逻辑，库为 pym
 
 ## 存储介质
 
-结构化财务数据默认落 SQLite（`<workspace>/data/fin.db`）。存储实现由 `storage.medium` 选择，上层统一通过 `createStore(config)` 获取，不直接依赖具体实现（一期仅支持 `sqlite`，其他值会在建连时报 `unsupported storage medium ...`）。`storage.path` 可覆盖数据库文件位置：
+结构化财务数据默认落 SQLite（`<workspace>/data/fin.db`）。存储实现由 `storage.medium` 选择，上层统一通过 `createStore(config)` 获取，不直接依赖具体实现。支持 `sqlite`（默认）与 `mysql` 两种介质；其他值会在建连时报 `unsupported storage medium ...`。
+
+SQLite 模式，`storage.path` 可覆盖数据库文件位置：
 
 ```yaml
 storage:
@@ -89,6 +91,17 @@ storage:
   path: /data/fin.db      # 可选，默认 <workspace>/data/fin.db
 ```
 
+MySQL 模式需要 `mysql2` 运行时依赖（`npm install mysql2`）。`storage.url` 用 JDBC 形式指定库，账号密码分别由 `storage.user` / `storage.password` 提供；建连时自动建表：
+
+```yaml
+storage:
+  medium: mysql
+  url: jdbc:mysql://localhost:3306/fin
+  user: root
+  password: mYdataBase
+```
+
+也可不用 `url`，直接提供 `storage.host` / `storage.port` / `storage.database`（端口默认 3306）。MySQL 与 SQLite 实现接口一致，切换介质不需要改上层代码。
 ## 验证
 
 ```sh
@@ -136,7 +149,7 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 
 | 分层 | 目录 | 职责 |
 |---|---|---|
-| L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 表格/文本解析）、db（SQLite 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、eastmoney（filings 财报下载、ticker 代码查询）、rawReports（原始财报文件读取）|
+| L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 表格/文本解析）、db（SQLite / MySQL 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、eastmoney（filings 财报下载、ticker 代码查询）、rawReports（原始财报文件读取）|
 | L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股东回报三态）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）、keywordMetrics（三大表之外的关键指标提取，source=KEYWORD）|
 | L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、dcf、profileData（结构化档案装配 + 各板块构建）、keyMetrics、query |
 | L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行）、view（profileMarkdown、interactiveHtml 纯渲染）、config/userConfig（用户配置读写）|
@@ -144,7 +157,7 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 约定：
 1. 查询与视图**不得**直接调用领域服务的 build，一律经 L2 orchestrator。
 2. 领域服务统一三态：`query`（只读 DB）、`build`（先查缺失再补建）、`forceBuild`（直接重建；statement 必须指定 startPeriod/endPeriod 时间范围）。
-3. 存储介质由 `storage.medium` 决定（一期仅 sqlite），上层一律通过 `createStore(config)` 获取实现。
+3. 存储介质由 `storage.medium` 决定（sqlite / mysql），上层一律通过 `createStore(config)` 获取实现。
 4. 固化数据（财报文件、fin.db、公司档案）存放在工作空间并复用；临时产物只放 temp/ 且任务结束清理。
 5. 数值溯源：FUTU_API（接口）/ KEYWORD（财报关键字提取）/ DERIVED（公式派生）/ SEGMENT_PARSE（分部解析），并尽量记录 document_id 与 confidence。
 6. 可变参数（DCF 假设、下载重试、超时等）放配置文件，不硬编码在代码中。

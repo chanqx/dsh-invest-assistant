@@ -38,5 +38,8 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "dependencies": {
+    "mysql2": "^3.11.0"
   }
 }
