@@ -39,9 +39,9 @@ dsh-invest-assistant/
 ├── lib/                     # 四层实现（详见第 5 节）
 │   ├── core/                    # L4 基础：util / config / catalog / html
 │   ├── infra/                   # L4 基建：db / futu / eastmoney / segment / rawReports
-│   ├── domain/                  # L3 领域：statement / shareholderReturn / filing / filingQa / segment
-│   ├── application/             # L2 业务：orchestrator / dcf / fcfAnalysis / companyProfile / profileData / query
-│   └── interaction/             # L1 交互：api(webApi/cli/profileView) / view(profileMarkdown/interactiveHtml) / config(userConfig)
+│   ├── domain/                  # L3 领域：statement / shareholderReturn / filing / filingQa / keywordMetrics / segment
+│   ├── application/             # L2 业务：orchestrator / dcf / profileData / keyMetrics / query
+│   └── interaction/             # L1 交互：api(webApi/cli) / view(profileMarkdown/interactiveHtml) / config(userConfig)
 ├── scripts/                 # 随包发布的 Python 侧车（非 JS 依赖）
 ├── skills/invest-assistant/SKILL.md # Agent 技能说明（工具表 + 标准工作流 + 回答规范）
 └── tests/                   # node --test 用例（架构约束、领域、应用、交互、基建）
@@ -53,7 +53,6 @@ dsh-invest-assistant/
 <workspace>/
 ├── data/fin.db                 # 结构化财务数据唯一存储
 ├── financial_reports/<TICKER>/ # 下载的财报文件（固化数据，可复用）
-├── company_profiles/           # 生成的公司档案 HTML
 ├── config/                     # 用户配置覆盖（同名文件优先于 bundle config/）
 └── temp/                       # 临时产物（scripts/ docs/ cache/ logs/），任务结束自动清理
 ```
@@ -80,7 +79,7 @@ node lib/interaction/api/cli.js --help
 node -e "import('./lib/infra/futu/env.js').then(m=>m.ensureFutuEnv({config:{home:'./ws'},install:false})).then(console.log)"
 ```
 
-Web 路由（`config.webUi=false` 可关闭）：`GET /invest/ui`、`/invest/api/health`、`/invest/api/profile`、`/invest/api/segments/build`、`/invest/api/fcf/build`、`/invest/api/fcf/summary`。
+Web 路由（`config.webUi=false` 可关闭）：`GET /invest/ui`、`/invest/api/health`、`/invest/api/profile`、`/invest/api/segments/build`、`/invest/api/returns/build`、`/invest/api/key-metrics/build`。
 
 ---
 
@@ -91,8 +90,8 @@ Web 路由（`config.webUi=false` 可关闭）：`GET /invest/ui`、`/invest/api
 | 层 | 目录 | RANK | 职责 |
 | --- | --- | --- | --- |
 | L1 交互 | `lib/interaction/` | 1 | Web 路由、CLI、组合视图、用户配置读写 |
-| L2 业务 | `lib/application/` | 2 | 跨领域编排、DCF、FCF 分析、档案数据组装 |
-| L3 领域 | `lib/domain/` | 3 | 三大表 / 股东回报 / 财报文件 / 分部 / 财报问答 |
+| L2 业务 | `lib/application/` | 2 | 跨领域编排、DCF、关键指标业务实现、档案数据组装 |
+| L3 领域 | `lib/domain/` | 3 | 三大表 / 股东回报 / 财报文件 / 分部 / 财报问答 / 关键指标提取 |
 | L4 基建 | `lib/core/`、`lib/infra/` | 4 | 工具函数、配置、目录、存储、外部数据源适配 |
 
 - **依赖只能向下**：模块只能 import 同层或更深层。`tests/architecture-layers.test.js` 会静态扫描 `lib/**/*.js` 的 import 并断言无反向依赖（含静态 import、export-from、动态 `import()`）。
@@ -157,7 +156,7 @@ Web 路由（`config.webUi=false` 可关闭）：`GET /invest/ui`、`/invest/api
 
 1. `npm test` 全绿（尤其 `tests/architecture-layers.test.js` 不得因新 import 破防）。
 2. 改了对外行为 → 同步 `README.md`、`skills/invest-assistant/SKILL.md`（工具表 / 工作流）、`locale/*.json`（如涉及）。
-3. 改了 `package.json` 的 `files` → 用 `npm pack --dry-run` 确认 `scripts/`、`config/`、`lib/`、`locale/` 仍在包内，`tests/`、`__pycache__`、`.idea/` 不在包内。
+3. 改了 `package.json` 的 `files` → 用 `npm pack --dry-run` 确认 `scripts/`、`config/`、`lib/` 仍在包内，`tests/`、`__pycache__`、`.idea/` 不在包内。
 4. 版本号改动遵循 `0.x.y` 递增（当前 0.7.0）；`engines.dsh` 保持 `>=0.2.0 <0.3.0`，除非确实升宿主契约。
 
 ### 7.2 新增能力的落位
@@ -172,7 +171,7 @@ Web 路由（`config.webUi=false` 可关闭）：`GET /invest/ui`、`/invest/api
 | 新指标 | `config/metric-catalog.json` + `config/field-mapping.json`（如来自上游字段） |
 | 新分部规则 | `config/extraction/<TICKER>.json`（**禁止**在 JS 里硬编码分部名） |
 | 新表 / 列 | `lib/infra/db/sqlite.js` DDL + `sdd/schema.md` + 迁移 |
-| 新视图 | `lib/interaction/view/` 纯渲染函数 + `profileView.js` 组合 |
+| 新视图 | `lib/interaction/view/` 纯渲染函数，由 `api/webApi.js` 组合调用 |
 
 ### 7.3 硬性禁止
 
@@ -191,3 +190,5 @@ Web 路由（`config.webUi=false` 可关闭）：`GET /invest/ui`、`/invest/api
 2. 及时沟通原则：单个任务，执行50步还未完成，需要汇总任务的计划、当前进展、存在的问题，汇报给用户，让用户进行决策。
 3. 用户决策原则：遇到重大、困难选择，第一时间汇报用户，让用户决策方向，严禁自己盲目探索。
 4. 测试及构建：修改代码后默认只运行与本次修改相关的测试用例，不需要运行全部测试；只有在用户明确要求构建的时候才执行构建操作。
+5. web视图验证：web页面的修改，确保程序可正常运行即可，视图层的效果用户进行验收，不需要通过自动化截图来验证。
+6. 不要准备好一切再开始修改：切记不要尝试完全了解项目的所有内容再开始修改操作；如果修改前存在不确定的部分，可以找用户确认，严禁私自行动去理解所有内容。⚠️切记50步如果不能完成，需要主动向用户汇报进展和问题，让用户决策。

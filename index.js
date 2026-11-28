@@ -11,8 +11,7 @@ import { runDcfWithLiveFx, fetchFxRate } from './lib/application/dcf.js'
 import { financialDataQuery } from './lib/application/query.js'
 import { financialSegmentQuery } from './lib/domain/segment/service.js'
 import { filingQa } from './lib/domain/filingQa/service.js'
-import { fcfAnalysis } from './lib/application/fcfAnalysis.js'
-import { companyProfileView as companyProfile } from './lib/interaction/api/profileView.js'
+import { keyMetrics } from './lib/application/keyMetrics.js'
 import { createStore } from './lib/infra/db/store.js'
 import { registerWebApi } from './lib/interaction/api/webApi.js'
 import { checkFutuEnv, ensureFutuEnv, futuStatusText } from './lib/infra/futu/env.js'
@@ -250,44 +249,27 @@ export function apply(ctx, config) {
       },
     }),
     defineTool({
-      name: 'invest_company_profile',
-      description: '公司财务档案：按 view.md 生成收入利润/现金债务/股东回报三板块，含最近季度关键指标+同比、最近N季度趋势（折线图数据）、分部数据、FCF变化分析与股东回报历史。自动适配美股/港股/A股。',
+      name: 'invest_key_metrics',
+      description: '关键业务指标提取：从财报文本中提取三大表之外的指标（默认资本开支、股票回购、股息），配置见 config/keyword-dict.json；默认先构建（无财报文件时自动下载）再返回结果。输入裸代码如 00700 / BABA / 600519。',
       parameters: {
         ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. 00700 / BABA / 600519' },
-        quarter: { type: 'string', description: 'Latest quarter, e.g. 2026Q3 (default: latest)' },
-        quarters: { type: 'number', description: 'Number of recent quarters for trends (default 16)' },
-        years: { type: 'number', description: 'Number of recent years for shareholder returns (default 8)' },
-        year: { type: 'string', description: 'Base year for returns, e.g. FY2025 (default: latest)' },
-        fcfAnalysis: { type: 'boolean', description: 'Include FCF change analysis (default true)' },
-        html: { type: 'boolean', description: 'Generate interactive HTML dossier (period selector, table/line-chart switch)' },
+        codes: { type: 'string', description: 'Comma-separated metric codes, e.g. ICS_CAPEX,SHARE_BUYBACK,DIVIDENDS_PAID (default: all configured)' },
+        build: { type: 'boolean', description: 'Extract from filings before reading (default true)' },
+        force: { type: 'boolean', description: 'Re-extract and replace the stored KEYWORD rows (default false)' },
+        download: { type: 'boolean', description: 'Download filings when none are on disk (default true)' },
       },
-      output: textOutput('Markdown company dossier plus HTML path when requested'),
+      output: textOutput('Markdown table of extracted key business metrics with source and confidence'),
       async execute(args) {
         try {
-          const result = await companyProfile(cfg(), args.ticker, { quarter: args.quarter, quarters: args.quarters, years: args.years, year: args.year, fcfAnalysis: args.fcfAnalysis, html: args.html })
-          if (!result.ok) return result.error
-          return result.htmlPath ? result.markdown + '\n\n交互版档案已生成：' + result.htmlPath : result.markdown
-        } catch (err) {
-          return 'invest_company_profile failed: ' + String(err?.message ?? err)
-        }
-      },
-    }),
-    defineTool({
-      name: 'invest_fcf_analysis',
-      description: 'FCF变化组成分析：按经营/投资/融资三大现金流同比净额变化、现金来源与去向、三表钩稽，归因某公司FCF变化；自动适配美股/港股/A股。输入裸代码如 00700 / BABA / 600519。',
-      parameters: {
-        ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. 00700 / BABA / 600519' },
-        period: { type: 'string', description: 'Analysis period, e.g. 2026Q3 (default: latest)' },
-        basePeriod: { type: 'string', description: 'YoY base period, e.g. 2025Q3 (default: same quarter last year)' },
-        periodType: { type: 'string', description: 'SINGLE_Q / CUMULATIVE (default SINGLE_Q)' },
-      },
-      output: textOutput('Markdown FCF change-composition report with three-statement articulation'),
-      async execute(args) {
-        try {
-          const result = await fcfAnalysis(cfg(), args.ticker, { period: args.period, basePeriod: args.basePeriod, periodType: args.periodType })
+          const result = await keyMetrics(cfg(), args.ticker, {
+            codes: args.codes ? String(args.codes).split(',').map((code) => code.trim()).filter(Boolean) : undefined,
+            build: args.build !== false,
+            force: args.force === true,
+            download: args.download !== false,
+          })
           return result.ok ? result.report : result.error
         } catch (err) {
-          return 'invest_fcf_analysis failed: ' + String(err?.message ?? err)
+          return 'invest_key_metrics failed: ' + String(err?.message ?? err)
         }
       },
     }),

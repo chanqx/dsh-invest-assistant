@@ -1,4 +1,9 @@
 {
+  "defaults": [
+    "ICS_CAPEX",
+    "SHARE_BUYBACK",
+    "DIVIDENDS_PAID"
+  ],
   "keywords": [
     {
       "code": "DIVIDENDS_PAID",
@@ -53,14 +58,19 @@
         "repurchase of common stock",
         "repurchases of common stock",
         "buyback of shares",
-        "treasury stock"
+        "treasury stock",
+        "repurchase of ordinary shares",
+        "repurchases of ordinary shares",
+        "repurchase of our shares"
       ]
     },
     {
       "code": "ICS_CAPEX",
       "cn": [
         "资本开支",
-        "资本支出"
+        "资本支出",
+        "购建固定资产",
+        "购置物业、厂房及设备"
       ],
       "tw": [
         "資本開支",
@@ -69,7 +79,10 @@
       "en": [
         "capital expenditure",
         "capital expenditures",
-        "capex"
+        "capex",
+        "purchases of property and equipment",
+        "purchase of property and equipment",
+        "property and equipment"
       ]
     },
     {

@@ -95,7 +95,7 @@ function clientPage() {
   return ctx.__T
 }
 
-test('a ticker without local data still renders all five panels with build buttons', async () => {
+test('a ticker without local data still renders all panels with build buttons', async () => {
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
   const rich = await buildRichProfile(config, '03690', { quarters: 16, years: 8, emptyOnMissing: true })
   assert.equal(rich.ok, true)
@@ -108,10 +108,10 @@ test('a ticker without local data still renders all five panels with build butto
   T.setN(T.normalize())
   T.render()
   const dash = T.dash()
-  for (const title of ['收入和利润', '业务分部', '股东回报', '自由现金流', '自由现金流变化分析']) {
+  for (const title of ['收入和利润', '业务分部', '股东回报', '自由现金流']) {
     assert.ok(dash.includes(title), title + ' panel must render')
   }
-  for (const id of ['incomeBuildBtn', 'incomeForceBtn', 'segBuildBtn', 'segForceBtn', 'fcfBuildBtn', 'fcfForceBtn']) {
+  for (const id of ['incomeBuildBtn', 'incomeForceBtn', 'segBuildBtn', 'segForceBtn', 'retBuildBtn', 'retForceBtn', 'cashBuildBtn', 'cashForceBtn']) {
     assert.ok(dash.includes('id="' + id + '"'), id + ' must render on an empty dossier')
   }
 })

@@ -24,7 +24,7 @@ test('financial build (profile force) does not trigger segment build', async () 
   assert.equal(segWarn, undefined)
 })
 
-test('segments/build and fcf/build endpoints exist and return ok', async () => {
+test('segments/build endpoint exists and returns ok', async () => {
   const m = routes()
   const { loadConfig } = await import('../lib/core/config.js')
   const { Store } = await import('../lib/infra/db/store.js')
@@ -47,10 +47,4 @@ test('segments/build and fcf/build endpoints exist and return ok', async () => {
   assert.equal(segBody.skipped, true)
   assert.ok(segBody.segments == null || segBody.segments > 0)
 
-  const fcf = await m.get('/invest/api/fcf/build').resource(
-    new Request('http://x/invest/api/fcf/build?ticker=00700'),
-  )
-  const fcfBody = await fcf.json()
-  assert.equal(fcfBody.ok, true)
-  assert.ok(fcfBody.markdown.includes('经营现金流'))
 })

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { renderInteractivePage } from '../lib/interaction/view/interactiveHtml.js'
 
-test('section controls expose quarter ranges, builds and FCF inputs', () => {
+test('section controls expose quarter ranges and builds', () => {
   const html = renderInteractivePage(null, 't')
   assert.ok(html.includes('id="segQuarters"'))
   assert.ok(html.includes('id="segBuildBtn"'))
@@ -10,9 +10,6 @@ test('section controls expose quarter ranges, builds and FCF inputs', () => {
   assert.ok(html.includes('id="incomeQuarters"'))
   assert.ok(html.includes('id="incomeBuildBtn"'))
   assert.ok(html.includes('id="incomeForceBtn"'))
-  assert.ok(html.includes('id="fcfQuarter"'))
-  assert.ok(html.includes('id="fcfBuildBtn"'))
-  assert.ok(html.includes('id="fcfForceBtn"'))
   assert.ok(html.includes('/invest/api/segments/build?ticker='))
   for (const label of ['1个季度', '4个季度', '8个季度', '16个季度']) {
     assert.ok(html.includes(label), 'missing quarter option ' + label)

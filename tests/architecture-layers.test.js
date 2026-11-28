@@ -63,7 +63,7 @@ test('architecture: lib only contains the four layers', () => {
 })
 
 test('architecture: every domain service exposes query / build / forceBuild', async () => {
-  for (const name of ['statement', 'shareholderReturn', 'segment']) {
+  for (const name of ['statement', 'shareholderReturn', 'segment', 'keywordMetrics']) {
     const mod = await import('../lib/domain/' + name + '/service.js')
     for (const hook of ['query', 'build', 'forceBuild']) {
       assert.equal(typeof mod[hook], 'function', name + '.' + hook + ' must be a function')

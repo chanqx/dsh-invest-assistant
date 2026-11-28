@@ -31,7 +31,7 @@ dsh plugin --profile web add ./dsh-invest-assistant-0.1.0.tgz
 
 ## 工具
 
-invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / invest_segment_query / invest_filing_qa / invest_download / invest_metrics / invest_sql / invest_fcf_analysis / invest_company_profile / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set
+invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / invest_segment_query / invest_filing_qa / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set
 
 ## 数据与隐私
 
@@ -107,19 +107,8 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 
 - `invest_financial_query`：显式指定 metrics 且某些「指标 × 期间」在本地缺失时，自动执行 invest_build（数据存入 fin.db），随后用新数据重建结果表；返回值的 `backfilled` / `warnings` 标明回补情况。可用 `autoBuild: false` 关闭。
 - `invest_segment_query`：本地分部数据为空时，自动触发 build 并重做分部提取（结果存入 fin_segment / fin_segment_value）；同样支持 `autoBuild: false`。
-- 所有结构化财务数据（三大表、分部、公司档案所用指标）均以 fin.db 为唯一存储；下载的财报文件放工作空间 financial_reports/<TICKER>/（按公司代码分目录，如 BABA、00700），公司档案 HTML 放 company_profiles/。
+- 所有结构化财务数据（三大表、分部、公司档案所用指标）均以 fin.db 为唯一存储；下载的财报文件放工作空间 financial_reports/<TICKER>/（按公司代码分目录，如 BABA、00700）。
 - `invest_build` 默认只补齐本地缺失的期间（本地期数已够则直接返回 `skipped: true`）；`force: true` 为强制重建，必须同时给出 `startPeriod` / `endPeriod`（如 2024Q1 / FY2025），只重抓该窗口内的数据，窗口外的历史保留不动。
-
-## 交互式公司档案（HTML）
-
-`invest_company_profile` 增加 `html: true` 参数：生成可交互的单文件 HTML 档案，落盘到 `<workspace>/company_profiles/<TICKER>_profile.html`，返回值含 `html` 与 `htmlPath`。
-
-交互能力：
-- 收入和利润、现金及债务两节均提供「表格 / 折线图」切换按钮（Chart.js 折线图，季度为图例）。
-- 每节提供周期下拉框，选择后仅显示/绘制该季度。
-- 股东回报年度表与 FCF 钩稽分析（Markdown 渲染）一并嵌入。
-
-HTML 为自包含页面，图表库通过 CDN 引入（离线环境需内置 Chart.js 或联网加载）。
 
 ## 交互式公司档案页面
 
@@ -127,13 +116,13 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 
 - `GET /invest/ui`：交互页面；`GET /invest/api/profile?ticker=...&quarters=...`：读取（或按需构建）公司档案数据。
 - 顶部只有三个控件：股票代码、季度数、查询。普通查询只读本地 fin.db，不回写、不触发采集。
-- 三大板块各自有独立的构建入口，互不连带：
+- 四大板块各自有独立的构建入口，互不连带：
   - 收入和利润：季度数（1/4/8/16）+「构建档案」+「强制构建」→ `GET /invest/api/profile?...&build=1` / `&force=1`。
   - 业务分部：季度数（1/4/8/16）+「构建分部」+「强制构建」→ `GET /invest/api/segments/build?ticker=...&force=0|1`。
-  - 自由现金流变化分析：待分析季度文本框 +「FCF 分析」+「强制分析」→ `GET /invest/api/fcf/build?ticker=...&quarter=...&force=0|1`；已有报告经 `GET /invest/api/fcf/summary` 回读。
-- 构建规则：普通构建先查 fin.db，请求期间已有数据则跳过采集（返回 `skipped:true`）；强制构建不做查询，直接重新采集/重算。
-- FCF 分析结果按分析季度落库（`fin_ingest_batch`，source=`FCF_ANALYSIS`），换季度不会互相覆盖。
-- 视图区：收入和利润（KPI + 趋势 + 构成）、业务分部（顶级分部卡片 + 分部层级构成）、股东回报、自由现金流、FCF 变化分析（Markdown 容器渲染）。
+  - 股东回报：季度数（4/8/16/32，即 1/2/4/8 年）+「构建数据」+「强制构建」→ `GET /invest/api/returns/build?ticker=...&force=0|1`，构建的是关键指标 `DIVIDENDS_PAID` + `SHARE_BUYBACK`；按钮**始终展示**，即使该股票目前没有任何股东回报数据，也便于直接采集股息 / 回购。
+  - 自由现金流：季度数 +「构建数据」+「强制构建」→ `GET /invest/api/key-metrics/build?ticker=...&force=0|1`，构建的是关键指标 `ICS_CAPEX`；资本开支卡片优先取 ICS_CAPEX，缺失时回落到三大表的 `CAPEX`。
+  - 构建规则：普通构建先查 fin.db，请求期间已有数据则跳过采集（返回 `skipped:true`）；强制构建不做查询，直接重新采集/重算。
+- 视图区：收入和利润（KPI + 趋势 + 构成）、业务分部（顶级分部卡片 + 分部层级构成）、股东回报、自由现金流。
 - 「构成」表格的时间轴由新到旧（最新期间在最左），趋势折线图仍为由旧到新；点击构成表里的指标行可跳到对应趋势。
 - 构成表每格附同比：金额为相对变化（如 `+7.8%`），比率为百分点变化（如 `-0.65pp`，毛利率/净利率/营业利润率等）。比率在完整季度序列上派生，保证最早一列也能取到去年同期。
 - 父指标在报表里没有直接数值时，用子指标之和补全（如 `营业费用 = 销售 + 管理 + 研发`、`流动资产合计 = 各明细之和`），层级金额与占比因此保持自洽。
@@ -149,9 +138,9 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 |---|---|---|
 | L4 基建 | lib/infra/ | db（SQLite 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、eastmoney（filings 财报下载、ticker 代码查询）、rawReports（原始财报文件读取）|
 | L4 基础 | lib/core/ | util（路径/HTTP/格式化）、config（三层配置）、catalog（指标目录）、html（HTML 表格/文本解析）|
-| L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股东回报三态）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）|
-| L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、dcf、fcfAnalysis、companyProfile（只返回结构化档案，不做渲染）、profileData、query |
-| L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行、profileView 组合渲染）、view（profileMarkdown、interactiveHtml 纯渲染）、config/userConfig（用户配置读写）|
+| L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股东回报三态）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）、keywordMetrics（三大表之外的关键指标提取，source=KEYWORD）|
+| L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、dcf、profileData（结构化档案装配 + 各板块构建）、keyMetrics、query |
+| L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行）、view（profileMarkdown、interactiveHtml 纯渲染）、config/userConfig（用户配置读写）|
 
 约定：
 1. 查询与视图**不得**直接调用领域服务的 build，一律经 L2 orchestrator。
@@ -161,7 +150,7 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 5. 数值溯源：FUTU_API（接口）/ KEYWORD（财报关键字提取）/ DERIVED（公式派生）/ SEGMENT_PARSE（分部解析），并尽量记录 document_id 与 confidence。
 6. 可变参数（DCF 假设、下载重试、超时等）放配置文件，不硬编码在代码中。
 7. 用户配置：bundle `config/` 为只读默认，工作空间 `config/` 为用户覆盖；`invest_config_get` / `invest_config_set` 可在线读写 keyword-metrics 与 segment-extraction（写入前自动与内置默认深合并）。
-8. 渲染只在 L1：L2/L3/L4 只返回数据（companyProfile 返回 `profile` 结构化档案 + `view` 渲染输入），Markdown/HTML 由 `lib/interaction/api/profileView.js` 调用 view 层生成，避免业务层反向依赖交互层。
+8. 渲染只在 L1：L2/L3/L4 只返回数据（`profileData.buildRichProfile` 返回 `profile` 结构化档案 + `view` 渲染输入），Markdown 由 `lib/interaction/api/webApi.js` 调用 view 层 `profileMarkdown.js` 生成，避免业务层反向依赖交互层。
 
 ## 分部数据提取（参考 iagent segment-financial-report）
 

@@ -11,10 +11,9 @@
 | invest_financial_query | 分层指标 × 期间表格；支持别名、派生比率、FCF、口径 |
 | invest_segment_query | 分部 × 指标 × 期间表格（需先下载财报） |
 | invest_filing_qa | 基于本地财报文件检索问答，带 [Cn] 引用 |
+| invest_key_metrics | 关键业务指标提取：从财报文本抽取三大表之外的指标（默认资本开支、股票回购、股息），默认先构建，无财报文件时自动下载 |
 | invest_download | 官方渠道下载财报（SEC/披露易/巨潮） |
 | invest_dcf | DCF 估值：可配置无风险利率/债务利率/收入增长/EBITA 率/WACC 等，输出 WACC、FCF、估值与敏感性表 |
-| invest_company_profile | 公司财务档案（收入利润 / 现金债务 / 股东回报 / 分部 / FCF 变化），可生成交互式 HTML |
-| invest_fcf_analysis | FCF 变化组成分析（经营/投资/融资三大现金流同比归因、三表钩稽） |
 | invest_metrics | 指标目录 |
 | invest_sql | 只读 SQL 验收 |
 | invest_fx_rate | 实时汇率（1 交易币种 = X 报表币种） |

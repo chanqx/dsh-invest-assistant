@@ -13,7 +13,7 @@ test('webApi: registers health, profile and ui routes', () => {
     logger: { warn() {} },
   }
   const dispose = registerWebApi(ctx, { home: '../invest-assistant-workspace' })
-  assert.deepEqual([...routes.keys()].sort(), ['/invest/api/fcf/build', '/invest/api/fcf/summary', '/invest/api/health', '/invest/api/profile', '/invest/api/segments/build', '/invest/ui'])
+  assert.deepEqual([...routes.keys()].sort(), ['/invest/api/health', '/invest/api/key-metrics/build', '/invest/api/profile', '/invest/api/returns/build', '/invest/api/segments/build', '/invest/ui'])
   dispose()
   assert.equal(routes.size, 0)
 })
@@ -45,6 +45,10 @@ test('webApi: ui page includes ticker, quarter, search and section controls', as
   assert.match(html, /id="tickerInput"/)
   assert.match(html, /id="searchBtn"/)
   assert.match(html, /id="incomeBuildBtn"/)
+  assert.match(html, /id="retBuildBtn"/)
+  assert.match(html, /id="retForceBtn"/)
+  assert.match(html, /id="cashBuildBtn"/)
+  assert.match(html, /id="cashForceBtn"/)
   assert.match(html, /id="trendModal"/)
   assert.match(html, /echarts/)
 })
@@ -65,8 +69,6 @@ test('webApi: profile route builds and returns full profile', async () => {
   assert.ok(body.profile.revenueProfit.keyMetrics.length > 0)
   assert.ok(body.profile.cashDebt.keyMetrics.length > 0)
   assert.ok(body.profile.shareholderReturns.trend.length > 0)
-  // FCF change report is produced by its own section build, not implicitly here.
-  assert.ok(body.profile.cashDebt.fcfChange == null || body.profile.cashDebt.fcfChange.markdown == null)
 })
 
 test('webApi: ticker with no local data returns an empty dossier, not an error', async () => {
