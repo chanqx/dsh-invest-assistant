@@ -312,10 +312,10 @@ export function apply(ctx, config) {
     }),
     defineTool({
       name: 'invest_config_get',
-      description: '读取工作区用户配置（一期支持 keyword-metrics 个股关键字指标提取规则、segment-extraction 个股分部提取配置），返回生效来源（用户覆盖/内置默认/未配置）与当前 JSON；省略 section 时列出全部可配置分区。',
+      description: '读取工作区用户配置（一期支持 segment-extraction 个股分部提取配置），返回生效来源（用户覆盖/内置默认/未配置）与当前 JSON；省略 section 时列出全部可配置分区。',
       parameters: {
-        section: { type: 'string', description: 'keyword-metrics / segment-extraction (omit to list every section)' },
-        ticker: { type: 'string', description: 'Bare ticker; required for segment-extraction, optional scope for keyword-metrics' },
+        section: { type: 'string', description: 'segment-extraction (omit to list every section)' },
+        ticker: { type: 'string', description: 'Bare ticker; required for segment-extraction' },
       },
       output: textOutput('Effective user configuration as Markdown plus JSON'),
       async execute(args) {
@@ -328,7 +328,7 @@ export function apply(ctx, config) {
             for (const s of info.sections) {
               lines.push('- `' + s.section + '`（' + s.label + '）：' + ({ user: '用户覆盖', bundle: '内置默认', none: '未配置', error: '读取失败', 'requires-ticker': '需指定 ticker' }[s.source] ?? s.source) + (s.ticker ? ' / ' + s.ticker : ''))
             }
-            lines.push('', '提示：读取某一分区用 section 参数，例如 section=keyword-metrics。')
+            lines.push('', '提示：读取某一分区用 section 参数，例如 section=segment-extraction。')
             return lines.join('\n')
           }
           return renderConfig(getUserConfig(config, { section, ticker: args.ticker }))
@@ -339,11 +339,11 @@ export function apply(ctx, config) {
     }),
     defineTool({
       name: 'invest_config_set',
-      description: '写入工作区用户配置（一期支持 keyword-metrics 个股关键字指标提取规则、segment-extraction 个股分部提取配置），默认与内置默认深合并，不影响安装包；返回合并后的生效配置。',
+      description: '写入工作区用户配置（一期支持 segment-extraction 个股分部提取配置），默认与内置默认深合并，不影响安装包；返回合并后的生效配置。',
       parameters: {
-        section: { type: 'string', required: true, description: 'keyword-metrics / segment-extraction' },
-        ticker: { type: 'string', description: 'Bare ticker; required for segment-extraction, optional scope for keyword-metrics' },
-        value: { type: 'json', description: 'JSON payload: keyword-metrics takes an entries array or a {companies:{...}} map; segment-extraction takes the segment config object' },
+        section: { type: 'string', required: true, description: 'segment-extraction' },
+        ticker: { type: 'string', description: 'Bare ticker; required for segment-extraction' },
+        value: { type: 'json', description: 'JSON payload: segment-extraction takes the segment config object' },
         mode: { type: 'string', description: 'merge (default) or replace' },
       },
       output: textOutput('Written user configuration as Markdown plus JSON'),

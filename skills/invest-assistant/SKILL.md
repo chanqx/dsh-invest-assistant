@@ -18,7 +18,7 @@
 | invest_sql | 只读 SQL 验收 |
 | invest_fx_rate | 实时汇率（1 交易币种 = X 报表币种） |
 | invest_env_check | 检查/修复 Python 与 futu OpenD 环境（install: true 自动建 venv 装 futu-api） |
-| invest_config_get / invest_config_set | 读写工作区用户配置（一期：keyword-metrics 个股关键字指标、segment-extraction 分部提取） |
+| invest_config_get / invest_config_set | 读写工作区用户配置（一期：segment-extraction 分部提取） |
 
 ## 标准工作流
 

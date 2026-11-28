@@ -149,7 +149,7 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 4. 固化数据（财报文件、fin.db、公司档案）存放在工作空间并复用；临时产物只放 temp/ 且任务结束清理。
 5. 数值溯源：FUTU_API（接口）/ KEYWORD（财报关键字提取）/ DERIVED（公式派生）/ SEGMENT_PARSE（分部解析），并尽量记录 document_id 与 confidence。
 6. 可变参数（DCF 假设、下载重试、超时等）放配置文件，不硬编码在代码中。
-7. 用户配置：bundle `config/` 为只读默认，工作空间 `config/` 为用户覆盖；`invest_config_get` / `invest_config_set` 可在线读写 keyword-metrics 与 segment-extraction（写入前自动与内置默认深合并）。
+7. 用户配置：bundle `config/` 为只读默认，工作空间 `config/` 为用户覆盖；`invest_config_get` / `invest_config_set` 可在线读写 segment-extraction（写入前自动与内置默认深合并）。
 8. 渲染只在 L1：L2/L3/L4 只返回数据（`profileData.buildRichProfile` 返回 `profile` 结构化档案 + `view` 渲染输入），Markdown 由 `lib/interaction/api/webApi.js` 调用 view 层 `profileMarkdown.js` 生成，避免业务层反向依赖交互层。
 
 ## 分部数据提取（参考 iagent segment-financial-report）
