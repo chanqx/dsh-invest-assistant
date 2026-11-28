@@ -32,7 +32,7 @@ test('resolveTargets defaults to capex / buyback / dividends with cn+tw+en keywo
 
 test('build extracts key metrics from local filings and skips when complete', async () => {
   const config = workspace()
-  // Annual reports file after the fiscal year they cover, so a June filing reports the previous FY.
+  // Shareholder returns are bucketed by the fiscal quarter of the filing date.
   writeFiling(config, 'BABA', 'BABA_2025-06-26_20-F.html', 'Share Repurchase program: $12,500 million of shares were repurchased in fiscal 2024.')
   writeFiling(config, 'BABA', 'BABA_2024-06-26_20-F.html', 'Capital expenditures were $4,200 million for fiscal 2023.')
   const result = await build(config, 'BABA', { download: false })
@@ -40,7 +40,8 @@ test('build extracts key metrics from local filings and skips when complete', as
   const buyback = result.rows.find((row) => row.metric_code === 'SHARE_BUYBACK')
   assert.ok(buyback)
   assert.equal(buyback.source, 'KEYWORD')
-  assert.equal(buyback.fiscal_period, 'FY2024')
+  assert.equal(buyback.period_type, 'SINGLE_Q')
+  assert.equal(buyback.fiscal_period, '2025Q2')
   assert.equal(buyback.currency, 'USD')
 
   const store = createStore(config)

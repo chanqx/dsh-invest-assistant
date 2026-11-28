@@ -1,4 +1,6 @@
 /node_modules/
 __pycache__/
+/.deploy-*/
+dsh-invest-assistant-*.tgz
 *.pyc
 .idea/
