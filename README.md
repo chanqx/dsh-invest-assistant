@@ -91,7 +91,7 @@ storage:
   path: /data/fin.db      # 可选，默认 <workspace>/data/fin.db
 ```
 
-MySQL 模式需要 `mysql2` 运行时依赖（`npm install mysql2`）。`storage.url` 用 JDBC 形式指定库，账号密码分别由 `storage.user` / `storage.password` 提供；建连时自动建表：
+MySQL 模式需要 `mysql2` 运行时依赖（`npm install mysql2`）。它是**可选依赖**：只有把 `storage.medium` 设为 `mysql` 时才会加载，缺包只让该次调用返回错误，不影响插件激活与宿主启动。`storage.url` 用 JDBC 形式指定库，账号密码分别由 `storage.user` / `storage.password` 提供；建连时自动建表：
 
 ```yaml
 storage:
@@ -102,6 +102,15 @@ storage:
 ```
 
 也可不用 `url`，直接提供 `storage.host` / `storage.port` / `storage.database`（端口默认 3306）。MySQL 与 SQLite 实现接口一致，切换介质不需要改上层代码。
+
+## 启动安全约定
+
+DSH 启动时会 `JSON.parse` 读 profile 目录的 `package.json`，**不剥 UTF-8 BOM**；一旦该文件开头被写入 BOM（Notepad、PowerShell 5.1 的 `Set-Content -Encoding UTF8`、部分编辑器插件都会这么干），宿主会在加载任何插件之前就抛 `SyntaxError: Unexpected token '﻿'`，表现为整个 DSH 打不开。因此本仓库：
+
+- `package.json` / `cordis.patch.yml` 一律不带 BOM，`tests/util.test.js` 会按字节断言；
+- 所有 JSON 配置读取统一走 `lib/infra/base/util.js` 的 `readJson()`，它先剥 BOM 再解析，所以手工编辑过的 `config/*.json` 带 BOM 也不会触发崩溃；
+- 可选依赖（`mysql2`）懒加载，缺失时只影响 `storage.medium=mysql` 的调用，不阻塞激活。
+
 ## 验证
 
 ```sh
