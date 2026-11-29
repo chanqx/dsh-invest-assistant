@@ -1,9 +1,17 @@
-# dsh-invest-assistant: Host tools + agent preset
+﻿# dsh-invest-assistant: Host tools + agent preset
 - insert:
     - id: invest-assistant-host
       name: dsh-invest-assistant
       config:
         registerTools: true
+        # Structured financial data is stored in MySQL (see README "存储介质").
+        # Override storage in the profile's cordis.patch.yml to use a different
+        # MySQL instance or credentials; mysql2 must be installed in the profile.
+        storage:
+          medium: mysql
+          url: jdbc:mysql://localhost:3306/fin
+          user: root
+          password: mYdataBase
         # No absolute paths here: the bundled scripts/fetch_statements_json.py is
         # run with a Python interpreter discovered at runtime (config > FUTU_PYTHON
         # > <workspace>/.futu-venv > PATH). Run the invest_env_check tool (install:
