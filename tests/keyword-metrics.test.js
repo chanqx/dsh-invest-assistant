@@ -6,7 +6,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { loadConfig } from '../lib/infra/base/config.js'
 import { build, forceBuild, query, resolveTargets } from '../lib/domain/keywordMetrics/service.js'
-import { createStore } from '../lib/infra/db/store.js'
+import { closeStore, createStore } from '../lib/infra/db/store.js'
+import { hitsFromTables } from '../lib/domain/keywordMetrics/tableHits.js'
 
 function workspace() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'keymetrics-'))
@@ -30,10 +31,17 @@ test('resolveTargets defaults to capex / buyback / dividends with cn+tw+en keywo
   assert.ok(capex.keywords.includes('capital expenditure'))
 })
 
-test('build extracts key metrics from local filings and skips when complete', async () => {
+test('build extracts quarterly key metrics from local filings and skips when complete', async () => {
   const config = workspace()
-  // Shareholder returns are bucketed by the fiscal quarter of the filing date.
-  writeFiling(config, 'BABA', 'BABA_2025-06-26_20-F.html', 'Share Repurchase program: $12,500 million of shares were repurchased in fiscal 2024.')
+  // Shareholder returns are read from quarterly reports and stored per quarter:
+  // the period comes from the disclosure itself, and annual reports are ignored
+  // because a full-year figure cannot be attributed to one quarter.
+  writeFiling(
+    config,
+    'BABA',
+    'BABA_2025-06-26_10-Q.html',
+    'During the second quarter of 2025, the Company repurchased a total of 13.4 million ordinary shares for a total of US$162 million.',
+  )
   writeFiling(config, 'BABA', 'BABA_2024-06-26_20-F.html', 'Capital expenditures were $4,200 million for fiscal 2023.')
   const result = await build(config, 'BABA', { download: false })
   assert.equal(result.success, true)
@@ -42,11 +50,12 @@ test('build extracts key metrics from local filings and skips when complete', as
   assert.equal(buyback.source, 'KEYWORD')
   assert.equal(buyback.period_type, 'SINGLE_Q')
   assert.equal(buyback.fiscal_period, '2025Q2')
+  assert.equal(buyback.value, 162)
   assert.equal(buyback.currency, 'USD')
 
   const store = createStore(config)
   assert.ok(store.listMetricValues('BABA', { source: 'KEYWORD' }).length > 0)
-  store.close()
+  await closeStore(store)
 
   const again = await build(config, 'BABA', { download: false })
   assert.equal(again.skipped, true)
@@ -61,4 +70,48 @@ test('query reports stored key metrics without fetching', () => {
   assert.equal(result.ticker, '600519')
   assert.deepEqual(result.rows, [])
   assert.ok(result.message.includes('暂无'))
+})
+
+test('tableHits: Chinese PDF header rows resolve quarter and cumulative columns', () => {
+  // Hong Kong filings put 資本開支 in a table whose header spans two rows:
+  // 「二零二六年」/「九月三十日」, and repeat the end dates for the year-to-date group.
+  const table = {
+    tableId: 'page12_pdfplumber-text_t0',
+    unit: 'million',
+    currency: 'RMB',
+    headerRows: [
+      ['其他財務資料', '', '', '', '', ''],
+      ['', '', '未經審核', '', '未經審核', ''],
+      ['', '截至下', '列日期止三個月', '', '截至下列日期止九', '個月'],
+      ['', '二零二六年', '二零二六年', '二零二五年', '二零二六年 二零', '二五年'],
+      ['', '九月三十日', '六月三十日', '九月三十日', '九月三十日 九月', '三十日'],
+    ],
+    dataRows: [['資本開支(d)', '81,433', '52,784', '12,983', '166,153', '59,566']],
+  }
+  const hits = hitsFromTables([table], resolveTargets(workspace(), '00700').find((t) => t.code === 'ICS_CAPEX'), {})
+  const single = hits.filter((hit) => hit.months === 3).map((hit) => `${hit.label}=${hit.value}`).sort()
+  assert.deepEqual(single, ['2025Q3=12983', '2026Q2=52784', '2026Q3=81433'])
+  const cumulative = hits.filter((hit) => hit.months === 9).map((hit) => `${hit.label}=${hit.value}`).sort()
+  assert.deepEqual(cumulative, ['2025Q3=59566', '2026Q3=166153'])
+  assert.ok(hits.every((hit) => hit.currency === 'CNY'))
+})
+
+test('tableHits: a header dropped by the extractor is rebuilt from the page text', () => {
+  const table = {
+    tableId: 'page11_pdfplumber-plaintext_t0',
+    unit: 'million',
+    currency: 'RMB',
+    headerRows: [],
+    pageText: [
+      '其他財務資料',
+      '未經審核 未經審核',
+      '截至下列日期止三個月 截至下列日期止九個月',
+      '二零二三年 二零二三年 二零二二年 二零二三年 二零二二年',
+      '九月三十日 六月三十日 九月三十日 九月三十日 九月三十日',
+    ].join('\n'),
+    dataRows: [['資本開支(d)', '8,005', '3,953', '2,377', '16,369', '12,363']],
+  }
+  const hits = hitsFromTables([table], resolveTargets(workspace(), '00700').find((t) => t.code === 'ICS_CAPEX'), {})
+  const single = hits.filter((hit) => hit.months === 3).map((hit) => `${hit.label}=${hit.value}`).sort()
+  assert.deepEqual(single, ['2022Q3=2377', '2023Q2=3953', '2023Q3=8005'])
 })

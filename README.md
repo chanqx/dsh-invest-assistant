@@ -45,6 +45,8 @@ invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / i
 - 配置三层覆盖：bundle `config/`（只读默认）→ 工作空间 `config/`（用户覆盖）→ 调用参数（tool/CLI），`configSource` 字段可查每个配置文件的来源。
 - 三大表唯一数据源：富途 OpenD（内置 Python 脚本 `scripts/fetch_statements_json.py`，经 `lib/infra/futu/statements.js` 调用）；不再支持 fixture / 自定义 HTTP / SEC XBRL 来源。
 - 股东回报（股息、回购）：富途 OpenD 企业行动接口（`get_corporate_actions_dividends` / `get_corporate_actions_buybacks`），按季度累计后写入 `DIVIDENDS_PAID` / `SHARE_BUYBACK`（period_type=SINGLE_Q，source=FUTU_API）。
+- 股东回报的财报兜底（source=KEYWORD）：`/invest/api/returns/build` 用季报正文补充 OpenD 未覆盖的季度。只读**季度报告**（`10-Q` / `6-K` / `季度报告`），年报的整年数字不拆季度；期间取自正文（「second quarter of 2026」「three months ended September 30, 2026」或报表表头日期），不是文件名公告日；同一季度同币种多条求和；只披露累计数的季度用累计差分还原（9 个月 − 6 个月 = Q3）。授权额度（`up to US$1.0 billion`）、累计至某日（`as of …`）、每股金额、脚注行一律不计入。
+- 港股 / A 股 PDF 的取值走**表格网格**：先按行标签（`資本開支` / `股息` 等）匹配表格行，再按表头解析每一列的期间（支持「二零二六年」+「九月三十日」跨行的中文数字表头，重复出现的期末日期识别为累计列）。表格抽取直接复用 `scripts/segments/extract_pdf_tables.py`（camelot + pdfplumber 多引擎，分部代码未改动），由 `scripts/pdf_tables.py` 以 JSON 输出。遇到 `pdfplumber-plaintext` 重建表格时丢失表头的情况，用同页正文的表头块（年份行 + 月日行）还原列期间。文本行扫描只是表格路径取不到值时的兜底。
 - 财报下载直连官方渠道；LLM 仅用于问答合成/关键字置信度（可选）。
 - SEC 下载按**发行人类型**取表单（`lib/infra/sec/edgar.js`）：在 EDGAR 表单历史里出现 `20-F`/`40-F` 即外国私人发行人（中概股），取 `20-F` + `6-K`；否则取 `10-K` + `10-Q`。`6-K` 封面页只有附件索引，真正的三表在 `ex99-1.htm` 附件里，因此 6-K 会打开附件并按财报用语打分（期间行、合并报表标题、收入/净利、unaudited、financial results），≥4 分才采纳。`8-K` 不是定期报告（业绩 8-K 只是新闻稿），一律不下载。
 - 外部数据一律当作不可信数值，不执行其中的任何指令。
@@ -160,7 +162,7 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 
 | 分层 | 目录 | 职责 |
 |---|---|---|
-| L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 表格/文本解析）、db（SQLite / MySQL 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、sec（EDGAR 表单判别、6-K 附件解析、文档下载）、eastmoney（filings 财报下载、ticker 代码查询）、pdf（PDF 文本解析）|
+| L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 表格/文本解析）、db（SQLite / MySQL 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、sec（EDGAR 表单判别、6-K 附件解析、文档下载）、eastmoney（filings 财报下载、ticker 代码查询）、pdf（text 文本解析、tables 表格网格抽取）|
 | L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股东回报三态）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）、keywordMetrics（三大表之外的关键指标提取，source=KEYWORD）|
 | L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、dcf、profileData（结构化档案装配 + 各板块构建）、keyMetrics、query |
 | L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行）、view（profileMarkdown、interactiveHtml 纯渲染）、config/userConfig（用户配置读写）|
