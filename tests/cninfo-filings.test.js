@@ -53,6 +53,27 @@ test('cninfo: HK orgId is derived as gshk + 7-digit code', async () => {
   })
 })
 
+test('cninfo: HK orgId prefers all_stock.json over the gshk guess', async () => {
+  const home = tempHome()
+  const config = loadConfig({ home, cninfo: { requestIntervalMs: 0, maxRequestsPerMinute: 1000 } })
+  const queries = []
+  await withFetch(async (url, opts) => {
+    const u = String(url)
+    // 03690 (Meituan) is published under orgId 9900037626, not gshk0003690.
+    if (u.includes('all_stock.json')) {
+      return jsonResponse({ stockList: [{ code: '03690', orgId: '9900037626', category: '港股' }] })
+    }
+    queries.push({ url: u, body: opts?.body ? String(opts.body) : '' })
+    return jsonResponse({ announcements: [], hasMore: false, totalpages: 0, totalAnnouncement: 0 })
+  }, async () => {
+    await downloadCninfo(config, '03690', { types: 'ANNUAL', startYear: 2025, endYear: 2026 })
+    assert.ok(queries.some((q) => q.body.includes('stock=03690%2C9900037626')),
+      'HK must use the authoritative orgId from all_stock.json')
+    assert.ok(!queries.some((q) => q.body.includes('gshk0003690')),
+      'the gshk guess must not override a real orgId')
+  })
+})
+
 test('cninfo: A-share orgId comes from all_stock.json cache and stock param', async () => {
   const home = tempHome()
   const config = loadConfig({ home, cninfo: { requestIntervalMs: 0, maxRequestsPerMinute: 1000 } })

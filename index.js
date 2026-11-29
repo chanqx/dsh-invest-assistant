@@ -12,7 +12,7 @@ import { financialDataQuery } from './lib/application/query.js'
 import { financialSegmentQuery } from './lib/domain/segment/service.js'
 import { filingQa } from './lib/domain/filingQa/service.js'
 import { keyMetrics } from './lib/application/keyMetrics.js'
-import { createStore } from './lib/infra/db/store.js'
+import { createStore, closeStore } from './lib/infra/db/store.js'
 import { registerWebApi } from './lib/interaction/api/webApi.js'
 import { checkFutuEnv, ensureFutuEnv, futuStatusText } from './lib/infra/futu/env.js'
 import { get as getUserConfig, renderConfig, set as setUserConfig, summary as userConfigSummary } from './lib/interaction/config/userConfig.js'
@@ -206,9 +206,9 @@ export function apply(ctx, config) {
         const sql = String(args.sql ?? '').trim()
         if (!/^(select|with)\b/i.test(sql)) return 'invest_sql failed: only SELECT/WITH statements are allowed'
         const store = createStore(cfg())
-        try { return JSON.stringify(store.raw(sql), null, 2) }
+        try { return JSON.stringify(await store.raw(sql), null, 2) }
         catch (err) { return 'invest_sql failed: ' + String(err?.message ?? err) }
-        finally { store.close() }
+        finally { await closeStore(store) }
       },
     }),
     defineTool({
@@ -374,5 +374,31 @@ export function apply(ctx, config) {
     }),
   ]
 
-  for (const def of toolDefs) ctx.tools.register(def)
+  for (const def of toolDefs) {
+    ctx.tools.register(guardTool(def))
+  }
+}
+
+/**
+ * Wrap a tool definition so a rejection can never escape into the host.
+ *
+ * The host installs `process.on('unhandledRejection')` and reports any escaped
+ * rejection as `dsh: fatal load failure` before exiting 1 — which closes the
+ * whole application, not just the tool call. Tool bodies therefore must always
+ * resolve; a failure is reported as a `failed:` text result instead.
+ * @param {any} def tool definition from defineTool
+ * @returns {any} definition with a non-throwing execute
+ */
+function guardTool(def) {
+  const run = def.execute
+  return {
+    ...def,
+    async execute(args, exec) {
+      try {
+        return await run(args, exec)
+      } catch (err) {
+        return def.name + ' failed: ' + String(err?.message ?? err)
+      }
+    },
+  }
 }

@@ -1,4 +1,4 @@
-﻿# dsh-invest-assistant: Host tools + agent preset
+# dsh-invest-assistant: Host tools + agent preset
 - insert:
     - id: invest-assistant-host
       name: dsh-invest-assistant

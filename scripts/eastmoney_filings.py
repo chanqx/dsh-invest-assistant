@@ -106,12 +106,38 @@ def fetch_content(art_code):
         if page >= int(data.get('page_size') or 1): break
     return '\n'.join(parts)
 
+def _assert_sound_pdf(body, origin):
+    """PDF 字节流完整性校验：必须是 %PDF 开头，且不能有大量 U+FFFD 替换字符。
+
+    历史缺陷：旧的 fetch_pdf 把 PDF 二进制 decode('utf-8', errors='replace') 再
+    encode 回去，凡是非 UTF-8 的字节全部变成 EF BF BD（U+FFFD）。文件大小看着
+    正常，但解析器读出 0 页 —— 下游只会看到 "No tables returned from PDF
+    extractor"，无法定位到下载环节。这里直接拒绝落盘这种东西。
+    """
+    if not body:
+        raise RuntimeError('%s: empty response body' % origin)
+    if not body.startswith(b'%PDF'):
+        raise RuntimeError('%s: not a PDF (prefix %s)' % (origin, body[:8].hex()))
+    replacements = body.count(b'\xef\xbf\xbd')
+    # 正常 PDF 的二进制流里 EF BF BD 极少；上千次基本只可能是文本解码污染。
+    if replacements > 16:
+        raise RuntimeError('%s: PDF corrupted by text decoding '
+                           '(%d x U+FFFD replacement bytes, likely decoded as UTF-8)'
+                           % (origin, replacements))
+    return body
+
+
 def fetch_pdf(art_code):
-    """带反爬 cookie 拉原始 PDF。优先带时间戳参数（PDF 服务器要求完整查询串）。"""
+    """带反爬 cookie 拉原始 PDF。优先带时间戳参数（PDF 服务器要求完整查询串）。
+
+    PDF 是二进制：全程按 bytes 处理，只有识别反爬挑战时才解码成文本。
+    """
     url = 'https://pdf.dfcfw.com/pdf/H2_%s_1.pdf' % art_code
-    js = _get(url).decode('utf-8', errors='replace')
-    if js.startswith('%PDF'):  # 无反爬
-        return js.encode('utf-8', errors='ignore')
+    raw = _get(url)
+    if raw.startswith(b'%PDF'):  # 无反爬，直接就是 PDF
+        return _assert_sound_pdf(raw, 'eastmoney:' + art_code)
+    # 反爬挑战页是 HTML/JS，这里才允许解码成文本解析 Cookie 参数。
+    js = raw.decode('utf-8', errors='replace')
     m1 = re.search(r'WTKkN:(\d+),bOYDu:(\d+)', js)
     m2 = re.search(r'wyeCN:(\d+)', js)
     m3 = re.search(r'\(t,(\d+)\)', js)
@@ -124,7 +150,7 @@ def fetch_pdf(art_code):
     body = urllib.request.urlopen(req, timeout=30).read()
     if not body.startswith(b'%PDF'):
         raise RuntimeError('PDF challenge not solved')
-    return body
+    return _assert_sound_pdf(body, 'eastmoney:' + art_code)
 
 def main():
     ap = argparse.ArgumentParser()

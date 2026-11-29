@@ -108,7 +108,9 @@ DSH 启动时会 `JSON.parse` 读 profile 目录的 `package.json`，**不剥 UT
 
 - `package.json` / `cordis.patch.yml` 一律不带 BOM，`tests/util.test.js` 会按字节断言；
 - 所有 JSON 配置读取统一走 `lib/infra/base/util.js` 的 `readJson()`，它先剥 BOM 再解析，所以手工编辑过的 `config/*.json` 带 BOM 也不会触发崩溃；
-- 可选依赖（`mysql2`）懒加载，缺失时只影响 `storage.medium=mysql` 的调用，不阻塞激活。
+- 可选依赖（`mysql2`）懒加载，缺失时只影响 `storage.medium=mysql` 的调用，不阻塞激活；
+- 关闭存储一律走 `closeStore(store)` 而不是裸 `store.close()`：MySQL 实现的 `close()` 返回 Promise，忽略它会留下一个被拒绝的 Promise，宿主上的 `unhandledRejection` 会升级为 `dsh: fatal load failure` 并退出整个进程；
+- 所有 `invest_*` 工具的 `execute` 都经 `guardTool()` 包装，任何异常都转成 `xxx failed: ...` 文本结果，不会冒泡到宿主。
 
 ## 验证
 
