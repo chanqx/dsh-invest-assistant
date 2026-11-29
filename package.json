@@ -14,8 +14,7 @@
     "skills",
     "locale",
     "cordis.patch.yml",
-    "README.md",
-    "docs"
+    "README.md"
   ],
   "exports": {
     ".": "./index.js",
