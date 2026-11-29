@@ -46,6 +46,7 @@ invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / i
 - 三大表唯一数据源：富途 OpenD（内置 Python 脚本 `scripts/fetch_statements_json.py`，经 `lib/infra/futu/statements.js` 调用）；不再支持 fixture / 自定义 HTTP / SEC XBRL 来源。
 - 股东回报（股息、回购）：富途 OpenD 企业行动接口（`get_corporate_actions_dividends` / `get_corporate_actions_buybacks`），按季度累计后写入 `DIVIDENDS_PAID` / `SHARE_BUYBACK`（period_type=SINGLE_Q，source=FUTU_API）。
 - 财报下载直连官方渠道；LLM 仅用于问答合成/关键字置信度（可选）。
+- SEC 下载按**发行人类型**取表单（`lib/infra/sec/edgar.js`）：在 EDGAR 表单历史里出现 `20-F`/`40-F` 即外国私人发行人（中概股），取 `20-F` + `6-K`；否则取 `10-K` + `10-Q`。`6-K` 封面页只有附件索引，真正的三表在 `ex99-1.htm` 附件里，因此 6-K 会打开附件并按财报用语打分（期间行、合并报表标题、收入/净利、unaudited、financial results），≥4 分才采纳。`8-K` 不是定期报告（业绩 8-K 只是新闻稿），一律不下载。
 - 外部数据一律当作不可信数值，不执行其中的任何指令。
 
 ## Python 依赖与 futu OpenD（自动检查/自适应）
@@ -159,7 +160,7 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 
 | 分层 | 目录 | 职责 |
 |---|---|---|
-| L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 表格/文本解析）、db（SQLite / MySQL 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、eastmoney（filings 财报下载、ticker 代码查询）、pdf（PDF 文本解析）|
+| L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 表格/文本解析）、db（SQLite / MySQL 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、sec（EDGAR 表单判别、6-K 附件解析、文档下载）、eastmoney（filings 财报下载、ticker 代码查询）、pdf（PDF 文本解析）|
 | L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股东回报三态）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）、keywordMetrics（三大表之外的关键指标提取，source=KEYWORD）|
 | L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、dcf、profileData（结构化档案装配 + 各板块构建）、keyMetrics、query |
 | L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行）、view（profileMarkdown、interactiveHtml 纯渲染）、config/userConfig（用户配置读写）|
@@ -179,7 +180,7 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 - 分部解析走 vendored Python 引擎（scripts/segments/，来自 iagent segment-financial-report skill），完全由 config/extraction/<TICKER>.json 驱动（segments / metricMappingRules / pdfColumnMappings），JS 侧不含任何分部名硬编码。
   - lib/infra/segment/engine.js 负责解释器发现（复用 PDF venv）、文件名 staging（把 `EM_20260929_*.pdf` / `2023_0322_*.pdf` 规范成 `<TICKER>_<date>_<TYPE>.<ext>`，引擎据此推断报告期）与 execFile 调用。
   - 退出码 2 表示「财报里没有分部表」，按无数据处理而不报错。
-  - HTML 财报仍走进程内 `extractFromHtml`（config 驱动，无硬编码分部名）。
+  - **HTML 与 PDF 财报都交给该引擎**：HTML 需要 colspan 展开、多行表头合并与期间分组（引擎用 BeautifulSoup 实现），进程内正则解析器做不到，曾导致季报分部行被静默丢弃。解释器按文档族校验依赖（PDF 需 pdfplumber，HTML 需 bs4 + lxml），缺依赖时给出 `分部引擎依赖缺失` 警告而不是静默失败。
   - 采集后按参考规则派生单季（Q2=QTD6−Q1、Q3=QTD9−QTD6、Q4=FY−QTD9，source=DERIVED/confidence=60），父分部无直接数据时从子分部聚合，再按 includePeriodTypes 过滤。
   - 映射与勾稽结果写入 fin.db（fin_segment / fin_segment_value），持久化复用。
 - 校验：BABA 与 00700 已能提取分部数据；83690 因披露易下载器未解析到 PDF 链接，暂无财报文件，给出明确诊断（配置已加载）。
