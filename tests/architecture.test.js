@@ -4,27 +4,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { loadConfig } from '../lib/infra/base/config.js'
-import { capexProxyFromBalance, roleMapFor } from '../lib/infra/rawReports.js'
-import { annualizeReturns, capexRowsFromProxy, returnRowsFromSeries, returnsFromStore, persistDerived } from '../lib/infra/db/derivePersist.js'
+import { annualizeReturns, returnRowsFromSeries, returnsFromStore, persistDerived } from '../lib/infra/db/derivePersist.js'
 import { ensureData, ensureMetricCoverage, ensureSegmentData, refreshAll } from '../lib/application/orchestrator.js'
 import { Store } from '../lib/infra/db/store.js'
-
-const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-
-test('rawReports: role map resolves per market', () => {
-  const hk = roleMapFor('HK')
-  const ppe = hk.find((r) => r.key === 'ppe')
-  assert.deepEqual(ppe.names, ['物业厂房及设备'])
-  const cn = roleMapFor('CN').find((r) => r.key === 'ppe')
-  assert.deepEqual(cn.names, ['FIXED_ASSET'])
-})
-
-test('rawReports: capex proxy is derived from PPE + CIP deltas', () => {
-  const proxy = capexProxyFromBalance(config, '00700', 'HK', ['2026Q3'])
-  assert.equal(proxy.series.length, 1)
-  assert.equal(proxy.series[0].period, '2026Q3')
-  assert.ok(proxy.source.endsWith('00700_hk_balance.json'))
-})
 
 test('derivePersist: returns round-trip through the store', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-'))
@@ -54,13 +36,6 @@ test('derivePersist: quarterly rows roll up to a fiscal year', () => {
   // An annual row (FY2024) is never re-summed from its quarters.
   assert.equal(rows[1].period, 'FY2024')
   assert.equal(rows[1].buyback, 100)
-})
-
-test('derivePersist: CAPEX proxy rows are tagged DERIVED with confidence', () => {
-  const rows = capexRowsFromProxy({ series: [{ period: '2026Q3', value: 123 }], source: '/x/y_balance.json' }, { ticker: 'TEST', currency: 'USD' })
-  assert.equal(rows[0].source, 'DERIVED')
-  assert.equal(rows[0].confidence, 60)
-  assert.equal(rows[0].document_id, 'y_balance.json')
 })
 
 test('orchestrator: exposes the acquisition entry points', () => {
@@ -103,11 +78,8 @@ test('config: undefined runtime values do not erase defaults', () => {
   assert.equal(typeof cfg.query.maxPeriods, 'number')
 })
 
-test('layout: fixtures and filings live in separate directories', () => {
+test('layout: filings live in their own directory', () => {
   const cfg = loadConfig({ home: '../invest-assistant-workspace' })
-  assert.ok(cfg.paths.fixtures.endsWith('fixtures'))
-  assert.ok(cfg.paths.statements.endsWith(path.join('fixtures', 'statements')))
-  assert.ok(cfg.paths.fixturesRaw.endsWith(path.join('fixtures', 'raw')))
   assert.ok(cfg.paths.reports.endsWith('financial_reports'))
-  assert.ok(!cfg.paths.statements.includes('financial_reports'))
+  assert.ok(!cfg.paths.reports.includes('fixtures'))
 })

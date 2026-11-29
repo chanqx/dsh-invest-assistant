@@ -42,8 +42,8 @@ dsh-invest-assistant/
 │   │   ├── db/                  #   SQLite 读写、createStore、派生值落库
 │   │   ├── futu/                #   OpenD 环境探测、三大表、企业行动、脚本桥
 │   │   ├── eastmoney/           #   财报下载、股票代码查询
-│   │   ├── segment/             #   分部解析引擎
-│   │   └── rawReports.js        #   原始财报文件读取
+│   │   ├── pdf/                 #   PDF 文本解析
+│   │   └── segment/             #   分部解析引擎
 │   ├── domain/                  # L3 领域：statement / shareholderReturn / filing / filingQa / keywordMetrics / segment
 │   ├── application/             # L2 业务：orchestrator / dcf / profileData / keyMetrics / query
 │   └── interaction/             # L1 交互：api(webApi/cli) / view(profileMarkdown/interactiveHtml) / config(userConfig)

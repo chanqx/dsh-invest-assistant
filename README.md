@@ -38,7 +38,6 @@ invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / i
 - 工作空间默认：${DSH_HOME}/invest-assistant/workspace（未设置 DSH_HOME 时为 ~/.dsh/invest-assistant/workspace）；可通过插件 config.home、INVEST_ASSISTANT_HOME 或 CLI --home 指定。
 - 工作空间布局：
   - `financial_reports/<TICKER>/` —— 官方渠道下载的财报文件（固化数据，可复用）
-  - `fixtures/statements|raw/` —— 上游录制 JSON（历史数据，仅作参考，当前代码不再读取）
   - `company_profiles/` —— 生成的公司档案（HTML）
   - `data/fin.db` —— 结构化财务数据唯一存储
   - `config/` —— **用户配置覆盖**（同名文件优先于 bundle 内 config/）
@@ -158,7 +157,7 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 
 | 分层 | 目录 | 职责 |
 |---|---|---|
-| L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 表格/文本解析）、db（SQLite / MySQL 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、eastmoney（filings 财报下载、ticker 代码查询）、rawReports（原始财报文件读取）|
+| L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 表格/文本解析）、db（SQLite / MySQL 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、eastmoney（filings 财报下载、ticker 代码查询）、pdf（PDF 文本解析）|
 | L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股东回报三态）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）、keywordMetrics（三大表之外的关键指标提取，source=KEYWORD）|
 | L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、dcf、profileData（结构化档案装配 + 各板块构建）、keyMetrics、query |
 | L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行）、view（profileMarkdown、interactiveHtml 纯渲染）、config/userConfig（用户配置读写）|

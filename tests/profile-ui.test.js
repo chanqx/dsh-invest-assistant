@@ -13,7 +13,7 @@ function clientScope() {
   main += '\n;globalThis.__T={pkey,ascBy,ppTag,compBase,returnsTree,segmentTree,setRich:(v)=>{S.rich=v},setN:(v)=>{N=v},setComp:(v)=>{S.comp=v}};'
   const noop = () => {}
   const el = () => ({ style: {}, classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, addEventListener: noop, innerHTML: '', textContent: '', value: '', querySelector: () => null, dataset: {} })
-  const document = { querySelector: () => el(), querySelectorAll: () => [], addEventListener: noop }
+  const document = { querySelector: () => el(), getElementById: () => el(), querySelectorAll: () => [], addEventListener: noop }
   const ctx = { document, window: { addEventListener: noop }, location: { protocol: 'http:', origin: 'http://x' }, fetch: noop, console, setTimeout }
   ctx.globalThis = ctx
   vm.createContext(ctx)
@@ -87,7 +87,7 @@ function clientPage() {
   const noop = () => {}
   const els = {}
   const el = (id) => (els[id] = els[id] || { style: {}, classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, addEventListener: noop, innerHTML: '', textContent: '', value: '', querySelector: () => null, dataset: {} })
-  const document = { querySelector: (s) => el(s), querySelectorAll: () => [], addEventListener: noop }
+  const document = { querySelector: (s) => el(s), getElementById: (id) => el(id), querySelectorAll: () => [], addEventListener: noop }
   const ctx = { document, window: { addEventListener: noop }, location: { protocol: 'http:', origin: 'http://x' }, fetch: noop, console, setTimeout }
   ctx.globalThis = ctx
   vm.createContext(ctx)
