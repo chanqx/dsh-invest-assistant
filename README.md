@@ -67,6 +67,8 @@ invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / i
   4. `PYTHON` → `python3` → `python`（PATH）
 - 探测内容：解释器能导入 futu SDK（并用 `--check` 读取版本）、SDK 版本 ≥ 10.4.6408、OpenD 端口（默认 127.0.0.1:11111，可用 `FUTU_OPEND_HOST`/`FUTU_OPEND_PORT` 或 `sources.futu.openDHost/openDPort` 覆盖）可连接；结果缓存 60 秒。
 - 一键修复：`invest_env_check` 工具（或 `GET /invest/api/health?env=1`）给出诊断；传 `install: true` 时会在工作区创建 `.futu-venv` 并 `pip install futu-api`，然后重新探测。
+- 财报 PDF 解析依赖（独立于 futu）：表格抽取需要 `pdfplumber`（资本开支 ICS_CAPEX、股东回报回购、分部提取都靠表格网格对齐），纯文本兜底需要 `pypdf`（或 `fitz`）。解释器探测顺序为 `download.python` → `INVEST_PDF_PYTHON` → `<workspace>/.filing-venv/bin/python` → `PYTHON` → `python3`/`python`。
+- 一键修复 PDF 依赖：同样用 `invest_env_check` 传 `install: true`（创建 `.filing-venv`，并以 `--only-binary :all:` 安装 wheel，避免 pdfminer.six 等依赖走源码构建触发 Rust/maturin；主索引失败时自动回退清华镜像）。缺库时构建会明确提示「PDF 解析依赖缺失」，而不是笼统的「未定位到数值」。
 - 取数策略：三大表与股东回报都走 futu OpenD，没有可用的 futu 环境时采集会显式失败并提示跑 `invest_env_check`；财报文件下载（东方财富/披露易/巨潮）不依赖 futu SDK。
 - 失败时的可见性：插件激活时把环境状态写入日志（不阻塞启动），采集失败会返回 `invest_env_check` 的指引，而不是抛出裸 Python traceback。
 - HOME 不可写时（沙箱/容器常见），内置脚本会自动把 futu 日志目录重定向到系统临时目录并在输出中标注 `notes`。

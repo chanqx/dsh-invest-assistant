@@ -128,32 +128,93 @@
         "OPERATING_CF": [
           8015
         ],
-        "CF_DA": [
-          8016
+        "OCF_NET_PROFIT": [
+          8017
         ],
-        "AR_CHANGE": [
+        "OCF_NONCASH": [
+          8019,
+          8026,
+          8027
+        ],
+        "CF_DA": [
           8019
         ],
+        "DEFERRED_TAX": [
+          8026
+        ],
+        "OTHER_NONCASH": [
+          8027
+        ],
+        "OCF_WORKING_CAPITAL": [
+          8028
+        ],
+        "AR_CHANGE": [
+          8029
+        ],
         "INVENTORY_CHANGE": [
-          8020
+          8030
+        ],
+        "PREPAID_CHANGE": [
+          8031
         ],
         "AP_CHANGE": [
-          8021
+          8032
+        ],
+        "OTHER_WC": [
+          8033,
+          8034,
+          8035
         ],
         "INVESTING_CF": [
           8042
         ],
         "CAPEX": [
+          8046,
+          8047
+        ],
+        "CAPEX_PPE": [
           8046
+        ],
+        "CAPEX_INTANGIBLE": [
+          8047
+        ],
+        "ICF_BIZ": [
+          8049
+        ],
+        "ICF_SECURITIES": [
+          8051
+        ],
+        "ICF_OTHER": [
+          8054
         ],
         "FINANCING_CF": [
           8056
         ],
-        "CASH_END": [
-          8067
+        "FIN_DEBT": [
+          8058
+        ],
+        "FIN_EQUITY": [
+          8059,
+          8060,
+          8062
+        ],
+        "FIN_DIVIDEND": [
+          8061
+        ],
+        "FIN_OTHER": [
+          8065
+        ],
+        "CASH_BEGIN": [
+          8069
+        ],
+        "FX_EFFECT": [
+          8070
         ],
         "CASH_NET_INCREASE": [
           8068
+        ],
+        "CASH_END": [
+          8067
         ]
       }
     },
@@ -252,18 +313,132 @@
         "OPERATING_CF": [
           5001
         ],
+        "OCF_NET_PROFIT": [
+          5003
+        ],
+        "OCF_NONCASH": [
+          5004,
+          5005,
+          5006,
+          5007,
+          5008,
+          5009,
+          5013,
+          5020,
+          5024,
+          5029,
+          5030,
+          5032
+        ],
         "CF_DA": [
-          5059
+          5009
+        ],
+        "IMPAIRMENT": [
+          5013
+        ],
+        "FAIR_VALUE": [
+          5020
+        ],
+        "ASSET_SALE": [
+          5024
+        ],
+        "OTHER_ADJ": [
+          5004,
+          5005,
+          5006,
+          5007,
+          5008,
+          5029,
+          5030,
+          5032
+        ],
+        "OCF_WORKING_CAPITAL": [
+          5035,
+          5036,
+          5038,
+          5039,
+          5040,
+          5050
+        ],
+        "AR_CHANGE": [
+          5035
+        ],
+        "INVENTORY_CHANGE": [
+          5036
+        ],
+        "AP_CHANGE": [
+          5038
+        ],
+        "ADVANCE_CHANGE": [
+          5039
+        ],
+        "PREPAID_CHANGE": [
+          5040
+        ],
+        "OTHER_WC": [
+          5050
+        ],
+        "OCF_OTHER": [
+          5061,
+          5066
+        ],
+        "INVESTING_CF": [
+          5069
         ],
         "CAPEX": [
           5071,
           5073
         ],
-        "INVESTING_CF": [
-          5069
+        "CAPEX_PPE": [
+          5071
+        ],
+        "CAPEX_INTANGIBLE": [
+          5073
+        ],
+        "ICF_BIZ": [
+          5070,
+          5074
+        ],
+        "ICF_SECURITIES": [
+          5076,
+          5077,
+          5081,
+          5082
+        ],
+        "ICF_OTHER": [
+          5078,
+          5079,
+          5083
         ],
         "FINANCING_CF": [
           5086
+        ],
+        "FIN_DEBT": [
+          5087,
+          5088,
+          5090
+        ],
+        "FIN_EQUITY": [
+          5089,
+          5091
+        ],
+        "FIN_DIVIDEND": [
+          5094
+        ],
+        "FIN_INTEREST": [
+          5093
+        ],
+        "FIN_OTHER": [
+          5096
+        ],
+        "CASH_BEGIN": [
+          5102
+        ],
+        "FX_EFFECT": [
+          5098
+        ],
+        "CASH_NET_INCREASE": [
+          5101
         ],
         "CASH_END": [
           5100

@@ -14,7 +14,7 @@ import { filingQa } from './lib/domain/filingQa/service.js'
 import { keyMetrics } from './lib/application/keyMetrics.js'
 import { createStore, closeStore } from './lib/infra/db/store.js'
 import { registerWebApi } from './lib/interaction/api/webApi.js'
-import { checkFutuEnv, ensureFutuEnv, futuStatusText } from './lib/infra/futu/env.js'
+import { checkFutuEnv, ensureFutuEnv, futuStatusText, ensurePdfEnv, pdfStatusText } from './lib/infra/futu/env.js'
 import { get as getUserConfig, renderConfig, set as setUserConfig, summary as userConfigSummary } from './lib/interaction/config/userConfig.js'
 
 export const name = 'dsh-invest-assistant'
@@ -275,15 +275,17 @@ export function apply(ctx, config) {
     }),
     defineTool({
       name: 'invest_env_check',
-      description: '检查/修复插件的外部 Python 依赖：Python 解释器、futu SDK、富途 OpenD 客户端连通性。默认只做诊断；install: true 时会在工作区自动创建私有 venv 并安装 futu-api。安装插件后建议先运行一次。',
+      description: '检查/修复插件的外部 Python 依赖：Python 解释器、futu SDK、富途 OpenD 客户端连通性，以及财报 PDF 解析库（pdfplumber/pypdf）。默认只做诊断；install: true 时会在工作区自动创建私有 venv 并安装 futu-api 与 PDF 依赖。安装插件后建议先运行一次。',
       parameters: {
-        install: { type: 'boolean', description: 'Auto-create <workspace>/.futu-venv and pip install futu-api when missing (default false)' },
+        install: { type: 'boolean', description: 'Auto-create <workspace>/.futu-venv (futu-api) and <workspace>/.filing-venv (pdfplumber + pypdf) when missing (default false)' },
         refresh: { type: 'boolean', description: 'Ignore the 60s probe cache and re-check now (default true)' },
       },
-      output: textOutput('Markdown environment report for the Python / futu OpenD sidecar'),
+      output: textOutput('Markdown environment report for the Python sidecars (futu OpenD + PDF parsing)'),
       async execute(args) {
         try {
-          const report = await ensureFutuEnv({ config: cfg(), install: args.install === true })
+          const install = args.install === true
+          const report = await ensureFutuEnv({ config: cfg(), install })
+          const pdf = await ensurePdfEnv({ config: cfg(), install })
           const lines = [futuStatusText(report)]
           if (report.python) {
             lines.push('', '- 解释器: `' + report.python + '`' + (report.source ? '（' + report.source + '）' : ''))
@@ -303,6 +305,28 @@ export function apply(ctx, config) {
           }
           if (!report.ok) {
             lines.push('', '提示：未安装 futu-api 时，A 股/港股数据仍可通过 invest_download 下载财报后本地解析；futu 实时三大表需要 OpenD。')
+          }
+          // PDF tooling is a separate sidecar: without it the downloaded filings
+          // yield no text or table grid, so keyword metrics come back empty.
+          lines.push('', '## 财报 PDF 解析', '', pdfStatusText(pdf))
+          if (pdf.python) {
+            lines.push('', '- 解释器: `' + pdf.python + '`' + (pdf.source ? '（' + pdf.source + '）' : ''))
+            lines.push('- 表格抽取: ' + (pdf.usable?.tables ? '可用 ' + pdf.table.version : '缺失（需要 pdfplumber）'))
+            lines.push('- 文本抽取: ' + (pdf.usable?.text ? '可用 ' + pdf.text.module : '缺失（需要 pypdf / fitz）'))
+          }
+          lines.push('- PDF venv: `' + pdf.venv + '`')
+          if (Array.isArray(pdf.attempts) && pdf.attempts.length) {
+            lines.push('', '**PDF 已尝试的解释器**')
+            for (const a of pdf.attempts) {
+              lines.push('- `' + a.python + '` (' + a.source + '): 表格 ' + (a.table ?? '缺失') + ' / 文本 ' + (a.text ?? '缺失'))
+            }
+          }
+          if (Array.isArray(pdf.actions) && pdf.actions.length) {
+            lines.push('', '**PDF 本次自动修复**')
+            for (const action of pdf.actions) lines.push('- ' + action)
+          }
+          if (!pdf.ok) {
+            lines.push('', '提示：PDF 依赖缺失时，资本开支 ICS_CAPEX、股东回报回购、分部提取都会取不到值（提示"未定位到数值"其实是读不出文本）。')
           }
           return lines.join('\n')
         } catch (err) {

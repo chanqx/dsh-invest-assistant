@@ -95,6 +95,30 @@ test('futuEnv: futuStatusText explains each failure mode', () => {
   assert.match(ready, /ready/)
 })
 
+test('futuEnv: pdfStatusText names the missing library and the repair path', () => {
+  const none = futuEnv.pdfStatusText({ ok: false, usable: { tables: false, text: false }, venv: '/ws/.filing-venv', attempts: [{ python: 'python3', source: 'path' }] })
+  assert.match(none, /pdfplumber/)
+  assert.match(none, /pypdf/)
+  assert.match(none, /invest_env_check/)
+  assert.match(none, /\/ws\/\.filing-venv/)
+  // Half-installed: tables work, text does not — only the text library is named.
+  const half = futuEnv.pdfStatusText({ ok: false, usable: { tables: true, text: false }, venv: '/ws/.filing-venv', attempts: [] })
+  assert.ok(!half.includes('pdfplumber'), half)
+  assert.match(half, /pypdf/)
+  const ready = futuEnv.pdfStatusText({ ok: true, python: '/venv/bin/python', table: { version: '0.11.9' }, text: { module: 'pypdf' } })
+  assert.match(ready, /就绪/)
+})
+
+test('futuEnv: pdf dependency lists are shared with the extractors', async () => {
+  const tables = await import('../lib/infra/pdf/tables.js')
+  const text = await import('../lib/infra/pdf/text.js')
+  assert.deepEqual(tables.TABLE_MODULES, futuEnv.PDF_TABLE_MODULES)
+  assert.deepEqual(text.PDF_MODULES, futuEnv.PDF_TEXT_MODULES)
+  // Wheels only, so the install never needs a Rust toolchain.
+  assert.ok(futuEnv.PDF_INSTALL_PACKAGES.includes('pdfplumber'))
+  assert.ok(futuEnv.PDF_INSTALL_PACKAGES.includes('pypdf'))
+})
+
 test('source: futu is explicitly opt-in via config or $FUTU_PYTHON', () => {
   const saved = process.env.FUTU_PYTHON
   delete process.env.FUTU_PYTHON

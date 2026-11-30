@@ -136,3 +136,91 @@ test('YoY is computed for differenced single quarters', () => {
   assert.equal(q2.yoy, 20)
   assert.equal(q2.qoq, 20)
 })
+
+// --- cash-flow three-tier mapping: CAPEX sign, OCF_OTHER residual, HK placeholders ---
+
+const tieredMapping = {
+  markets: {
+    us: {
+      financial_type: 10,
+      cumulative: false,
+      income: { REVENUE: [8002] },
+      balance: { TOTAL_ASSETS: [8001] },
+      cashflow: {
+        OPERATING_CF: [8015],
+        OCF_NET_PROFIT: [8017],
+        OCF_NONCASH: [8019],
+        OCF_WORKING_CAPITAL: [8028],
+        INVESTING_CF: [8042],
+        CAPEX: [8046, 8047],
+        CAPEX_PPE: [8046],
+        CAPEX_INTANGIBLE: [8047],
+      },
+    },
+    hk: {
+      financial_type: 11,
+      cumulative: true,
+      income: { REVENUE: [5001] },
+      balance: { TOTAL_ASSETS: [5001] },
+      cashflow: {
+        OPERATING_CF: [5001],
+        OCF_NET_PROFIT: [5003],
+        OCF_NONCASH: [5009],
+        OCF_WORKING_CAPITAL: [5035],
+        OCF_OTHER: [5061, 5066],
+        INVESTING_CF: [5069],
+        CAPEX: [5071, 5073],
+      },
+    },
+  },
+}
+
+test('CAPEX and its L3 children all carry the same positive sign', () => {
+  const data = statements('US', [], [], [
+    report('2025/FY', '2025-12-31', 7, { 8015: 300, 8042: -120, 8046: -100, 8047: -20 }),
+  ])
+  const out = mapStatements(data, { fieldMapping: tieredMapping, market: 'US' })
+  const get = (c) => out.rows.find((r) => r.fiscal_period === 'FY2025' && r.metric_code === c)
+  assert.equal(get('CAPEX').value, 120)
+  assert.equal(get('CAPEX_PPE').value, 100)
+  assert.equal(get('CAPEX_INTANGIBLE').value, 20)
+})
+
+test('OCF_OTHER is backed out as a residual when the issuer does not disclose it', () => {
+  const data = statements('US', [], [], [
+    report('2025/FY', '2025-12-31', 7, { 8015: 300, 8017: 200, 8019: 50, 8028: 20 }),
+  ])
+  const out = mapStatements(data, { fieldMapping: tieredMapping, market: 'US' })
+  const other = out.rows.find((r) => r.fiscal_period === 'FY2025' && r.metric_code === 'OCF_OTHER')
+  assert.equal(other.value, 30)
+  assert.equal(other.source, 'DERIVED')
+})
+
+test('OCF_OTHER is not invented when a block of the operating section is missing', () => {
+  const data = statements('US', [], [], [
+    report('2025/FY', '2025-12-31', 7, { 8015: 300, 8017: 200, 8019: 50 }),
+  ])
+  const out = mapStatements(data, { fieldMapping: tieredMapping, market: 'US' })
+  assert.equal(out.rows.find((r) => r.metric_code === 'OCF_OTHER'), undefined)
+})
+
+test('OCF_OTHER keeps the disclosed value instead of the residual', () => {
+  const data = statements('HK', [], [], [
+    report('2025/FY', '2025-12-31', 7, { 5001: 300, 5003: 200, 5009: 50, 5035: 20, 5061: -8 }),
+  ])
+  const out = mapStatements(data, { fieldMapping: tieredMapping, market: 'HK' })
+  const other = out.rows.find((r) => r.fiscal_period === 'FY2025' && r.metric_code === 'OCF_OTHER')
+  assert.equal(other.value, -8)
+  assert.equal(other.source, 'FUTU_API')
+})
+
+test('a thin HK report echoing the section total as "other" drops the placeholder', () => {
+  const data = statements('HK', [], [], [
+    // 11-field filing: 5066 repeats the operating total, 5061 is absent.
+    report('2025/Q1', '2025-03-31', 1, { 5001: 100, 5061: 100, 5069: -40, 5083: -40 }),
+  ])
+  const out = mapStatements(data, { fieldMapping: tieredMapping, market: 'HK' })
+  assert.equal(out.rows.find((r) => r.metric_code === 'OCF_OTHER'), undefined)
+  assert.equal(out.rows.find((r) => r.fiscal_period === '2025Q1' && r.metric_code === 'OPERATING_CF').value, 100)
+  assert.ok(out.warnings.some((w) => w.includes('placeholder')))
+})
