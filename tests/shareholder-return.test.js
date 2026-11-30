@@ -85,6 +85,55 @@ test('shareholderReturn: build writes quarterly FUTU_API rows and skips when sto
   }
 })
 
+test('shareholderReturn: an empty buy-back half never takes the dividends down', async () => {
+  const { config, store, close } = tempConfig()
+  try {
+    // Futu answers with dividends but no buy-back records (the HK endpoint used
+    // to fail outright; a market simply having none must degrade the same way).
+    const out = await build(config, '00700', {
+      store,
+      fetcher: async () => ({ issuedShares: 10_000_000_000, dividends: payload().dividends, buybacks: [], path: '/tmp/ca.json' }),
+    })
+    assert.equal(out.parts.dividends.success, true)
+    assert.equal(out.parts.buybacks.success, false)
+    assert.match(out.parts.buybacks.message, /未返回回购记录/)
+    // One success is enough: the panel must not report the whole build as failed.
+    assert.equal(out.success, true)
+    const dividends = store.listMetricValues('00700', { metricCodes: ['DIVIDENDS_PAID'] })
+    assert.ok(dividends.length > 0)
+    assert.ok(dividends.every((r) => r.period_type === 'SINGLE_Q' && r.source === 'FUTU_API'))
+  } finally {
+    close()
+  }
+})
+
+test('shareholderReturn: the window is counted in quarters, not years', async () => {
+  const { config, store, close } = tempConfig()
+  try {
+    const out = await build(config, '00700', {
+      quarters: 2,
+      store,
+      fetcher: async () => ({
+        issuedShares: 10_000_000_000,
+        dividends: [
+          { statement: '末期息 5.3 港元', ex_date: '2024/06/10' },
+          { statement: '中期息 2.7 港元', ex_date: '2024/09/11' },
+          { statement: '末期息 5.3 港元', ex_date: '2025/06/10' },
+          { statement: '中期息 2.7 港元', ex_date: '2025/09/11' },
+        ],
+        buybacks: [],
+        path: '/tmp/ca.json',
+      }),
+    })
+    assert.equal(out.quarters, 2)
+    assert.deepEqual(out.rows.map((r) => r.period), ['2025Q3', '2025Q2'])
+    // Everything fetched is still stored; only the returned window is trimmed.
+    assert.equal(store.listMetricValues('00700', { metricCodes: ['DIVIDENDS_PAID'] }).length, 4)
+  } finally {
+    close()
+  }
+})
+
 test('shareholderReturn: forceBuild refetches and retires legacy annual rows', async () => {
   const { config, store, close } = tempConfig()
   try {

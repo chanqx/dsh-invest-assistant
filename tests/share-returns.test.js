@@ -74,6 +74,48 @@ test('shareReturns: dividends build through corporate actions and leaves stored 
   }
 })
 
+test('shareReturns: a failing buy-back fetch does not take the dividends down', async () => {
+  const { config, store } = tempStore()
+  try {
+    // Buy-backs fail (no filing text, no PDF parser in this environment); the
+    // dividend half must still be built and reported as a success.
+    const out = await buildShareReturns(config, '00700', {
+      store,
+      codes: ['DIVIDENDS_PAID'],
+      fetcher: async () => dividendPayload(),
+    })
+    assert.equal(out.parts.dividends.success, true)
+    assert.equal(out.success, true)
+    const dividends = store.listMetricValues('00700', { metricCodes: ['DIVIDENDS_PAID'] })
+    assert.ok(dividends.length > 0)
+    assert.equal(store.listMetricValues('00700', { metricCodes: ['SHARE_BUYBACK'] }).length, 0)
+  } finally {
+    store.close()
+  }
+})
+
+test('shareReturns: buy-backs fall back to filing keywords only when corporate actions are empty', async () => {
+  const { config, store } = tempStore()
+  try {
+    // Corporate actions return buy-backs: no keyword scan should be needed.
+    const out = await buildShareReturns(config, '00700', {
+      store,
+      download: false,
+      fetcher: async () => ({
+        ...dividendPayload(),
+        buybacks: [{ buy_back_money: 3_000_000_000, end_date_str: '2025/06/15' }],
+      }),
+    })
+    assert.equal(out.parts.buybacks.success, true)
+    assert.match(out.parts.buybacks.message, /富途企业行动/)
+    const buybacks = store.listMetricValues('00700', { metricCodes: ['SHARE_BUYBACK'] })
+    assert.ok(buybacks.length > 0)
+    assert.ok(buybacks.every((r) => r.source === 'FUTU_API'))
+  } finally {
+    store.close()
+  }
+})
+
 test('shareReturns: force rebuild of dividends retires only legacy dividend rows', async () => {
   const { config, store } = tempStore()
   try {

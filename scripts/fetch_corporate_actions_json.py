@@ -192,13 +192,16 @@ def fetch_buybacks(ctx, code, start_year):
         ret, data = ctx.get_corporate_actions_buybacks(code, next_key=next_key)
         if ret != 0 or not isinstance(data, dict):
             raise RuntimeError("get_corporate_actions_buybacks failed: %s" % (data,))
-        for item in data.get("hk_buy_back_list") or []:
+        # get_corporate_actions_buybacks returns DataFrames: a bare `or []`
+        # would raise "truth value of a DataFrame is ambiguous". _plain()
+        # converts them to a list of records first.
+        for item in _plain(data.get("hk_buy_back_list")) or []:
             row = _plain(item)
             year = _date_year(row.get("publ_date_str") or row.get("pub_date"))
             if start_year and year and year < start_year:
                 continue
             out.append(row)
-        for item in data.get("a_buy_back_list") or []:
+        for item in _plain(data.get("a_buy_back_list")) or []:
             row = _plain(item)
             year = _date_year(row.get("publ_date_str") or row.get("pub_date"))
             if start_year and year and year < start_year:
