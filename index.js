@@ -14,6 +14,7 @@ import { filingQa } from './lib/domain/filingQa/service.js'
 import { keyMetrics } from './lib/application/keyMetrics.js'
 import { createStore, closeStore } from './lib/infra/db/store.js'
 import { registerWebApi } from './lib/interaction/api/webApi.js'
+import { startWebServer } from './lib/interaction/api/webServer.js'
 import { checkFutuEnv, ensureFutuEnv, futuStatusText, ensurePdfEnv, pdfStatusText } from './lib/infra/futu/env.js'
 import { get as getUserConfig, renderConfig, set as setUserConfig, summary as userConfigSummary } from './lib/interaction/config/userConfig.js'
 
@@ -29,6 +30,8 @@ export const Config = Schema.object({
   llm: Schema.object({}).description('Optional OpenAI-compatible LLM settings'),
   registerTools: Schema.boolean().default(true).description('Register the invest-assistant tools'),
   webUi: Schema.boolean().default(true).description('Serve interactive profile page at /invest/ui'),
+  webPort: Schema.number().description('Fixed port for the interactive page server (default 18888)'),
+  webHost: Schema.string().description('Bind host for the interactive page server (default 127.0.0.1)'),
 }).description('Personal invest assistant (local-first financial data)')
 
 function textOutput(description) {
@@ -40,20 +43,43 @@ function textOutput(description) {
 
 export function apply(ctx, config) {
   let disposeWebApi = () => {}
-  // webServer is declared in inject, so activation ordering guarantees it is ready.
-  const webServer = ctx.webServer
-  if (config.webUi !== false && webServer) {
-    try { disposeWebApi = registerWebApi(ctx, config) }
-    catch (err) { ctx.logger?.warn?.('invest-assistant web API failed: ' + String(err?.message ?? err)) }
-  }
-  ctx.effect(() => disposeWebApi)
-  const cfg = () => loadConfig({ home: config.home, raw: {
+  const pluginConfig = {
+    home: config.home,
     sources: config.sources,
     query: config.query,
     download: config.download,
     storage: config.storage,
     llm: config.llm,
-  } })
+    web: { host: config.webHost, port: config.webPort },
+  }
+  if (config.webUi !== false) {
+    // The page's port comes from config/web.json (18888 by default), so a user
+    // edit of that file pins the URL without touching the host web server.
+    const web = loadConfig(pluginConfig).web
+    // Fixed-port server first (stable URL); the host server stays as the fallback
+    // for when that port is taken, so the page is reachable either way.
+    try {
+      disposeWebApi = startWebServer(pluginConfig, web, {
+        logger: ctx.logger,
+        onBindError() { hostFallback() },
+      })
+    } catch (err) {
+      ctx.logger?.warn?.('invest-assistant web API failed: ' + String(err?.message ?? err))
+    }
+
+    function hostFallback() {
+      const webServer = ctx.webServer
+      if (!webServer) return
+      try {
+        const dispose = registerWebApi(ctx, pluginConfig)
+        disposeWebApi = () => { dispose() }
+      } catch (err) {
+        ctx.logger?.warn?.('invest-assistant host web API failed: ' + String(err?.message ?? err))
+      }
+    }
+  }
+  ctx.effect(() => () => disposeWebApi())
+  const cfg = () => loadConfig({ home: config.home, raw: pluginConfig })
 
   // Auto-check the optional Python sidecar on activation. This never blocks
   // startup and never throws: a missing interpreter / futu SDK / OpenD client is

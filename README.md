@@ -144,7 +144,14 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 
 ## 交互式公司档案页面
 
-Host 插件提供 Web 路由（需重启 harness 使插件生效）：
+插件自带一个独立的 HTTP 服务提供交互页面，端口由配置固定，不随宿主重启变化：默认 `http://127.0.0.1:18888/invest/ui`。
+
+- 端口配置：插件 `config/web.json`（`{ "host": "127.0.0.1", "port": 18888 }`），可在 `<workspace>/config/web.json` 覆盖同名文件，或用插件配置 `webPort` / `webHost` 覆盖；`port: 0` 表示由系统随机分配。
+- 该端口被占用时自动回落到宿主 Web 服务的同路径路由（宿主端口会随重启变化），日志会打印提示。
+- 无服务时也可直接打开 `<workspace>/company_profiles/interactive.html` 单文件版本（内置示例档案）。
+- 可通过插件 config.webUi=false 关闭页面服务。
+
+路由（需重启 harness 使插件生效）：
 
 - `GET /invest/ui`：交互页面；`GET /invest/api/profile?ticker=...&quarters=...`：读取（或按需构建）公司档案数据。
 - 顶部只有三个控件：股票代码、季度数、查询。普通查询只读本地 fin.db，不回写、不触发采集。
@@ -159,8 +166,6 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 - 构成表每格附同比：金额为相对变化（如 `+7.8%`），比率为百分点变化（如 `-0.65pp`，毛利率/净利率/营业利润率等）。比率在完整季度序列上派生，保证最早一列也能取到去年同期。
 - 父指标在报表里没有直接数值时，用子指标之和补全（如 `营业费用 = 销售 + 管理 + 研发`、`流动资产合计 = 各明细之和`），层级金额与占比因此保持自洽。
 - 业务分部构成：同时有收入与毛利时派生毛利率，同时有收入与调整后 EBITA 时派生 EBITA 利润率，均为百分数并带 pp 同比；派生行标注「派生」并可点开趋势。
-- 无 Host 路由时可直接打开 `<workspace>/company_profiles/interactive.html` 单文件版本（内置示例档案）。
-- 可通过插件 config.webUi=false 关闭路由。
 
 ## 架构分层
 
