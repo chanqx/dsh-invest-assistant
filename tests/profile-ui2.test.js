@@ -1,4 +1,4 @@
-﻿import test from 'node:test'
+import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -90,22 +90,51 @@ test('income composition places each margin after its anchor', async () => {
   }
 })
 
-test('segment composition defaults to a flat multi-metric layout', async () => {
+/** Every metric row of a segment tree, at any depth. */
+function metricRowsOf(groups) {
+  const out = []
+  const walk = (list) => {
+    for (const g of list || []) {
+      out.push(...(g.rows || []))
+      walk(g.children)
+    }
+  }
+  walk(groups)
+  return out
+}
+
+test('segment composition renders a multi-layer tree, one group per segment', async () => {
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
   const rich = await buildRichProfile(config, '00700', { quarters: 16 })
   const T = clientScope()
   T.setRich(rich)
   T.setN({ periods: rich.periods, returns: rich.returns, segments: rich.segmentCards, cash: rich.cashMetrics })
   T.setComp({ code: 'section:segment', collapsed: new Set(), metric: null })
-  const flat = T.segmentTree()
-  assert.equal(flat.flat, true)
-  assert.ok(flat.tree.length >= rich.segmentComposition.segments.length)
-  assert.ok(flat.tree.every((n) => n.name.includes(' · ')))
-  // Per-metric drill-down is still available.
+  const tree = T.segmentTree()
+  assert.equal(tree.flat, false)
+  // Every rendered group is a segment node holding its own metric rows.
+  assert.ok(tree.tree.length > 0)
+  assert.ok(tree.tree.every((g) => g.kind === 'group' && g.segment === true))
+  assert.ok(tree.tree.every((g) => g.name && !g.name.includes(' · ')), 'group rows carry the segment name only')
+  // Metric rows exist for every metric the server reports.
+  const rows = metricRowsOf(tree.tree)
+  assert.ok(rows.length >= tree.tree.length, 'each segment must expose at least one metric row')
+  assert.ok(rows.every((r) => r.code.includes('::') && r.cells.length === tree.periods.length))
+  for (const code of tree.metrics) assert.ok(rows.some((r) => r.code.endsWith('::' + code)), code + ' has no row')
+  // Nested segments become child groups of their parent, not siblings.
+  const nested = rich.segmentComposition.segments.filter((s) => s.parent)
+  if (nested.length) {
+    const depth = (list, d) => Math.max(d, ...(list || []).map((g) => depth(g.children, d + 1)), d)
+    assert.ok(depth(tree.tree, 1) >= 2, 'child segments must nest under their parent')
+  }
+  // Narrowing to one metric keeps the same hierarchy.
   T.setComp({ code: 'section:segment', collapsed: new Set(), metric: 'GROSS_PROFIT' })
   const single = T.segmentTree()
-  assert.equal(single.flat, false)
   assert.equal(single.activeMetric, 'GROSS_PROFIT')
+  assert.deepEqual(single.tree.map((g) => g.code), tree.tree.map((g) => g.code))
+  const singleRows = metricRowsOf(single.tree)
+  assert.ok(singleRows.length > 0)
+  assert.ok(singleRows.every((r) => r.code.endsWith('::GROSS_PROFIT')))
 })
 
 test('composition tables read newest -> oldest, trends stay oldest -> newest', async () => {
@@ -194,19 +223,19 @@ test('segment composition derives 毛利率 / EBITA利润率 with a pp YoY', asy
   const baba = await buildRichProfile(config, 'BABA', { quarters: 8 })
   assert.ok(baba.segmentComposition.marginCodes.includes('EBITA_MARGIN'))
   assert.equal(baba.segmentComposition.metricLabels.EBITA_MARGIN, 'EBITA利润率')
-  // The flat view keeps the derived rows and flags them as 派生.
+  // The layered view keeps the derived rows and flags them as 派生.
   const T = clientScope()
   T.setRich(baba)
   T.setN({ periods: baba.periods, returns: baba.returns, segments: baba.segmentCards, cash: baba.cashMetrics })
   T.setComp({ code: 'section:segment', collapsed: new Set(), metric: null })
-  const flat = T.segmentTree()
-  const margRow = flat.tree.find((n) => n.name.includes('EBITA利润率'))
-  assert.ok(margRow, 'EBITA利润率 row missing from the flat 构成')
+  const tree = T.segmentTree()
+  const margRow = metricRowsOf(tree.tree).find((n) => n.name === 'EBITA利润率')
+  assert.ok(margRow, 'EBITA利润率 row missing from the layered 构成')
   assert.equal(margRow.unit, 'percent')
   assert.equal(margRow.derived, true)
   // YoY needs a year-ago quarter in range; BABA's segment filings are sparse, so
   // only assert the series exists and stays aligned with the period columns.
-  assert.equal(margRow.cells.length, flat.periods.length)
+  assert.equal(margRow.cells.length, tree.periods.length)
   assert.ok(margRow.cells.every((c) => c.yoyPp == null || typeof c.yoyPp === 'number'))
 })
 
