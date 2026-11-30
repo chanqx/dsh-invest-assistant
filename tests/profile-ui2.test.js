@@ -1,4 +1,4 @@
-import test from 'node:test'
+﻿import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -81,7 +81,7 @@ test('YoY axis caps outliers so one quarter cannot flatten the chart', () => {
 
 test('income composition places each margin after its anchor', async () => {
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-  const rich = await buildRichProfile(config, '00700', { quarters: 16, years: 8 })
+  const rich = await buildRichProfile(config, '00700', { quarters: 16 })
   const codes = rich.compositions.income.map((n) => n.code)
   for (const [margin, anchor] of [['GROSS_MARGIN', 'GROSS_PROFIT'], ['OPERATING_MARGIN', 'OPERATING_INCOME'], ['NET_MARGIN', 'NET_INCOME']]) {
     const mi = codes.indexOf(margin)
@@ -92,7 +92,7 @@ test('income composition places each margin after its anchor', async () => {
 
 test('segment composition defaults to a flat multi-metric layout', async () => {
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-  const rich = await buildRichProfile(config, '00700', { quarters: 16, years: 8 })
+  const rich = await buildRichProfile(config, '00700', { quarters: 16 })
   const T = clientScope()
   T.setRich(rich)
   T.setN({ periods: rich.periods, returns: rich.returns, segments: rich.segmentCards, cash: rich.cashMetrics })
@@ -110,7 +110,7 @@ test('segment composition defaults to a flat multi-metric layout', async () => {
 
 test('composition tables read newest -> oldest, trends stay oldest -> newest', async () => {
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-  const rich = await buildRichProfile(config, '00700', { quarters: 8, years: 8 })
+  const rich = await buildRichProfile(config, '00700', { quarters: 8 })
   // Trend series keep the chart order (oldest first).
   assert.equal(rich.periods[rich.periods.length - 1], '2026Q3')
   assert.ok(rich.periods.every((p, i) => i === 0 || pkeyOf(rich.periods[i - 1]) < pkeyOf(p)), 'trend periods ascend')
@@ -133,7 +133,7 @@ test('composition tables read newest -> oldest, trends stay oldest -> newest', a
 
 test('composition ratios carry a percentage-point YoY', async () => {
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-  const rich = await buildRichProfile(config, '00700', { quarters: 8, years: 8 })
+  const rich = await buildRichProfile(config, '00700', { quarters: 8 })
   const income = rich.compositions.income
   for (const code of ['GROSS_MARGIN', 'OPERATING_MARGIN', 'NET_MARGIN']) {
     const node = income.find((n) => n.code === code)
@@ -153,7 +153,7 @@ test('composition ratios carry a percentage-point YoY', async () => {
 
 test('a parent metric with no direct value is the sum of its children', async () => {
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-  const rich = await buildRichProfile(config, '600519', { quarters: 4, years: 8 })
+  const rich = await buildRichProfile(config, '600519', { quarters: 4 })
   const income = rich.compositions.income
   const opex = income.find((n) => n.code === 'OPERATING_EXPENSES')
   assert.ok(opex && opex.children.length >= 2, '营业费用 must keep its children')
@@ -175,7 +175,7 @@ test('a parent metric with no direct value is the sum of its children', async ()
 
 test('segment composition derives 毛利率 / EBITA利润率 with a pp YoY', async () => {
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-  const qq = await buildRichProfile(config, '00700', { quarters: 8, years: 8 })
+  const qq = await buildRichProfile(config, '00700', { quarters: 8 })
   const seg = qq.segmentComposition
   assert.ok(seg.marginCodes.includes('GROSS_MARGIN'), '00700 has 毛利 -> 毛利率')
   assert.equal(seg.metricLabels.GROSS_MARGIN, '毛利率')
@@ -191,7 +191,7 @@ test('segment composition derives 毛利率 / EBITA利润率 with a pp YoY', asy
   }
   assert.ok(gm.yoys.some((y) => y != null), '毛利率 must carry a pp YoY')
   // BABA reports 调整后EBITA per segment -> EBITA利润率.
-  const baba = await buildRichProfile(config, 'BABA', { quarters: 8, years: 8 })
+  const baba = await buildRichProfile(config, 'BABA', { quarters: 8 })
   assert.ok(baba.segmentComposition.marginCodes.includes('EBITA_MARGIN'))
   assert.equal(baba.segmentComposition.metricLabels.EBITA_MARGIN, 'EBITA利润率')
   // The flat view keeps the derived rows and flags them as 派生.

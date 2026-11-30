@@ -1,4 +1,4 @@
-import test from 'node:test'
+﻿import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildAllData } from '../lib/interaction/api/webApi.js'
 import { loadConfig } from '../lib/infra/base/config.js'
@@ -18,7 +18,7 @@ test('normal financial build reuses local data instead of re-acquiring', async (
   } finally { store.close() }
   assert.ok(available > 0, '00700 needs persisted revenue periods for this test')
 
-  const normal = await buildAllData(config, '00700', { quarters: Math.max(1, available - 1), years: 8 })
+  const normal = await buildAllData(config, '00700', { quarters: Math.max(1, available - 1) })
   assert.equal(normal.success, true)
   assert.equal(normal.skipped, true)
   assert.equal(normal.message, '本地已有数据，跳过构建')

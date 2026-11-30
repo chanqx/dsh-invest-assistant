@@ -1,4 +1,4 @@
-import test from 'node:test'
+﻿import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registerWebApi } from '../lib/interaction/api/webApi.js'
 
@@ -15,7 +15,7 @@ function routes() {
 test('profile route reuses local data on normal query (no full rebuild)', async () => {
   const m = routes()
   const res = await m.get('/invest/api/profile').resource(
-    new Request('http://x/invest/api/profile?ticker=00700&quarters=8&years=5'),
+    new Request('http://x/invest/api/profile?ticker=00700&quarters=8'),
   )
   const body = await res.json()
   assert.equal(body.ok, true)
@@ -26,7 +26,7 @@ test('profile route reuses local data on normal query (no full rebuild)', async 
 test('profile route performs a full rebuild only on force=1', async () => {
   const m = routes()
   const res = await m.get('/invest/api/profile').resource(
-    new Request('http://x/invest/api/profile?ticker=00700&quarters=8&years=5&force=1'),
+    new Request('http://x/invest/api/profile?ticker=00700&quarters=8&force=1'),
   )
   const body = await res.json()
   assert.equal(body.ok, true)

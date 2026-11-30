@@ -1,4 +1,4 @@
-import test from 'node:test'
+﻿import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -50,7 +50,7 @@ test('composition group routing keeps statement scopes separate', () => {
 
 test('composition trees respect statement scoping', async () => {
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-  const rich = await buildRichProfile(config, '00700', { quarters: 16, years: 8 })
+  const rich = await buildRichProfile(config, '00700', { quarters: 16 })
   assert.ok(rich.ok, 'profile must build')
   const incomeCodes = rich.compositions.income.map((n) => n.code)
   const balanceCodes = rich.compositions.balance.map((n) => n.code)
@@ -69,7 +69,7 @@ test('composition trees respect statement scoping', async () => {
 
 test('segment cards expose top-level segments only', async () => {
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-  const rich = await buildRichProfile(config, 'BABA', { quarters: 16, years: 8 })
+  const rich = await buildRichProfile(config, 'BABA', { quarters: 16 })
   assert.ok(rich.ok)
   const codes = rich.segmentCards.map((c) => c.segmentCode)
   assert.deepEqual(codes.sort(), ['AI_LAB', 'CLOUD_INTELLIGENCE', 'INTERNATIONAL_DIGITAL_COMMERCE', 'TAOBAO_TMALL'])
@@ -97,7 +97,7 @@ function clientPage() {
 
 test('a ticker without local data still renders all panels with build buttons', async () => {
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-  const rich = await buildRichProfile(config, '03690', { quarters: 16, years: 8, emptyOnMissing: true })
+  const rich = await buildRichProfile(config, '03690', { quarters: 16, emptyOnMissing: true })
   assert.equal(rich.ok, true)
   assert.equal(rich.empty, true)
   assert.deepEqual(rich.periods, [])
@@ -118,7 +118,7 @@ test('a ticker without local data still renders all panels with build buttons', 
 
 test('shareholder-return series are annual and oldest -> newest', async () => {
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-  const rich = await buildRichProfile(config, '00700', { quarters: 16, years: 8 })
+  const rich = await buildRichProfile(config, '00700', { quarters: 16 })
   const buyback = rich.returns.find((r) => r.code === 'buyback')
   assert.ok(buyback)
   const periods = buyback.series.map((s) => s.period)

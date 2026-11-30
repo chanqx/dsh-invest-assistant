@@ -13,7 +13,7 @@ test('webApi: registers health, profile and ui routes', () => {
     logger: { warn() {} },
   }
   const dispose = registerWebApi(ctx, { home: '../invest-assistant-workspace' })
-  assert.deepEqual([...routes.keys()].sort(), ['/invest/api/health', '/invest/api/key-metrics/build', '/invest/api/profile', '/invest/api/returns/build', '/invest/api/segments/build', '/invest/ui'])
+  assert.deepEqual([...routes.keys()].sort(), ['/invest/api/health', '/invest/api/income/build', '/invest/api/key-metrics/build', '/invest/api/profile', '/invest/api/returns/build', '/invest/api/segments/build', '/invest/ui'])
   dispose()
   assert.equal(routes.size, 0)
 })
@@ -62,7 +62,7 @@ test('webApi: profile route builds and returns full profile', async () => {
   }
   registerWebApi(ctx, { home: '../invest-assistant-workspace' })
   const res = await routes.get('/invest/api/profile').resource(
-    new Request('http://x/invest/api/profile?ticker=00700&quarters=8&years=5'),
+    new Request('http://x/invest/api/profile?ticker=00700&quarters=8'),
   )
   const body = await res.json()
   assert.equal(body.ok, true)
@@ -80,7 +80,7 @@ test('webApi: ticker with no local data returns an empty dossier, not an error',
   }
   registerWebApi(ctx, { home: '../invest-assistant-workspace' })
   const res = await routes.get('/invest/api/profile').resource(
-    new Request('http://x/invest/api/profile?ticker=03690&quarters=16&years=8'),
+    new Request('http://x/invest/api/profile?ticker=03690&quarters=16'),
   )
   const body = await res.json()
   // A plain query never acquires data: it still succeeds so the page can render
@@ -96,6 +96,33 @@ test('webApi: ticker with no local data returns an empty dossier, not an error',
   assert.ok(Array.isArray(body.rich.periods) && body.rich.periods.length === 0)
   assert.match(body.markdown, /## 一、收入和利润/)
   assert.match(body.markdown, /## 三、股东回报/)
+})
+
+test('webApi: income/build answers with the same build shape as returns/build', async () => {
+  const routes = new Map()
+  const ctx = {
+    webServer: { register(route) { routes.set(route.path, route); return () => {} } },
+    effect() {},
+    logger: { warn() {} },
+  }
+  registerWebApi(ctx, { home: '../invest-assistant-workspace' })
+  // force=0 goes through the local-data gate; whether the gate skips depends on
+  // this workspace's fin.db, so only the response contract is asserted here.
+  const res = await routes.get('/invest/api/income/build').resource(
+    new Request('http://x/invest/api/income/build?ticker=00700&quarters=4&force=0'),
+  )
+  assert.equal(res.status, 200)
+  const body = await res.json()
+  assert.equal(body.ok, true)
+  assert.equal(body.ticker, '00700')
+  assert.equal(body.quarters, 4)
+  assert.equal(typeof body.skipped, 'boolean')
+  assert.equal(typeof body.build.success, 'boolean')
+  assert.ok(Array.isArray(body.build.warnings))
+  const missing = await routes.get('/invest/api/income/build').resource(
+    new Request('http://x/invest/api/income/build'),
+  )
+  assert.equal(missing.status, 400)
 })
 
 test('webApi: missing ticker returns 400', async () => {

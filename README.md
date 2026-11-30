@@ -48,7 +48,8 @@ invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / i
   - **股息**（`DIVIDENDS_PAID`）：富途 OpenD 企业行动接口 `get_corporate_actions_dividends`，按季度累计后写入（period_type=SINGLE_Q，source=FUTU_API）。
   - **回购**（`SHARE_BUYBACK`）：同样取自富途企业行动 `get_corporate_actions_buybacks`（source=FUTU_API，按公告的 `end_date_str` 归季），港股实测可返回逐笔回购金额；只有当企业行动完全没返回回购记录时，才回落到财报正文关键字提取（source=KEYWORD）。
   - 两半各自独立判断「是否已有数据」，互不连带：已有回购数据不会阻止股息构建，反之亦然；某一半取不到数据只把该半边标成失败，不会连带另一边的成功结果。
-  - 取数窗口按**季度数**下传（面板「季度数」4/8/16/32）：企业行动脚本的 `--years` 只由季度数换算得出（向上取整 + 1 年余量），不再固定 8 年。
+  - 取数窗口按**季度数**下传（面板「季度数」4/8/16/32）：企业行动脚本的 `--years` 只由季度数换算得出（向上取整 + 1 年余量），不再固定 8 年。HTTP 契约只有 `quarters`，`years` 参数已移除。
+- 档案期次轴只收**有财报数据**的季度：回购/股息按交易日归季（`end_date_str`），未出财报的季度（如 00700 的 2026Q4 仅有一笔 10 月回购）不再把 `latestPeriod` 顶到空季度；晚于当前自然季度的期间一律剔除。股东回报面板仍按自己的季度流水展示，不受此限制。
 - 回购的财报提取（source=KEYWORD）：`/invest/api/returns/build` 用季报正文抽取 `SHARE_BUYBACK`。只读**季度报告**（`10-Q` / `6-K` / `季度报告`），年报的整年数字不拆季度；期间取自正文（「second quarter of 2026」「three months ended September 30, 2026」或报表表头日期），不是文件名公告日；同一季度同币种多条求和；只披露累计数的季度用累计差分还原（9 个月 − 6 个月 = Q3）。授权额度（`up to US$1.0 billion`）、累计至某日（`as of …`）、每股金额、脚注行一律不计入。
 - 港股 / A 股 PDF 的取值走**表格网格**：先按行标签（`資本開支` / `股息` 等）匹配表格行，再按表头解析每一列的期间（支持「二零二六年」+「九月三十日」跨行的中文数字表头，重复出现的期末日期识别为累计列）。表格抽取直接复用 `scripts/segments/extract_pdf_tables.py`（camelot + pdfplumber 多引擎，分部代码未改动），由 `scripts/pdf_tables.py` 以 JSON 输出。遇到 `pdfplumber-plaintext` 重建表格时丢失表头的情况，用同页正文的表头块（年份行 + 月日行）还原列期间。文本行扫描只是表格路径取不到值时的兜底。
 - 财报下载直连官方渠道；LLM 仅用于问答合成/关键字置信度（可选）。
@@ -156,7 +157,7 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 - `GET /invest/ui`：交互页面；`GET /invest/api/profile?ticker=...&quarters=...`：读取（或按需构建）公司档案数据。
 - 顶部只有三个控件：股票代码、季度数、查询。普通查询只读本地 fin.db，不回写、不触发采集。
 - 四大板块各自有独立的构建入口，互不连带：
-  - 收入和利润：季度数（1/4/8/16）+「构建档案」+「强制构建」→ `GET /invest/api/profile?...&build=1` / `&force=1`。
+  - 收入和利润：季度数（1/4/8/16）+「构建档案」+「强制构建」→ `GET /invest/api/income/build?ticker=...&quarters=16&force=0|1`（与 `returns/build` 同一契约：`force=0` 已有数据则跳过，`force=1` 强制重采集）。
   - 业务分部：季度数（1/4/8/16）+「构建分部」+「强制构建」→ `GET /invest/api/segments/build?ticker=...&force=0|1`。
   - 股东回报：季度数（4/8/16/32）+「构建数据」+「强制构建」→ `GET /invest/api/returns/build?ticker=...&quarters=4&force=0|1`；股息 `DIVIDENDS_PAID` 与回购 `SHARE_BUYBACK` 都由富途企业行动按季度落库（回购缺失时才回落财报关键字），`quarters` 决定回看窗口，两半独立构建；按钮**始终展示**，即使该股票目前没有任何股东回报数据，也便于直接采集股息 / 回购。
   - 自由现金流：季度数 +「构建数据」+「强制构建」→ `GET /invest/api/key-metrics/build?ticker=...&force=0|1`，构建的是关键指标 `ICS_CAPEX`；资本开支卡片优先取 ICS_CAPEX，缺失时回落到三大表的 `CAPEX`。

@@ -1,4 +1,4 @@
-import test from 'node:test'
+﻿import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registerWebApi } from '../lib/interaction/api/webApi.js'
 
@@ -16,7 +16,7 @@ test('financial build (profile force) does not trigger segment build', async () 
   const { buildAllData } = await import('../lib/interaction/api/webApi.js')
   const { loadConfig } = await import('../lib/infra/base/config.js')
   const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-  const res = await buildAllData(config, '00700', { quarters: 16, years: 8, force: true })
+  const res = await buildAllData(config, '00700', { quarters: 16, force: true })
   // A financial rebuild reports the ticker and never unleashes segment extraction.
   // Whether the statements fetch itself succeeds needs a live futu OpenD source.
   assert.match(String(res.message), /00700/)

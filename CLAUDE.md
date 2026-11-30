@@ -84,7 +84,7 @@ node lib/interaction/api/cli.js --help
 node -e "import('./lib/infra/futu/env.js').then(m=>m.ensureFutuEnv({config:{home:'./ws'},install:false})).then(console.log)"
 ```
 
-Web 路由由插件自带的 HTTP 服务提供，端口固定在 `config/web.json`（默认 `http://127.0.0.1:18888`，可用 `<workspace>/config/web.json` 或插件配置 `webPort` 覆盖；被占用时回落到宿主 Web 服务；`config.webUi=false` 可关闭）：`GET /invest/ui`、`/invest/api/health`、`/invest/api/profile`、`/invest/api/segments/build`、`/invest/api/returns/build`、`/invest/api/key-metrics/build`。
+Web 路由由插件自带的 HTTP 服务提供，端口固定在 `config/web.json`（默认 `http://127.0.0.1:18888`，可用 `<workspace>/config/web.json` 或插件配置 `webPort` 覆盖；被占用时回落到宿主 Web 服务；`config.webUi=false` 可关闭）：`GET /invest/ui`、`/invest/api/health`、`/invest/api/profile`、`/invest/api/income/build`、`/invest/api/segments/build`、`/invest/api/returns/build`、`/invest/api/key-metrics/build`。
 
 ---
 
