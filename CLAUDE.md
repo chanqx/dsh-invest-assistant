@@ -45,7 +45,7 @@ dsh-invest-assistant/
 │   │   ├── pdf/                 #   PDF 文本解析
 │   │   └── segment/             #   分部解析引擎
 │   ├── domain/                  # L3 领域：statement / shareholderReturn / filing / filingQa / keywordMetrics / segment
-│   ├── application/             # L2 业务：orchestrator / dcf / profileData / keyMetrics / query
+│   ├── application/             # L2 业务：orchestrator / dcf / profileData / keyMetrics / shareReturns / query
 │   └── interaction/             # L1 交互：api(webApi/cli) / view(profileMarkdown/interactiveHtml) / config(userConfig)
 ├── scripts/                 # 随包发布的 Python 侧车（非 JS 依赖）
 ├── skills/invest-assistant/SKILL.md # Agent 技能说明（工具表 + 标准工作流 + 回答规范）
@@ -95,7 +95,7 @@ Web 路由（`config.webUi=false` 可关闭）：`GET /invest/ui`、`/invest/api
 | 层 | 目录 | RANK | 职责 |
 | --- | --- | --- | --- |
 | L1 交互 | `lib/interaction/` | 1 | Web 路由、CLI、组合视图、用户配置读写 |
-| L2 业务 | `lib/application/` | 2 | 跨领域编排、DCF、关键指标业务实现、档案数据组装 |
+| L2 业务 | `lib/application/` | 2 | 跨领域编排、DCF、关键指标业务实现、股东回报组合构建（股息走企业行动 + 回购走关键字提取）、档案数据组装 |
 | L3 领域 | `lib/domain/` | 3 | 三大表 / 股东回报 / 财报文件 / 分部 / 财报问答 / 关键指标提取 |
 | L4 基建 | `lib/infra/` | 4 | 工具函数、配置、目录（`base/`）、存储、外部数据源适配 |
 

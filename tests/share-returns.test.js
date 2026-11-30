@@ -1,0 +1,115 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { loadConfig } from '../lib/infra/base/config.js'
+import { createStore } from '../lib/infra/db/store.js'
+import { buildShareReturns, forceBuildShareReturns, queryShareReturns, shareReturns, SHARE_RETURN_CODES } from '../lib/application/shareReturns.js'
+
+function tempStore() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'shr-app-'))
+  const config = loadConfig({ home })
+  const store = createStore(config)
+  store.upsertCompany({ ticker: '00700', market: 'HK', currency: 'HKD', fy_end_month: 12 })
+  return { config, store }
+}
+
+/** Minimal Futu corporate-actions payload: one final dividend inside FY2025 Q2. */
+function dividendPayload() {
+  return {
+    issuedShares: 10_000_000_000,
+    dividends: [{ statement: '末期息 5.3 港元', ex_date: '2025/06/10', pub_date: '2025/05/20' }],
+    buybacks: [],
+    path: '/tmp/00700_corporate_actions.json',
+  }
+}
+
+/** A buy-back row as produced by the keywordMetrics domain service. */
+function seedBuyback(store) {
+  store.upsertMetricValue('00700', {
+    fiscal_period: '2025Q2', period_type: 'SINGLE_Q', metric_code: 'SHARE_BUYBACK',
+    value: 4000, source: 'KEYWORD', unit: 'million',
+  })
+}
+
+test('shareReturns: query merges dividend and buy-back sources into one series', () => {
+  const { config, store } = tempStore()
+  try {
+    store.upsertMetricValue('00700', {
+      fiscal_period: '2025Q2', period_type: 'SINGLE_Q', metric_code: 'DIVIDENDS_PAID',
+      value: 53000, source: 'FUTU_API', unit: 'million',
+    })
+    seedBuyback(store)
+    const out = queryShareReturns(config, '00700', { store })
+    assert.equal(out.stored, true)
+    assert.deepEqual(out.codes, SHARE_RETURN_CODES)
+    assert.equal(out.rows.length, 1)
+    assert.equal(out.rows[0].period, '2025Q2')
+    assert.equal(out.rows[0].dividend, 53000)
+    assert.equal(out.rows[0].buyback, 4000)
+  } finally {
+    store.close()
+  }
+})
+
+test('shareReturns: dividends build through corporate actions and leaves stored buy-backs alone', async () => {
+  const { config, store } = tempStore()
+  try {
+    seedBuyback(store)
+    const out = await buildShareReturns(config, '00700', { store, fetcher: async () => dividendPayload() })
+    assert.equal(out.success, true)
+    // Dividends had no rows: built. Buy-backs had one row: skipped.
+    assert.equal(out.parts.dividends.skipped, false)
+    assert.equal(out.parts.dividends.rows > 0, true)
+    assert.equal(out.parts.buybacks.skipped, true)
+    const dividendRows = store.listMetricValues('00700', { metricCodes: ['DIVIDENDS_PAID'] })
+    assert.ok(dividendRows.some((r) => r.source === 'FUTU_API' && r.period_type === 'SINGLE_Q'))
+    // The keyword-sourced buy-back row must survive the dividend build.
+    const buybackRows = store.listMetricValues('00700', { metricCodes: ['SHARE_BUYBACK'] })
+    assert.equal(buybackRows.length, 1)
+    assert.equal(buybackRows[0].source, 'KEYWORD')
+  } finally {
+    store.close()
+  }
+})
+
+test('shareReturns: force rebuild of dividends retires only legacy dividend rows', async () => {
+  const { config, store } = tempStore()
+  try {
+    store.upsertMetricValue('00700', {
+      fiscal_period: 'FY2024', period_type: 'FY', metric_code: 'DIVIDENDS_PAID',
+      value: 39907, source: 'KEYWORD', unit: 'million',
+    })
+    seedBuyback(store)
+    const out = await forceBuildShareReturns(config, '00700', {
+      store, codes: ['DIVIDENDS_PAID'], fetcher: async () => dividendPayload(),
+    })
+    assert.equal(out.success, true)
+    const dividends = store.listMetricValues('00700', { metricCodes: ['DIVIDENDS_PAID'] })
+    assert.ok(dividends.every((r) => r.source !== 'KEYWORD'), 'legacy annual dividend rows must be retired')
+    assert.equal(store.listMetricValues('00700', { metricCodes: ['SHARE_BUYBACK'] }).length, 1, 'buy-backs must be preserved')
+  } finally {
+    store.close()
+  }
+})
+
+test('shareReturns: both halves skipped when stored and not forced', async () => {
+  const { config, store } = tempStore()
+  try {
+    seedBuyback(store)
+    store.upsertMetricValue('00700', {
+      fiscal_period: '2025Q2', period_type: 'SINGLE_Q', metric_code: 'DIVIDENDS_PAID',
+      value: 53000, source: 'FUTU_API', unit: 'million',
+    })
+    let called = false
+    const out = await shareReturns(config, '00700', {
+      store, fetcher: async () => { called = true; return dividendPayload() },
+    })
+    assert.equal(out.skipped, true)
+    assert.equal(called, false)
+    assert.equal(out.rows.length, 1)
+  } finally {
+    store.close()
+  }
+})
