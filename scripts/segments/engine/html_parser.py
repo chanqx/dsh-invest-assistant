@@ -11,10 +11,21 @@ import warnings
 from pathlib import Path
 from typing import List, Optional
 
-from bs4 import BeautifulSoup, Tag
-from bs4 import XMLParsedAsHTMLWarning
-
-warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
+# BeautifulSoup/lxml 只在解析 HTML 财报（美股 SEC）时用到。分部引擎的
+# extraction_service 会在导入期构造 parser 注册表，因此这里不能硬失败：
+# 缺依赖时降级为空实现，只在真正解析 HTML 时报错，PDF-only 运行（港股/A 股）
+# 不受影响。
+try:
+    from bs4 import BeautifulSoup, Tag
+    from bs4 import XMLParsedAsHTMLWarning
+except ImportError as _bs4_import_error:  # pragma: no cover - 取决于运行环境
+    BeautifulSoup = None  # type: ignore[assignment]
+    Tag = ()  # type: ignore[assignment]
+    XMLParsedAsHTMLWarning = None  # type: ignore[assignment]
+    _BS4_IMPORT_ERROR: Optional[ImportError] = _bs4_import_error
+else:
+    _BS4_IMPORT_ERROR = None
+    warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
 from .model import FinancialTable, TableCell, TableRow
 
@@ -38,6 +49,13 @@ class HtmlReportParser:
 
     def parseHtml(self, html_content: str) -> List[FinancialTable]:
         logger.info("Parsing HTML content, length: %d", len(html_content))
+        if BeautifulSoup is None:
+            # 只有解析 HTML 财报（美股 SEC）才需要 bs4/lxml，此处才是硬失败点。
+            raise RuntimeError(
+                "解析 HTML 财报需要 beautifulsoup4 与 lxml，当前解释器 "
+                f"未安装（{_BS4_IMPORT_ERROR}）。请运行 invest_env_check 并传 "
+                "install: true，或 pip install beautifulsoup4 lxml。"
+            )
         soup = BeautifulSoup(html_content, "lxml")
         return self._extract_tables(soup)
 

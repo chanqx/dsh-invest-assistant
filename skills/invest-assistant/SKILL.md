@@ -17,7 +17,7 @@
 | invest_metrics | 指标目录 |
 | invest_sql | 只读 SQL 验收 |
 | invest_fx_rate | 实时汇率（1 交易币种 = X 报表币种） |
-| invest_env_check | 检查/修复 Python 环境：futu OpenD（.futu-venv + futu-api）与财报 PDF 解析（.filing-venv + pdfplumber/pypdf）；install: true 自动安装 |
+| invest_env_check | 检查/修复 Python 环境：futu OpenD（.futu-venv + futu-api）与财报 PDF 解析（.filing-venv + pdfplumber/pypdf/beautifulsoup4/lxml）；install: true 自动安装 |
 | invest_config_get / invest_config_set | 读写工作区用户配置（一期：segment-extraction 分部提取） |
 
 ## 标准工作流
@@ -27,7 +27,7 @@
 3. 用户问分部数据 → invest_download(types=ANNUAL,10-Q 等) → invest_build（best-effort 分部提取）→ invest_segment_query。
 4. 用户问财报细节（回购/分红/口径） → invest_download → invest_filing_qa。
 5. 用户要求导出或核对原始数值 → invest_sql。
-6. 实时三大表取数失败、关键指标（资本开支/回购/股息）提示"未定位到数值"、或用户问"为什么取不到数据/装不上依赖" → 先跑 invest_env_check，把诊断结论反馈给用户；需要自动安装时再传 install: true（会创建 <workspace>/.futu-venv 与 <workspace>/.filing-venv）。提示"PDF 解析依赖缺失"时，说明是缺 pdfplumber/pypdf 而不是财报里没这个词。
+6. 实时三大表取数失败、关键指标（资本开支/回购/股息）提示"未定位到数值"、或用户问"为什么取不到数据/装不上依赖" → 先跑 invest_env_check，把诊断结论反馈给用户；需要自动安装时再传 install: true（会创建 <workspace>/.futu-venv 与 <workspace>/.filing-venv）。提示"PDF 解析依赖缺失"时，说明是缺 pdfplumber/pypdf 而不是财报里没这个词；业务分部构建报 `No module named 'bs4'` 或提示 `HTML_DEPS_MISSING` 同理，缺的是 beautifulsoup4 + lxml（分部引擎导入期就要加载 HTML 解析器），补装后重建即可。
 
 ## 回答规范
 

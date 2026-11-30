@@ -313,12 +313,13 @@ export function apply(ctx, config) {
             lines.push('', '- 解释器: `' + pdf.python + '`' + (pdf.source ? '（' + pdf.source + '）' : ''))
             lines.push('- 表格抽取: ' + (pdf.usable?.tables ? '可用 ' + pdf.table.version : '缺失（需要 pdfplumber）'))
             lines.push('- 文本抽取: ' + (pdf.usable?.text ? '可用 ' + pdf.text.module : '缺失（需要 pypdf / fitz）'))
+            lines.push('- HTML 解析: ' + (pdf.usable?.html ? '可用 ' + pdf.html.modules : '缺失（需要 beautifulsoup4 + lxml，分部引擎导入期加载）'))
           }
           lines.push('- PDF venv: `' + pdf.venv + '`')
           if (Array.isArray(pdf.attempts) && pdf.attempts.length) {
             lines.push('', '**PDF 已尝试的解释器**')
             for (const a of pdf.attempts) {
-              lines.push('- `' + a.python + '` (' + a.source + '): 表格 ' + (a.table ?? '缺失') + ' / 文本 ' + (a.text ?? '缺失'))
+              lines.push('- `' + a.python + '` (' + a.source + '): 表格 ' + (a.table ?? '缺失') + ' / 文本 ' + (a.text ?? '缺失') + ' / HTML ' + (a.html ?? '缺失'))
             }
           }
           if (Array.isArray(pdf.actions) && pdf.actions.length) {

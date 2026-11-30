@@ -67,8 +67,8 @@ invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / i
   4. `PYTHON` → `python3` → `python`（PATH）
 - 探测内容：解释器能导入 futu SDK（并用 `--check` 读取版本）、SDK 版本 ≥ 10.4.6408、OpenD 端口（默认 127.0.0.1:11111，可用 `FUTU_OPEND_HOST`/`FUTU_OPEND_PORT` 或 `sources.futu.openDHost/openDPort` 覆盖）可连接；结果缓存 60 秒。
 - 一键修复：`invest_env_check` 工具（或 `GET /invest/api/health?env=1`）给出诊断；传 `install: true` 时会在工作区创建 `.futu-venv` 并 `pip install futu-api`，然后重新探测。
-- 财报 PDF 解析依赖（独立于 futu）：表格抽取需要 `pdfplumber`（资本开支 ICS_CAPEX、股东回报回购、分部提取都靠表格网格对齐），纯文本兜底需要 `pypdf`（或 `fitz`）。解释器探测顺序为 `download.python` → `INVEST_PDF_PYTHON` → `<workspace>/.filing-venv/bin/python` → `PYTHON` → `python3`/`python`。
-- 一键修复 PDF 依赖：同样用 `invest_env_check` 传 `install: true`（创建 `.filing-venv`，并以 `--only-binary :all:` 安装 wheel，避免 pdfminer.six 等依赖走源码构建触发 Rust/maturin；主索引失败时自动回退清华镜像）。缺库时构建会明确提示「PDF 解析依赖缺失」，而不是笼统的「未定位到数值」。
+- 财报 PDF 解析依赖（独立于 futu）：表格抽取需要 `pdfplumber`（资本开支 ICS_CAPEX、股东回报回购、分部提取都靠表格网格对齐），纯文本兜底需要 `pypdf`（或 `fitz`）；分部引擎在导入期即加载 HTML 解析器，因此 `beautifulsoup4` + `lxml` 也是必备项（缺了会直接报 `No module named 'bs4'`）。这些库必须落在**同一个解释器**里，分散在不同 python 上同样不可用。解释器探测顺序为 `download.python` → `INVEST_PDF_PYTHON` → `<workspace>/.filing-venv/bin/python` → `PYTHON` → `python3`/`python`。
+- 一键修复 PDF 依赖：同样用 `invest_env_check` 传 `install: true`（创建 `.filing-venv`，并以 `--only-binary :all:` 安装 wheel，避免 pdfminer.six 等依赖走源码构建触发 Rust/maturin；主索引失败时自动回退清华镜像）。缺库时构建会明确提示「PDF 解析依赖缺失」，而不是笼统的「未定位到数值」；只缺 HTML 栈时提示 `HTML_DEPS_MISSING`。
 - 取数策略：三大表与股东回报都走 futu OpenD，没有可用的 futu 环境时采集会显式失败并提示跑 `invest_env_check`；财报文件下载（东方财富/披露易/巨潮）不依赖 futu SDK。
 - 失败时的可见性：插件激活时把环境状态写入日志（不阻塞启动），采集失败会返回 `invest_env_check` 的指引，而不是抛出裸 Python traceback。
 - HOME 不可写时（沙箱/容器常见），内置脚本会自动把 futu 日志目录重定向到系统临时目录并在输出中标注 `notes`。
@@ -188,7 +188,7 @@ Host 插件提供 Web 路由（需重启 harness 使插件生效）：
 - 分部解析走 vendored Python 引擎（scripts/segments/，来自 iagent segment-financial-report skill），完全由 config/extraction/<TICKER>.json 驱动（segments / metricMappingRules / pdfColumnMappings），JS 侧不含任何分部名硬编码。
   - lib/infra/segment/engine.js 负责解释器发现（复用 PDF venv）、文件名 staging（把 `EM_20260929_*.pdf` / `2023_0322_*.pdf` 规范成 `<TICKER>_<date>_<TYPE>.<ext>`，引擎据此推断报告期）与 execFile 调用。
   - 退出码 2 表示「财报里没有分部表」，按无数据处理而不报错。
-  - **HTML 与 PDF 财报都交给该引擎**：HTML 需要 colspan 展开、多行表头合并与期间分组（引擎用 BeautifulSoup 实现），进程内正则解析器做不到，曾导致季报分部行被静默丢弃。解释器按文档族校验依赖（PDF 需 pdfplumber，HTML 需 bs4 + lxml），缺依赖时给出 `分部引擎依赖缺失` 警告而不是静默失败。
+  - **HTML 与 PDF 财报都交给该引擎**：HTML 需要 colspan 展开、多行表头合并与期间分组（引擎用 BeautifulSoup 实现），进程内正则解析器做不到，曾导致季报分部行被静默丢弃。解释器校验依赖时按「导入期就需要」处理：PDF 需 pdfplumber，并且 `bs4` + `lxml` 对两种文档族都是必需（引擎导入期即构造 parser 注册表），必须有单个解释器同时具备全部模块，缺依赖时给出 `分部引擎依赖缺失` 警告而不是静默失败；`html_parser.py` 对 bs4 做了惰性降级，纯 PDF 场景不会因缺 bs4 在导入期崩溃。
   - 采集后按参考规则派生单季（Q2=QTD6−Q1、Q3=QTD9−QTD6、Q4=FY−QTD9，source=DERIVED/confidence=60），父分部无直接数据时从子分部聚合，再按 includePeriodTypes 过滤。
   - 映射与勾稽结果写入 fin.db（fin_segment / fin_segment_value），持久化复用。
 - 校验：BABA 与 00700 已能提取分部数据；83690 因披露易下载器未解析到 PDF 链接，暂无财报文件，给出明确诊断（配置已加载）。

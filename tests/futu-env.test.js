@@ -107,6 +107,15 @@ test('futuEnv: pdfStatusText names the missing library and the repair path', () 
   assert.match(half, /pypdf/)
   const ready = futuEnv.pdfStatusText({ ok: true, python: '/venv/bin/python', table: { version: '0.11.9' }, text: { module: 'pypdf' } })
   assert.match(ready, /就绪/)
+  // PDF stack complete but the HTML stack missing: the segment engine still
+  // dies on `No module named 'bs4'` at import time, so say so explicitly.
+  const noHtml = futuEnv.pdfStatusText({ ok: false, errorCode: 'HTML_DEPS_MISSING', usable: { tables: true, text: true, html: false }, venv: '/ws/.filing-venv', attempts: [] })
+  assert.match(noHtml, /beautifulsoup4/)
+  assert.match(noHtml, /bs4/)
+  assert.ok(!noHtml.includes('pdfplumber'), noHtml)
+  // Modules split across interpreters: no single python can run the engine.
+  const split = futuEnv.pdfStatusText({ ok: false, errorCode: 'PDF_MODULES_SPLIT', usable: { tables: true, text: true, html: true }, venv: '/ws/.filing-venv', attempts: [] })
+  assert.match(split, /同一个解释器|同时具备|散落/)
 })
 
 test('futuEnv: pdf dependency lists are shared with the extractors', async () => {
@@ -117,6 +126,10 @@ test('futuEnv: pdf dependency lists are shared with the extractors', async () =>
   // Wheels only, so the install never needs a Rust toolchain.
   assert.ok(futuEnv.PDF_INSTALL_PACKAGES.includes('pdfplumber'))
   assert.ok(futuEnv.PDF_INSTALL_PACKAGES.includes('pypdf'))
+  // The segment engine imports bs4/lxml eagerly, so they must be installed too.
+  assert.deepEqual(futuEnv.PDF_HTML_MODULES, ['bs4', 'lxml'])
+  assert.ok(futuEnv.PDF_INSTALL_PACKAGES.includes('beautifulsoup4'))
+  assert.ok(futuEnv.PDF_INSTALL_PACKAGES.includes('lxml'))
 })
 
 test('source: futu is explicitly opt-in via config or $FUTU_PYTHON', () => {
