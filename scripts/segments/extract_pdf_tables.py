@@ -409,6 +409,15 @@ _NUM_TOKEN = re.compile(r"^[\(\-]?[\d]{1,3}(?:,\d{3})*(?:\.\d+)?[\%\)]?[\*\)]?$"
 _PLACEHOLDER_TOKEN = re.compile(r"^[\-–—−�－ーCcｰ]{1,4}$")
 
 
+# "无数字语义" token：占据列位但不可 parseNumber 的标记（同比为 NM / N/A 时最常见）。
+# 若不按空占位处理，该行会少 1 列，令整张分部表列数不齐而被
+# SegmentsAsRowsHandler 整体丢弃（00700 Q3 及 2026Q1 毛利表「其他」行同比即 NM）。
+# 破折号类已在 _PLACEHOLDER_TOKEN 覆盖，此处只列文字型标记。
+_NON_APPLICABLE_TOKEN = {
+    "NM", "N/M", "N/A", "NA", "n.m.", "不適用", "不适用",
+}
+
+
 def _repair_glitched_numbers(line):
     """粘合 PDF 字符间距异常导致的数字碎片（港股年报常见，括号负数行尤为多发）。
 
@@ -428,7 +437,8 @@ def _repair_glitched_numbers(line):
 def _tokenize_line_for_table(line):
     """把一行文字切成 [label, num, num, ...] 的候选 token 列表。
     切分规则：从右往左识别"数字/占位符"末尾 token，剩下前缀作为 label。
-    占位符（em-dash 及其乱码变体）会转成空串保留在数据 token 里。
+    占位符（em-dash 及其乱码变体）会转成空串保留在数据 token 里；
+    NM / N/A 这类"有列位无数字"的标记同样转成空串，避免该行少一列。
     返回 None 表示这行不像"标签 + 数字*"结构。"""
     line = _repair_glitched_numbers(line)
     tokens = re.split(r"\s+", line.strip())
@@ -441,6 +451,9 @@ def _tokenize_line_for_table(line):
         if _NUM_TOKEN.match(last):
             numeric_tail.insert(0, tokens.pop())
         elif _PLACEHOLDER_TOKEN.match(last):
+            numeric_tail.insert(0, "")
+            tokens.pop()
+        elif last in _NON_APPLICABLE_TOKEN:
             numeric_tail.insert(0, "")
             tokens.pop()
         else:
