@@ -1,4 +1,3 @@
-
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -40,7 +39,7 @@ test('build extracts quarterly key metrics from local filings and skips when com
     config,
     'BABA',
     'BABA_2025-06-26_10-Q.html',
-    'During the second quarter of 2025, the Company repurchased a total of 13.4 million ordinary shares for a total of US$162 million.',
+    'During the second quarter of 2025, the Company repurchased a total of 13.4 million ordinary shares for a total of US$162 million.'
   )
   writeFiling(config, 'BABA', 'BABA_2024-06-26_20-F.html', 'Capital expenditures were $4,200 million for fiscal 2023.')
   const result = await build(config, 'BABA', { download: false })
@@ -84,14 +83,24 @@ test('tableHits: Chinese PDF header rows resolve quarter and cumulative columns'
       ['', '', '未經審核', '', '未經審核', ''],
       ['', '截至下', '列日期止三個月', '', '截至下列日期止九', '個月'],
       ['', '二零二六年', '二零二六年', '二零二五年', '二零二六年 二零', '二五年'],
-      ['', '九月三十日', '六月三十日', '九月三十日', '九月三十日 九月', '三十日'],
+      ['', '九月三十日', '六月三十日', '九月三十日', '九月三十日 九月', '三十日']
     ],
-    dataRows: [['資本開支(d)', '81,433', '52,784', '12,983', '166,153', '59,566']],
+    dataRows: [['資本開支(d)', '81,433', '52,784', '12,983', '166,153', '59,566']]
   }
-  const hits = hitsFromTables([table], resolveTargets(workspace(), '00700').find((t) => t.code === 'ICS_CAPEX'), {})
-  const single = hits.filter((hit) => hit.months === 3).map((hit) => `${hit.label}=${hit.value}`).sort()
+  const hits = hitsFromTables(
+    [table],
+    resolveTargets(workspace(), '00700').find((t) => t.code === 'ICS_CAPEX'),
+    {}
+  )
+  const single = hits
+    .filter((hit) => hit.months === 3)
+    .map((hit) => `${hit.label}=${hit.value}`)
+    .sort()
   assert.deepEqual(single, ['2025Q3=12983', '2026Q2=52784', '2026Q3=81433'])
-  const cumulative = hits.filter((hit) => hit.months === 9).map((hit) => `${hit.label}=${hit.value}`).sort()
+  const cumulative = hits
+    .filter((hit) => hit.months === 9)
+    .map((hit) => `${hit.label}=${hit.value}`)
+    .sort()
   assert.deepEqual(cumulative, ['2025Q3=59566', '2026Q3=166153'])
   assert.ok(hits.every((hit) => hit.currency === 'CNY'))
 })
@@ -107,11 +116,18 @@ test('tableHits: a header dropped by the extractor is rebuilt from the page text
       '未經審核 未經審核',
       '截至下列日期止三個月 截至下列日期止九個月',
       '二零二三年 二零二三年 二零二二年 二零二三年 二零二二年',
-      '九月三十日 六月三十日 九月三十日 九月三十日 九月三十日',
+      '九月三十日 六月三十日 九月三十日 九月三十日 九月三十日'
     ].join('\n'),
-    dataRows: [['資本開支(d)', '8,005', '3,953', '2,377', '16,369', '12,363']],
+    dataRows: [['資本開支(d)', '8,005', '3,953', '2,377', '16,369', '12,363']]
   }
-  const hits = hitsFromTables([table], resolveTargets(workspace(), '00700').find((t) => t.code === 'ICS_CAPEX'), {})
-  const single = hits.filter((hit) => hit.months === 3).map((hit) => `${hit.label}=${hit.value}`).sort()
+  const hits = hitsFromTables(
+    [table],
+    resolveTargets(workspace(), '00700').find((t) => t.code === 'ICS_CAPEX'),
+    {}
+  )
+  const single = hits
+    .filter((hit) => hit.months === 3)
+    .map((hit) => `${hit.label}=${hit.value}`)
+    .sort()
   assert.deepEqual(single, ['2022Q3=2377', '2023Q2=3953', '2023Q3=8005'])
 })

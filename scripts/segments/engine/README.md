@@ -1,7 +1,11 @@
-# segment-financial-report/scripts/engine
+# scripts/segments/engine
 
 纯 Python 分部报告提取引擎，支持 HTML（美股 SEC filings）和 PDF（港股/A 股）两类文件，
 通过 `FileSegmentParser` 接口统一抽象。
+
+本引擎由 `scripts/segments/extract_segments.py` 调用；本插件（dsh-invest-assistant）总是显式传入
+`--files`，因此 `file_filter.py` 的 `workspace/portfolio/<TICKER>/filings/` 目录约定只在脱离插件
+单独使用该引擎时才会生效——插件的财报目录是 `<workspace>/financial_reports/<TICKER>/`。
 
 ## Modules（top-down）
 
@@ -10,6 +14,7 @@
 - `config_loader.py` — 从 `../../config/extraction/` 加载 `<TICKER>.json` 公司配置
 - `metric_mapper.py` — 加载 `metric_dict.json`（指标名映射表）
 - `file_filter.py` — 遍历 `workspace/portfolio/<TICKER>/filings/`；US → 主 HTML 文档，HK/CN → PDF
+  （仅在调用方未显式传 `--files` 时使用，见上）
 - `filing_context.py` — 从父目录名解析报告期（FY/H1/H2/Q1..Q4）；
   解析 `CURRENT_Q/PRIOR_Q/CURRENT_P/PRIOR_P` 周期占位符
 - `html_parser.py` — BeautifulSoup 实现的 HTML 表格解析器，保留 `mergeSplitParentheses` 处理
@@ -37,9 +42,14 @@
 - `extraction_service.py` — 入口 `FinancialExtractionService`；装配各 parser，暴露
   `extractFromFile(Path)`、`extractSegments(ticker, fyStart, fyEnd)`、`extractFromHtmlContent(str)`
 
-## Run tests
+## 手动运行
+
+本引擎没有自动化测试；改动后请用真实财报文件回归（插件侧的调用方式）：
 
 ```
-pip install -q -r ../requirements.txt
-pytest ../../tests/ -v
+pip install -q -r scripts/segments/requirements.txt
+python scripts/segments/extract_segments.py --ticker 00700 \
+  --workspace <workspace> --output out.json --flat \
+  --config-dir config/extraction \
+  --files <workspace>/financial_reports/00700/<file1>.pdf <file2>.pdf ...
 ```

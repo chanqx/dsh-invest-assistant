@@ -2,30 +2,27 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registerWebApi, buildAllData } from '../lib/interaction/api/webApi.js'
 import { loadConfig } from '../lib/infra/base/config.js'
+import { tempHome, routeContext, requireDataHome } from './helpers/workspace.js'
 
 test('webApi: registers health, profile and ui routes', () => {
-  const routes = new Map()
-  const ctx = {
-    webServer: {
-      register(route) { routes.set(route.path, route); return () => routes.delete(route.path) },
-    },
-    effect(fn) { fn() },
-    logger: { warn() {} },
-  }
-  const dispose = registerWebApi(ctx, { home: '../invest-assistant-workspace' })
-  assert.deepEqual([...routes.keys()].sort(), ['/invest/api/health', '/invest/api/income/build', '/invest/api/key-metrics/build', '/invest/api/profile', '/invest/api/returns/build', '/invest/api/segments/build', '/invest/ui'])
+  const { routes, ctx } = routeContext()
+  const dispose = registerWebApi(ctx, { home: tempHome() })
+  assert.deepEqual([...routes.keys()].sort(), [
+    '/invest/api/health',
+    '/invest/api/income/build',
+    '/invest/api/key-metrics/build',
+    '/invest/api/profile',
+    '/invest/api/returns/build',
+    '/invest/api/segments/build',
+    '/invest/ui'
+  ])
   dispose()
   assert.equal(routes.size, 0)
 })
 
 test('webApi: health returns ok JSON', async () => {
-  const routes = new Map()
-  const ctx = {
-    webServer: { register(route) { routes.set(route.path, route); return () => {} } },
-    effect() {},
-    logger: { warn() {} },
-  }
-  registerWebApi(ctx, { home: '../invest-assistant-workspace' })
+  const { routes, ctx } = routeContext()
+  registerWebApi(ctx, { home: tempHome() })
   const res = await routes.get('/invest/api/health').resource(new Request('http://x/invest/api/health'))
   const body = await res.json()
   assert.equal(res.status, 200)
@@ -33,13 +30,8 @@ test('webApi: health returns ok JSON', async () => {
 })
 
 test('webApi: ui page includes ticker, quarter, search and section controls', async () => {
-  const routes = new Map()
-  const ctx = {
-    webServer: { register(route) { routes.set(route.path, route); return () => {} } },
-    effect() {},
-    logger: { warn() {} },
-  }
-  registerWebApi(ctx, { home: '../invest-assistant-workspace' })
+  const { routes, ctx } = routeContext()
+  registerWebApi(ctx, { home: tempHome() })
   const res = await routes.get('/invest/ui').resource(new Request('http://x/invest/ui'))
   const html = await res.text()
   assert.match(html, /id="tickerInput"/)
@@ -53,17 +45,14 @@ test('webApi: ui page includes ticker, quarter, search and section controls', as
   assert.match(html, /echarts/)
 })
 
-test('webApi: profile route builds and returns full profile', async () => {
-  const routes = new Map()
-  const ctx = {
-    webServer: { register(route) { routes.set(route.path, route); return () => {} } },
-    effect() {},
-    logger: { warn() {} },
-  }
-  registerWebApi(ctx, { home: '../invest-assistant-workspace' })
-  const res = await routes.get('/invest/api/profile').resource(
-    new Request('http://x/invest/api/profile?ticker=00700&quarters=8'),
-  )
+test('webApi: profile route builds and returns full profile', async (t) => {
+  const home = requireDataHome(t)
+  if (!home) return
+  const { routes, ctx } = routeContext()
+  registerWebApi(ctx, { home })
+  const res = await routes
+    .get('/invest/api/profile')
+    .resource(new Request('http://x/invest/api/profile?ticker=00700&quarters=8'))
   const body = await res.json()
   assert.equal(body.ok, true)
   assert.ok(body.profile.revenueProfit.keyMetrics.length > 0)
@@ -72,16 +61,12 @@ test('webApi: profile route builds and returns full profile', async () => {
 })
 
 test('webApi: ticker with no local data returns an empty dossier, not an error', async () => {
-  const routes = new Map()
-  const ctx = {
-    webServer: { register(route) { routes.set(route.path, route); return () => {} } },
-    effect() {},
-    logger: { warn() {} },
-  }
-  registerWebApi(ctx, { home: '../invest-assistant-workspace' })
-  const res = await routes.get('/invest/api/profile').resource(
-    new Request('http://x/invest/api/profile?ticker=03690&quarters=16'),
-  )
+  const { routes, ctx } = routeContext()
+  // A brand-new workspace has no ingested rows, so this ticker is genuinely empty.
+  registerWebApi(ctx, { home: tempHome() })
+  const res = await routes
+    .get('/invest/api/profile')
+    .resource(new Request('http://x/invest/api/profile?ticker=03690&quarters=16'))
   const body = await res.json()
   // A plain query never acquires data: it still succeeds so the page can render
   // every section (with its build button) above the empty states.
@@ -99,18 +84,13 @@ test('webApi: ticker with no local data returns an empty dossier, not an error',
 })
 
 test('webApi: income/build answers with the same build shape as returns/build', async () => {
-  const routes = new Map()
-  const ctx = {
-    webServer: { register(route) { routes.set(route.path, route); return () => {} } },
-    effect() {},
-    logger: { warn() {} },
-  }
-  registerWebApi(ctx, { home: '../invest-assistant-workspace' })
+  const { routes, ctx } = routeContext()
+  registerWebApi(ctx, { home: tempHome() })
   // force=0 goes through the local-data gate; whether the gate skips depends on
-  // this workspace's fin.db, so only the response contract is asserted here.
-  const res = await routes.get('/invest/api/income/build').resource(
-    new Request('http://x/invest/api/income/build?ticker=00700&quarters=4&force=0'),
-  )
+  // the workspace's fin.db, so only the response contract is asserted here.
+  const res = await routes
+    .get('/invest/api/income/build')
+    .resource(new Request('http://x/invest/api/income/build?ticker=00700&quarters=4&force=0'))
   assert.equal(res.status, 200)
   const body = await res.json()
   assert.equal(body.ok, true)
@@ -119,20 +99,13 @@ test('webApi: income/build answers with the same build shape as returns/build', 
   assert.equal(typeof body.skipped, 'boolean')
   assert.equal(typeof body.build.success, 'boolean')
   assert.ok(Array.isArray(body.build.warnings))
-  const missing = await routes.get('/invest/api/income/build').resource(
-    new Request('http://x/invest/api/income/build'),
-  )
+  const missing = await routes.get('/invest/api/income/build').resource(new Request('http://x/invest/api/income/build'))
   assert.equal(missing.status, 400)
 })
 
 test('webApi: missing ticker returns 400', async () => {
-  const routes = new Map()
-  const ctx = {
-    webServer: { register(route) { routes.set(route.path, route); return () => {} } },
-    effect() {},
-    logger: { warn() {} },
-  }
-  registerWebApi(ctx, { home: '../invest-assistant-workspace' })
+  const { routes, ctx } = routeContext()
+  registerWebApi(ctx, { home: tempHome() })
   const res = await routes.get('/invest/api/profile').resource(new Request('http://x/invest/api/profile'))
   assert.equal(res.status, 400)
   const body = await res.json()

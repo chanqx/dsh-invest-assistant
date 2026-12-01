@@ -88,8 +88,14 @@ async function waitFor(port, timeoutMs = 3000) {
   while (Date.now() < deadline) {
     const ok = await new Promise((resolve) => {
       const socket = net.connect(port, '127.0.0.1')
-      socket.once('connect', () => { socket.destroy(); resolve(true) })
-      socket.once('error', () => { socket.destroy(); resolve(false) })
+      socket.once('connect', () => {
+        socket.destroy()
+        resolve(true)
+      })
+      socket.once('error', () => {
+        socket.destroy()
+        resolve(false)
+      })
     })
     if (ok) return
     await new Promise((r) => setTimeout(r, 25))

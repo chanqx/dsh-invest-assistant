@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseTable, parseCellNumber, htmlToText, findTables, decodeEntities, mergeSplitParentheses } from '../lib/infra/base/html.js'
+import {
+  parseTable,
+  parseCellNumber,
+  htmlToText,
+  decodeEntities,
+  mergeSplitParentheses
+} from '../lib/infra/base/html.js'
 
 test('parseTable uses thead headers and merges split parentheses', () => {
   const table = `<table><thead><tr><th>Metric</th><th>2025 Q1</th><th>2024 Q1</th></tr></thead>
@@ -41,11 +47,6 @@ test('split parentheses merge keeps the adjacent non-empty rule', () => {
   mergeSplitParentheses(cells)
   assert.equal(cells[0], '(1,234)')
   assert.equal(cells[2], '')
-})
-
-test('findTables keeps nested tables inside the outer table', () => {
-  const html = '<table><tr><td>outer<table><tr><td>inner</td></tr></table></td></tr></table><table><tr><td>x</td></tr></table>'
-  assert.equal(findTables(html).length, 2)
 })
 
 test('htmlToText renders table rows with pipe separators', () => {

@@ -12,8 +12,28 @@ function seed(config) {
   store.upsertCompany({ ticker: 'TEST', market: 'US', name: 'Test', currency: 'USD', fy_end_month: 12 })
   store.upsertSegment({ ticker: 'TEST', segmentCode: 'SEG1', segmentName: 'Segment One', parentCode: null, level: 1 })
   store.upsertSegmentValues('TEST', [
-    { ticker: 'TEST', fiscal_period: '2025Q1', segment_code: 'SEG1', metric_code: 'REVENUE', value: 100, currency: 'USD', unit: 'million', source: 'SEGMENT_PARSE', confidence: 90 },
-    { ticker: 'TEST', fiscal_period: '2025Q2', segment_code: 'SEG1', metric_code: 'REVENUE', value: 110, currency: 'USD', unit: 'million', source: 'SEGMENT_PARSE', confidence: 90 },
+    {
+      ticker: 'TEST',
+      fiscal_period: '2025Q1',
+      segment_code: 'SEG1',
+      metric_code: 'REVENUE',
+      value: 100,
+      currency: 'USD',
+      unit: 'million',
+      source: 'SEGMENT_PARSE',
+      confidence: 90
+    },
+    {
+      ticker: 'TEST',
+      fiscal_period: '2025Q2',
+      segment_code: 'SEG1',
+      metric_code: 'REVENUE',
+      value: 110,
+      currency: 'USD',
+      unit: 'million',
+      source: 'SEGMENT_PARSE',
+      confidence: 90
+    }
   ])
   store.close()
 }

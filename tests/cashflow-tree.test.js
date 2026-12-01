@@ -32,7 +32,16 @@ test('the cashflow tree is at most three levels deep', () => {
 })
 
 test('the three activity totals and the cash bridge are root metrics', () => {
-  for (const code of ['OPERATING_CF', 'INVESTING_CF', 'FINANCING_CF', 'CASH_BEGIN', 'FX_EFFECT', 'CASH_NET_INCREASE', 'CASH_END', 'FREE_CASH_FLOW']) {
+  for (const code of [
+    'OPERATING_CF',
+    'INVESTING_CF',
+    'FINANCING_CF',
+    'CASH_BEGIN',
+    'FX_EFFECT',
+    'CASH_NET_INCREASE',
+    'CASH_END',
+    'FREE_CASH_FLOW'
+  ]) {
     assert.equal(cfg.catalog.get(code).parent ?? null, null, `${code} must stay a root metric`)
   }
 })

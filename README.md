@@ -1,37 +1,69 @@
 # dsh-invest-assistant · 个人投资助手
 
-一个 DSH 组合包（bundle），个人投资财务能力移植为零第三方运行依赖（仅 Node 标准库）的插件，遵循 sdd 目录下的 schema.md / design.md / tasks.md 契约。
+一个 DSH 组合包（bundle）：把个人投资研究所需的财务能力（三大表、业务分部、股东回报、财报问答、DCF）注册为 `invest_*` 工具，并提供一套 Agent 预设和一个 Web 交互页面。运行时零第三方依赖（仅 Node 标准库；可选的 MySQL 介质才需要 `mysql2`）。
 
 ## 安装（传播给他人）
 
 ```sh
 dsh plugin --profile web add /path/to/dsh-invest-assistant
-# 或分发 tarball：npm pack / pnpm pack 后
-dsh plugin --profile web add ./dsh-invest-assistant-0.1.0.tgz
+# 或分发 tarball：npm pack 后
+dsh plugin --profile web add ./dsh-invest-assistant-<version>.tgz
 ```
 
 安装后新建会话，在 Agent 预设中选择 Invest Assistant（或继续用标准预设，工具已注册到 Host）。
 
-## 阶段实现
+## 快速开始
 
-- P1：M1 股票代码查询、M2 三大表取数/映射、M3 采集编排、M4 SQLite 存储（含累计差分、财年跨年、单测 6 项）。
-- P2：M6 分部提取（HTML 表格、别名/指标映射、期间转换、层级归并）+ 分部查询渲染（单测 8 项）。
-- P3：M5 指标查询（别名解析、口径自适应、派生比率/FCF、Markdown 表格、自动补采）（单测 4 项）。
-- P4：M7 财报下载（SEC/披露易/巨潮）、M8 本地检索问答、关键字补充提取（单测 4 项）。
-- P5（v0.7）：按 L1 交互 / L2 业务 / L3 领域 / L4 基建四层重构，领域服务统一 query / build / forceBuild 三态；三大表与股东回报统一走富途 OpenD（详见「架构分层」）。
+安装后先跑一次环境自检，确认 Python 依赖与 futu OpenD 是否就绪：
 
-## DCF 估值
+```
+invest_env_check                              # 只诊断
+invest_env_check { "install": true }          # 顺手在工作区建 .futu-venv / .filing-venv
+```
 
-`invest_dcf` 提供可配置参数（无风险利率、债务利率、收入增长率、EBITA 率、WACC、永续增长率等）的 DCF 估值，含 CAPM WACC、5 年 FCF 预测、Gordon 终值与 3 张敏感性表。
+一次典型会话：
 
-## 展示优化
+```
+invest_get_stock_ticker { "company": "阿里巴巴" }        # 解析代码与市场
+invest_build { "ticker": "BABA", "periods": 16 }        # 采集三大表入 fin.db
+invest_financial_query { "ticker": "BABA", "metrics": "毛利率,净利润" }
+invest_segment_query { "ticker": "BABA" }               # 分部收入/毛利
+invest_dcf { "ticker": "BABA" }                         # 估值与敏感性表
+```
 
-- 最近 N 期查询（未显式指定 periods）自动增加“同比变化”列，显示最近期间相对去年同期的变化，如 `+9.6%` / `-18.6%`。
-- `invest_financial_query` 与 `invest_segment_query` 支持 `limit` 参数（默认 6），可指定展示最近 N 季度/年度。
+也可以直接打开 Web 页面 `http://127.0.0.1:18888/invest/ui`，在四个板块里分别构建与查看（见「交互式公司档案页面」）。
+
+## 能力概览
+
+- **三大表**：取数、指标映射、累计差分还原单季、财年跨年对齐、派生比率与 FCF。
+- **业务分部**：由 `config/extraction/<TICKER>.json` 驱动的 PDF/HTML 分部提取，别名与指标映射、期间转换、层级归并、单季派生、父分部聚合。
+- **股东回报**：股息与回购分别来自富途企业行动，回购缺失时回落财报正文关键字提取。
+- **财报问答**：本地财报文件检索 + 可选 LLM 合成。
+- **DCF 估值**：CAPM WACC、5 年 FCF 预测、Gordon 终值、敏感性表。
+- **财报下载**：SEC EDGAR、披露易、巨潮，直连官方渠道。
+
+## 配置
+
+三层覆盖，优先级由低到高：bundle `config/*.json`（只读默认）→ `<workspace>/config/*.json`（用户覆盖）→ 调用参数（tool / CLI）。结果里的 `configSource` 标明每个配置文件实际取自哪一层。
+
+| 配置文件 | 作用 |
+| --- | --- |
+| `config/metric-catalog.json` | 标准指标目录（编码、中文名、别名、层级、派生公式） |
+| `config/field-mapping.json` | 上游字段 → 标准指标的映射 |
+| `config/keyword-dict.json` | 财报关键字提取的关键词表 |
+| `config/dcf-defaults.json` | DCF 默认假设（Beta、税率、永续增长率、各币种无风险利率与风险溢价） |
+| `config/extraction/<TICKER>.json` | 个股分部规则（分部树、指标映射、PDF 列映射） |
+| `config/web.json` | Web 服务监听地址与端口 |
+
+用户覆盖可用 `invest_config_get` / `invest_config_set`（一期支持 `segment-extraction`），或直接写入 `<workspace>/config/` 下的同名文件。`invest_sql` 的允许策略不占配置文件，见下文「启动安全约定」。
 
 ## 工具
 
 invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / invest_segment_query / invest_filing_qa / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set
+
+查询类工具（`invest_financial_query` / `invest_segment_query`）未显式指定 `periods` 时，默认取最近 N 期并附「同比变化」列（如 `+9.6%` / `-18.6%`）；`limit` 参数控制展示期数，默认 6。
+
+`invest_dcf` 的可配置参数包括无风险利率、债务利率、收入增长率、EBITA 率、WACC、永续增长率、Beta、税率、CapEx 等，返回 WACC、自由现金流、估值汇总与 3 张敏感性表。
 
 ## 数据与隐私
 
@@ -100,7 +132,7 @@ storage:
   path: /data/fin.db      # 可选，默认 <workspace>/data/fin.db
 ```
 
-MySQL 模式需要 `mysql2` 运行时依赖（`npm install mysql2`）。它是**可选依赖**：只有把 `storage.medium` 设为 `mysql` 时才会加载，缺包只让该次调用返回错误，不影响插件激活与宿主启动。`storage.url` 用 JDBC 形式指定库，账号密码分别由 `storage.user` / `storage.password` 提供；建连时自动建表：
+MySQL 模式需要 `mysql2`，它在 `package.json` 里位于 `optionalDependencies`：只有把 `storage.medium` 设为 `mysql` 时才会加载，缺包只让该次调用返回错误，不影响插件激活与宿主启动。需要时执行 `npm install mysql2` 装入 profile 即可。`storage.url` 用 JDBC 形式指定库，账号密码分别由 `storage.user` / `storage.password` 提供；建连时自动建表：
 
 ```yaml
 storage:
@@ -119,20 +151,27 @@ DSH 启动时会 `JSON.parse` 读 profile 目录的 `package.json`，**不剥 UT
 - `package.json` / `cordis.patch.yml` 一律不带 BOM，`tests/util.test.js` 会按字节断言；
 - 所有 JSON 配置读取统一走 `lib/infra/base/util.js` 的 `readJson()`，它先剥 BOM 再解析，所以手工编辑过的 `config/*.json` 带 BOM 也不会触发崩溃；
 - 可选依赖（`mysql2`）懒加载，缺失时只影响 `storage.medium=mysql` 的调用，不阻塞激活；
+- `invest_sql` 默认关闭：它暴露任意只读 SQL，需要时在插件配置里设 `sql: { enabled: true, tables: [...] }` 显式开启并只列出允许的表，同时数据库元数据（`sqlite_master` / `information_schema` 等）一律不可读；
 - 关闭存储一律走 `closeStore(store)` 而不是裸 `store.close()`：MySQL 实现的 `close()` 返回 Promise，忽略它会留下一个被拒绝的 Promise，宿主上的 `unhandledRejection` 会升级为 `dsh: fatal load failure` 并退出整个进程；
 - 所有 `invest_*` 工具的 `execute` 都经 `guardTool()` 包装，任何异常都转成 `xxx failed: ...` 文本结果，不会冒泡到宿主。
 
 ## 验证
 
 ```sh
-pnpm test              # 等价于 node --test tests/
+npm test               # 等价于 node --test "tests/*.test.js"
+npm run test:py        # Python 侧车回归测试（标准库 unittest，无需 pytest）
 node lib/interaction/api/cli.js build --ticker BABA --home /path/to/workspace
 node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --metrics 毛利率 --periods 2025Q1
 ```
 
 ## 契约
 
-见 sdd/schema.md（API/JSON/DDL/渲染）、sdd/design.md（模块与算法）、sdd/tasks.md（阶段任务）。
+数据契约（表结构、指标目录、期间口径、来源标记）以代码与配置为唯一来源：
+
+- 表结构：`lib/infra/db/schema.js`（一份声明同时生成 SQLite 与 MySQL 两种方言，两者不会再漂移）
+- 指标目录：`config/metric-catalog.json`（`invest_metrics` 工具直接反映其内容）
+- 期间口径：`SINGLE_Q` / `CUMULATIVE` / `FY`，单季由累计差分还原（Q2=QTD6−Q1、Q3=QTD9−QTD6、Q4=FY−QTD9），累计链断裂时跳过而不是硬算
+- 架构约束：`tests/architecture-layers.test.js`（分层依赖方向由测试强制）
 
 ## 数据获取与存储（自动回补）
 
@@ -157,17 +196,17 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 - `GET /invest/ui`：交互页面；`GET /invest/api/profile?ticker=...&quarters=...`：读取（或按需构建）公司档案数据。
 - 顶部只有三个控件：股票代码、季度数、查询。普通查询只读本地 fin.db，不回写、不触发采集。
 - 四大板块各自有独立的构建入口，互不连带：
-  - 收入和利润：季度数（1/4/8/16）+「构建档案」+「强制构建」→ `GET /invest/api/income/build?ticker=...&quarters=16&force=0|1`（与 `returns/build` 同一契约：`force=0` 已有数据则跳过，`force=1` 强制重采集）。
-  - 业务分部：季度数（1/4/8/16）+「构建分部」+「强制构建」→ `GET /invest/api/segments/build?ticker=...&force=0|1`。
-  - 股东回报：季度数（4/8/16/32）+「构建数据」+「强制构建」→ `GET /invest/api/returns/build?ticker=...&quarters=4&force=0|1`；股息 `DIVIDENDS_PAID` 与回购 `SHARE_BUYBACK` 都由富途企业行动按季度落库（回购缺失时才回落财报关键字），`quarters` 决定回看窗口，两半独立构建；按钮**始终展示**，即使该股票目前没有任何股东回报数据，也便于直接采集股息 / 回购。
+  - 收入和利润：季度数（数字输入框 + `−`/`+` 步进，1–64）+「构建档案」+「强制构建」→ `GET /invest/api/income/build?ticker=...&quarters=16&force=0|1`（与 `returns/build` 同一契约：`force=0` 已有数据则跳过，`force=1` 强制重采集）。
+  - 业务分部：季度数（同上）+「构建分部」+「强制构建」→ `GET /invest/api/segments/build?ticker=...&quarters=16&force=0|1`。
+  - 股东回报：季度数（同上）+「构建数据」+「强制构建」→ `GET /invest/api/returns/build?ticker=...&quarters=4&force=0|1`；股息 `DIVIDENDS_PAID` 与回购 `SHARE_BUYBACK` 都由富途企业行动按季度落库（回购缺失时才回落财报关键字），`quarters` 决定回看窗口，两半独立构建；按钮**始终展示**，即使该股票目前没有任何股东回报数据，也便于直接采集股息 / 回购。
   - 自由现金流：季度数 +「构建数据」+「强制构建」→ `GET /invest/api/key-metrics/build?ticker=...&force=0|1`，构建的是关键指标 `ICS_CAPEX`；资本开支卡片优先取 ICS_CAPEX，缺失时回落到三大表的 `CAPEX`。面板分两排：第一排「经营 / 投资 / 融资现金流净额」取**年度（FY）现金流报表**（每个财年一列，同比对比上一财年），第二排「自由现金流 / 资本开支」仍为**季度**口径；两排卡片的「构成」按钮沿用同一分组，第一排按年度列展开，第二排按季度列展开。
   - 构建规则：普通构建先查 fin.db，请求期间已有数据则跳过采集（返回 `skipped:true`）；强制构建不做查询，直接重新采集/重算。
 - 视图区：收入和利润（KPI + 趋势 + 构成）、业务分部（顶级分部卡片 + 分部层级构成）、股东回报、自由现金流。
 - 「构成」表格的时间轴由新到旧（最新期间在最左），趋势折线图仍为由旧到新；点击构成表里的指标行可跳到对应趋势。
-- 构成表每格附同比：金额为相对变化（如 `+7.8%`），比率为百分点变化（如 `-0.65pp`，毛利率/净利率/营业利润率等）。比率在完整季度序列上派生，保证最早一列也能取到去年同期。
+- 构成表每格附同比：金额为相对变化（如 `+7.8%`），比率为百分点变化（如 `-0.65pt`，毛利率/净利率/营业利润率等）。比率在完整季度序列上派生，保证最早一列也能取到去年同期。
 - 父指标在报表里没有直接数值时，用子指标之和补全（如 `营业费用 = 销售 + 管理 + 研发`、`流动资产合计 = 各明细之和`），层级金额与占比因此保持自洽。
 - 业务分部构成：**多层结构**展示。每个分部是一行分组（`▼`/`▶` 折叠下级），缩进的指标行属于该分部，下级分部嵌在它下面递归展示（如阿里「Taobao and Tmall Group」→「客户管理 / 中国批发商业 …」）。顶部下拉只切换「全部指标」或「仅看某一指标」，不改变分部层级。
-- 业务分部同时有收入与毛利时派生毛利率，同时有收入与调整后 EBITA 时派生 EBITA 利润率，均为百分数并带 pp 同比；派生行标注「派生」并可点开趋势。
+- 业务分部同时有收入与毛利时派生毛利率，同时有收入与调整后 EBITA 时派生 EBITA 利润率，均为百分数并带 `pt` 同比；派生行标注「派生」并可点开趋势。
 - 「趋势」和「构成」弹窗里的季度数改动会触发**新的数据查询**（`GET /invest/api/profile?ticker=...&quarters=N`），随后只重绘弹窗内的折线图 / 构成表，父页面（仪表盘）不刷新；连续输入有 380ms 防抖，快速切换时旧请求的返回会被丢弃。
 
 ## 架构分层
@@ -176,7 +215,7 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 
 | 分层 | 目录 | 职责 |
 |---|---|---|
-| L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 表格/文本解析）、db（SQLite / MySQL 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、sec（EDGAR 表单判别、6-K 附件解析、文档下载）、eastmoney（filings 财报下载、ticker 代码查询）、pdf（text 文本解析、tables 表格网格抽取）|
+| L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 转纯文本）、db（SQLite / MySQL 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、sec（EDGAR 表单判别、6-K 附件解析、文档下载）、eastmoney（filings 财报下载、ticker 代码查询）、pdf（text 文本解析、tables 表格网格抽取）|
 | L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股息三态，数据源富途企业行动）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）、keywordMetrics（三大表之外的关键指标提取，source=KEYWORD）|
 | L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、dcf、profileData（结构化档案装配 + 各板块构建）、keyMetrics、shareReturns（股息走企业行动 + 回购走关键字提取的组合构建）、query |
 | L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行）、view（profileMarkdown、interactiveHtml 纯渲染）、config/userConfig（用户配置读写）|
@@ -199,4 +238,3 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
   - **HTML 与 PDF 财报都交给该引擎**：HTML 需要 colspan 展开、多行表头合并与期间分组（引擎用 BeautifulSoup 实现），进程内正则解析器做不到，曾导致季报分部行被静默丢弃。解释器校验依赖时按「导入期就需要」处理：PDF 需 pdfplumber，并且 `bs4` + `lxml` 对两种文档族都是必需（引擎导入期即构造 parser 注册表），必须有单个解释器同时具备全部模块，缺依赖时给出 `分部引擎依赖缺失` 警告而不是静默失败；`html_parser.py` 对 bs4 做了惰性降级，纯 PDF 场景不会因缺 bs4 在导入期崩溃。
   - 采集后按参考规则派生单季（Q2=QTD6−Q1、Q3=QTD9−QTD6、Q4=FY−QTD9，source=DERIVED/confidence=60），父分部无直接数据时从子分部聚合，再按 includePeriodTypes 过滤。
   - 映射与勾稽结果写入 fin.db（fin_segment / fin_segment_value），持久化复用。
-- 校验：BABA 与 00700 已能提取分部数据；83690 因披露易下载器未解析到 PDF 链接，暂无财报文件，给出明确诊断（配置已加载）。

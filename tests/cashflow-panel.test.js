@@ -12,12 +12,34 @@ function clientScope() {
   const html = renderInteractivePage(null, 't')
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
   let main = scripts[scripts.length - 1]
-  main += '\n;globalThis.__T={compRoot,cashRows,cashFocusedTree,' +
+  main +=
+    '\n;globalThis.__T={compRoot,cashRows,cashFocusedTree,' +
     'setRich:(v)=>{S.rich=v},setN:(v)=>{N=v},setComp:(v)=>{S.comp=v}};'
   const noop = () => {}
-  const el = () => ({ style: {}, classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, addEventListener: noop, innerHTML: '', textContent: '', value: '', querySelector: () => null, dataset: {} })
-  const document = { querySelector: () => el(), querySelectorAll: () => [], getElementById: () => el(), addEventListener: noop }
-  const ctx = { document, window: { addEventListener: noop }, location: { protocol: 'http:', origin: 'http://x' }, fetch: noop, console, setTimeout }
+  const el = () => ({
+    style: {},
+    classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+    addEventListener: noop,
+    innerHTML: '',
+    textContent: '',
+    value: '',
+    querySelector: () => null,
+    dataset: {}
+  })
+  const document = {
+    querySelector: () => el(),
+    querySelectorAll: () => [],
+    getElementById: () => el(),
+    addEventListener: noop
+  }
+  const ctx = {
+    document,
+    window: { addEventListener: noop },
+    location: { protocol: 'http:', origin: 'http://x' },
+    fetch: noop,
+    console,
+    setTimeout
+  }
   ctx.globalThis = ctx
   vm.createContext(ctx)
   new vm.Script(main).runInContext(ctx)
@@ -39,42 +61,62 @@ function cash(overrides = {}) {
     INVESTING_CF: [-120, -100],
     FINANCING_CF: [-60, -50],
     FREE_CASH_FLOW: [180, 180],
-    CAPEX: [120, 100],
+    CAPEX: [120, 100]
   }
   const names = {
     OPERATING_CF: '经营现金流净额',
     INVESTING_CF: '投资现金流净额',
     FINANCING_CF: '融资现金流净额',
     FREE_CASH_FLOW: '自由现金流',
-    CAPEX: '资本开支',
+    CAPEX: '资本开支'
   }
   return Object.keys(base).map((code) => ({
     code,
     name: names[code],
     unit: 'million',
     series: series(overrides[code] || base[code]),
-    note: code === 'FREE_CASH_FLOW' ? '派生：经营现金流净额 − 资本开支' : undefined,
+    note: code === 'FREE_CASH_FLOW' ? '派生：经营现金流净额 − 资本开支' : undefined
   }))
 }
 
 function richTree() {
-  const cell = (code, values) => ({ code, name: code, unit: 'million', derived: false, cells: PERIODS.map((_, i) => ({ value: values[i], ratio: null })), children: [] })
+  const cell = (code, values) => ({
+    code,
+    name: code,
+    unit: 'million',
+    derived: false,
+    cells: PERIODS.map((_, i) => ({ value: values[i], ratio: null })),
+    children: []
+  })
   return [
     {
-      code: 'OPERATING_CF', name: '经营现金流净额', unit: 'million', derived: false,
+      code: 'OPERATING_CF',
+      name: '经营现金流净额',
+      unit: 'million',
+      derived: false,
       cells: PERIODS.map(() => ({ value: 300, ratio: null })),
-      children: [cell('OCF_NET_PROFIT', [200, 190]), cell('OCF_NONCASH', [80, 70]), cell('OCF_WORKING_CAPITAL', [20, 20])],
+      children: [
+        cell('OCF_NET_PROFIT', [200, 190]),
+        cell('OCF_NONCASH', [80, 70]),
+        cell('OCF_WORKING_CAPITAL', [20, 20])
+      ]
     },
     {
-      code: 'INVESTING_CF', name: '投资现金流净额', unit: 'million', derived: false,
+      code: 'INVESTING_CF',
+      name: '投资现金流净额',
+      unit: 'million',
+      derived: false,
       cells: PERIODS.map(() => ({ value: -120, ratio: null })),
-      children: [cell('CAPEX', [120, 100])],
+      children: [cell('CAPEX', [120, 100])]
     },
     {
-      code: 'FINANCING_CF', name: '融资现金流净额', unit: 'million', derived: false,
+      code: 'FINANCING_CF',
+      name: '融资现金流净额',
+      unit: 'million',
+      derived: false,
       cells: PERIODS.map(() => ({ value: -60, ratio: null })),
-      children: [cell('FIN_DEBT', [-10, -10])],
-    },
+      children: [cell('FIN_DEBT', [-10, -10])]
+    }
   ]
 }
 

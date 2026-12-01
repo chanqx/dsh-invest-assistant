@@ -17,7 +17,9 @@ function findPython() {
     try {
       execFileSync(candidate, ['-c', 'print(1)'], { timeout: 20000, stdio: 'ignore' })
       return candidate
-    } catch { /* next */ }
+    } catch {
+      /* next */
+    }
   }
   return null
 }
@@ -35,11 +37,12 @@ test('futuEnv: the bundled fetcher ships inside the package and is self-containe
 })
 
 test('futuEnv: managed venv paths live under the workspace', () => {
-  const config = loadConfig({ home: '/tmp/invest-env-test' })
-  assert.equal(futuEnv.managedVenvDir(config, 'futu'), path.join('/tmp/invest-env-test', '.futu-venv'))
-  assert.equal(futuEnv.managedVenvDir(config, 'pdf'), path.join('/tmp/invest-env-test', '.filing-venv'))
-  const python = futuEnv.venvPython('/x/.futu-venv')
-  assert.ok(python.startsWith(path.join('/x/.futu-venv')))
+  const home = path.join(os.tmpdir(), 'invest-env-test')
+  const config = loadConfig({ home })
+  assert.equal(futuEnv.managedVenvDir(config, 'futu'), path.join(home, '.futu-venv'))
+  assert.equal(futuEnv.managedVenvDir(config, 'pdf'), path.join(home, '.filing-venv'))
+  const python = futuEnv.venvPython(path.join(home, '.futu-venv'))
+  assert.ok(python.startsWith(path.join(home, '.futu-venv')))
 })
 
 test('futuEnv: interpreter candidates skip missing absolute paths and keep PATH fallbacks', () => {
@@ -75,7 +78,10 @@ test('futuEnv: futuChildEnv forwards the OpenD endpoint', () => {
 })
 
 test('futuEnv: an explicit command is used verbatim without probing', async () => {
-  const config = loadConfig({ home: '/tmp/invest-env-test', raw: { sources: { futu: { command: '/usr/bin/true', args: ['{code}'], timeoutMs: 1000 } } } })
+  const config = loadConfig({
+    home: '/tmp/invest-env-test',
+    raw: { sources: { futu: { command: '/usr/bin/true', args: ['{code}'], timeoutMs: 1000 } } }
+  })
   const resolved = await futuEnv.resolveFutuCommand({ config })
   assert.equal(resolved.command, '/usr/bin/true')
   assert.deepEqual(resolved.args, ['{code}'])
@@ -84,37 +90,78 @@ test('futuEnv: an explicit command is used verbatim without probing', async () =
 })
 
 test('futuEnv: futuStatusText explains each failure mode', () => {
-  const missing = futuEnv.futuStatusText({ ok: false, errorCode: 'FUTU_SDK_MISSING', attempts: [{ python: 'python3', errorCode: 'FUTU_SDK_MISSING' }] })
+  const missing = futuEnv.futuStatusText({
+    ok: false,
+    errorCode: 'FUTU_SDK_MISSING',
+    attempts: [{ python: 'python3', errorCode: 'FUTU_SDK_MISSING' }]
+  })
   assert.match(missing, /invest_env_check/)
   assert.match(missing, /python3/)
-  const unreachable = futuEnv.futuStatusText({ ok: false, errorCode: 'FUTU_OPEND_UNREACHABLE', openD: { host: '127.0.0.1', port: 11111 }, attempts: [] })
+  const unreachable = futuEnv.futuStatusText({
+    ok: false,
+    errorCode: 'FUTU_OPEND_UNREACHABLE',
+    openD: { host: '127.0.0.1', port: 11111 },
+    attempts: []
+  })
   assert.match(unreachable, /OpenD/)
   const noPython = futuEnv.futuStatusText({ ok: false, errorCode: 'PYTHON_MISSING', attempts: [] })
   assert.match(noPython, /python3/)
-  const ready = futuEnv.futuStatusText({ ok: true, python: '/venv/bin/python', sdkVersion: '10.12.7208', openD: { host: '127.0.0.1', port: 11111 } })
+  const ready = futuEnv.futuStatusText({
+    ok: true,
+    python: '/venv/bin/python',
+    sdkVersion: '10.12.7208',
+    openD: { host: '127.0.0.1', port: 11111 }
+  })
   assert.match(ready, /ready/)
 })
 
 test('futuEnv: pdfStatusText names the missing library and the repair path', () => {
-  const none = futuEnv.pdfStatusText({ ok: false, usable: { tables: false, text: false }, venv: '/ws/.filing-venv', attempts: [{ python: 'python3', source: 'path' }] })
+  const none = futuEnv.pdfStatusText({
+    ok: false,
+    usable: { tables: false, text: false },
+    venv: '/ws/.filing-venv',
+    attempts: [{ python: 'python3', source: 'path' }]
+  })
   assert.match(none, /pdfplumber/)
   assert.match(none, /pypdf/)
   assert.match(none, /invest_env_check/)
   assert.match(none, /\/ws\/\.filing-venv/)
   // Half-installed: tables work, text does not — only the text library is named.
-  const half = futuEnv.pdfStatusText({ ok: false, usable: { tables: true, text: false }, venv: '/ws/.filing-venv', attempts: [] })
+  const half = futuEnv.pdfStatusText({
+    ok: false,
+    usable: { tables: true, text: false },
+    venv: '/ws/.filing-venv',
+    attempts: []
+  })
   assert.ok(!half.includes('pdfplumber'), half)
   assert.match(half, /pypdf/)
-  const ready = futuEnv.pdfStatusText({ ok: true, python: '/venv/bin/python', table: { version: '0.11.9' }, text: { module: 'pypdf' } })
+  const ready = futuEnv.pdfStatusText({
+    ok: true,
+    python: '/venv/bin/python',
+    table: { version: '0.11.9' },
+    text: { module: 'pypdf' }
+  })
   assert.match(ready, /就绪/)
   // PDF stack complete but the HTML stack missing: the segment engine still
   // dies on `No module named 'bs4'` at import time, so say so explicitly.
-  const noHtml = futuEnv.pdfStatusText({ ok: false, errorCode: 'HTML_DEPS_MISSING', usable: { tables: true, text: true, html: false }, venv: '/ws/.filing-venv', attempts: [] })
+  const noHtml = futuEnv.pdfStatusText({
+    ok: false,
+    errorCode: 'HTML_DEPS_MISSING',
+    usable: { tables: true, text: true, html: false },
+    venv: '/ws/.filing-venv',
+    attempts: []
+  })
   assert.match(noHtml, /beautifulsoup4/)
   assert.match(noHtml, /bs4/)
   assert.ok(!noHtml.includes('pdfplumber'), noHtml)
   // Modules split across interpreters: no single python can run the engine.
-  const split = futuEnv.pdfStatusText({ ok: false, errorCode: 'PDF_MODULES_SPLIT', usable: { tables: true, text: true, html: true }, venv: '/ws/.filing-venv', attempts: [] })
+  const split = futuEnv.pdfStatusText({
+    ok: false,
+    errorCode: 'PDF_MODULES_SPLIT',
+    usable: { tables: true, text: true, html: true },
+    venv: '/ws/.filing-venv',
+    attempts: []
+  })
   assert.match(split, /同一个解释器|同时具备|散落/)
 })
 
@@ -137,8 +184,16 @@ test('source: futu is explicitly opt-in via config or $FUTU_PYTHON', () => {
   delete process.env.FUTU_PYTHON
   try {
     assert.equal(futuRequested(loadConfig({ home: '/tmp/invest-env-test' })), false)
-    assert.equal(futuRequested(loadConfig({ home: '/tmp/invest-env-test', raw: { sources: { futu: { enabled: true } } } })), true)
-    assert.equal(futuRequested(loadConfig({ home: '/tmp/invest-env-test', raw: { sources: { futu: { python: '/some/python' } } } })), true)
+    assert.equal(
+      futuRequested(loadConfig({ home: '/tmp/invest-env-test', raw: { sources: { futu: { enabled: true } } } })),
+      true
+    )
+    assert.equal(
+      futuRequested(
+        loadConfig({ home: '/tmp/invest-env-test', raw: { sources: { futu: { python: '/some/python' } } } })
+      ),
+      true
+    )
     // $FUTU_PYTHON is an explicit opt-in too: it pins the interpreter for live data.
     process.env.FUTU_PYTHON = '/some/venv/bin/python'
     assert.equal(futuRequested(loadConfig({ home: '/tmp/invest-env-test' })), true)
@@ -157,7 +212,7 @@ test('bundled script: --check emits one machine-readable JSON line', async (t) =
     const res = await execFileAsync(python, [futuEnv.FUTU_SCRIPT, '--check'], {
       timeout: 60000,
       maxBuffer: 8 * 1024 * 1024,
-      env: { ...process.env, INVEST_ASSISTANT_WORKSPACE: home },
+      env: { ...process.env, INVEST_ASSISTANT_WORKSPACE: home }
     })
     stdout = res.stdout
   } catch (err) {
@@ -179,7 +234,10 @@ test('bundled script: an unsupported market fails with a structured error', asyn
   if (!python) return t.skip('no python3 on PATH')
   let stdout = ''
   try {
-    const res = await execFileAsync(python, [futuEnv.FUTU_SCRIPT, 'XX.FOO'], { timeout: 60000, maxBuffer: 8 * 1024 * 1024 })
+    const res = await execFileAsync(python, [futuEnv.FUTU_SCRIPT, 'XX.FOO'], {
+      timeout: 60000,
+      maxBuffer: 8 * 1024 * 1024
+    })
     stdout = res.stdout
   } catch (err) {
     stdout = String(err?.stdout ?? '')

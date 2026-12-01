@@ -3,6 +3,7 @@
 """
 从 iagent 纯 Python 引擎中拉取指定 ticker 的分部财务数据，落地为 JSON。
 可选 `--excel` 一步产出 Excel（内部调用 generate_segment_excel 逻辑，不再二次起进程）。
+`--excel` 需要额外安装 openpyxl；插件自身只消费 JSON，从不传这个开关。
 
 流程：
   1. 加载 engine/ 下的纯 Python 提取引擎（支持 HTML + PDF）
@@ -15,7 +16,7 @@
 设计原则：
   - 编排层：本脚本，负责路径解析、CLI 参数、错误映射
   - 引擎层：engine/ 包（纯 Python），含 Html/Pdf 解析器、策略 handler、公司配置
-  - 渲染层：generate_segment_excel.py 逻辑（同目录），本脚本以 import 方式复用
+  - 渲染层：generate_segment_excel.py（同目录，可选；仅在 --excel 时 import，需要 openpyxl）
   - 三层独立：换渲染只改 renderer；换公司只加 JSON 配置；换识别策略只碰引擎侧
 """
 
@@ -132,7 +133,8 @@ def run_python_engine(ticker: str,
     if not workspace.exists():
         raise FileNotFoundError(
             f"workspace 目录不存在: {workspace}。"
-            f"请确认 workspace 路径正确，或先在该目录下准备好 portfolio/{ticker}/filings/。"
+            f"请确认 workspace 路径正确；插件场景下财报在 financial_reports/{ticker}/，"
+            f"用 --files 显式指定，或用 --workspace 指向包含 portfolio/{ticker}/filings/ 的目录。"
         )
     # Make sibling engine package importable.
     if str(SCRIPT_DIR) not in sys.path:
@@ -275,7 +277,7 @@ def parse_args() -> argparse.Namespace:
         "--workspace",
         type=Path,
         default=WORKSPACE_DIR,
-        help="workspace 根目录（含 portfolio/<TICKER>/filings/）",
+        help="workspace 根目录；不传 --files 时按 portfolio/<TICKER>/filings/ 查找财报",
     )
     parser.add_argument(
         "--config-dir",
@@ -314,7 +316,7 @@ def parse_args() -> argparse.Namespace:
         "--excel",
         action="store_true",
         help="提取后直接生成 Excel（一步到位，无需再调用 generate_segment_excel.py）。"
-             "输出 xlsx 路径到 stdout。",
+             "输出 xlsx 路径到 stdout。需要额外安装 openpyxl（requirements.txt 里默认注释掉）。",
     )
     parser.add_argument(
         "--excel-output",

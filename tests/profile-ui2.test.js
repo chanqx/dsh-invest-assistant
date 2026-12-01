@@ -4,8 +4,9 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import { renderInteractivePage } from '../lib/interaction/view/interactiveHtml.js'
 import { loadConfig } from '../lib/infra/base/config.js'
-import { buildRichProfile } from '../lib/application/profileData.js'
+import { buildRichProfile, compositionTree } from '../lib/application/profileData.js'
 import { deriveMissingFirstQuarter } from '../lib/domain/segment/segmentDerive.js'
+import { requireDataHome, tempHome } from './helpers/workspace.js'
 
 /** Period order helper (same rule as the page's pkey). */
 function pkeyOf(period) {
@@ -19,12 +20,29 @@ function clientScope() {
   const html = renderInteractivePage(null, 't')
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
   let main = scripts[scripts.length - 1]
-  main += '\n;globalThis.__T={pkey,ascBy,descBy,yoyCap,cappedYoy,yoyAxis,compRoot,segmentTree,reorderedTree,' +
+  main +=
+    '\n;globalThis.__T={pkey,ascBy,descBy,yoyCap,cappedYoy,yoyAxis,compRoot,segmentTree,reorderedTree,' +
     'setRich:(v)=>{S.rich=v},setN:(v)=>{N=v},setComp:(v)=>{S.comp=v}};'
   const noop = () => {}
-  const el = () => ({ style: {}, classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, addEventListener: noop, innerHTML: '', textContent: '', value: '', querySelector: () => null, dataset: {} })
+  const el = () => ({
+    style: {},
+    classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+    addEventListener: noop,
+    innerHTML: '',
+    textContent: '',
+    value: '',
+    querySelector: () => null,
+    dataset: {}
+  })
   const document = { querySelector: () => el(), querySelectorAll: () => [], addEventListener: noop }
-  const ctx = { document, window: { addEventListener: noop }, location: { protocol: 'http:', origin: 'http://x' }, fetch: noop, console, setTimeout }
+  const ctx = {
+    document,
+    window: { addEventListener: noop },
+    location: { protocol: 'http:', origin: 'http://x' },
+    fetch: noop,
+    console,
+    setTimeout
+  }
   ctx.globalThis = ctx
   vm.createContext(ctx)
   new vm.Script(main).runInContext(ctx)
@@ -33,10 +51,38 @@ function clientScope() {
 
 test('deriveMissingFirstQuarter recovers Q1 as FY - Q2 - Q3 - Q4', () => {
   const values = [
-    { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: 'FY2024', value: 100, source: 'SEGMENT_PARSE' },
-    { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q2', value: 30, source: 'SEGMENT_PARSE' },
-    { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q3', value: 20, source: 'SEGMENT_PARSE' },
-    { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q4', value: 30, source: 'SEGMENT_PARSE' },
+    {
+      ticker: 'T',
+      segment_code: 'S',
+      metric_code: 'REVENUE',
+      fiscal_period: 'FY2024',
+      value: 100,
+      source: 'SEGMENT_PARSE'
+    },
+    {
+      ticker: 'T',
+      segment_code: 'S',
+      metric_code: 'REVENUE',
+      fiscal_period: '2024Q2',
+      value: 30,
+      source: 'SEGMENT_PARSE'
+    },
+    {
+      ticker: 'T',
+      segment_code: 'S',
+      metric_code: 'REVENUE',
+      fiscal_period: '2024Q3',
+      value: 20,
+      source: 'SEGMENT_PARSE'
+    },
+    {
+      ticker: 'T',
+      segment_code: 'S',
+      metric_code: 'REVENUE',
+      fiscal_period: '2024Q4',
+      value: 30,
+      source: 'SEGMENT_PARSE'
+    }
   ]
   assert.equal(deriveMissingFirstQuarter(values), 1)
   const q1 = values.find((r) => r.fiscal_period === '2024Q1')
@@ -51,7 +97,7 @@ test('deriveMissingFirstQuarter never overwrites a reported Q1', () => {
     { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q1', value: 99 },
     { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q2', value: 30 },
     { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q3', value: 20 },
-    { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q4', value: 30 },
+    { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q4', value: 30 }
   ]
   assert.equal(deriveMissingFirstQuarter(values), 0)
   assert.equal(values.find((r) => r.fiscal_period === '2024Q1').value, 99)
@@ -60,12 +106,10 @@ test('deriveMissingFirstQuarter never overwrites a reported Q1', () => {
 test('deriveMissingFirstQuarter skips incomplete quarter sets', () => {
   const values = [
     { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: 'FY2024', value: 100 },
-    { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q2', value: 30 },
+    { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q2', value: 30 }
   ]
   assert.equal(deriveMissingFirstQuarter(values), 0)
 })
-
-
 
 test('YoY axis caps outliers so one quarter cannot flatten the chart', () => {
   const T = clientScope()
@@ -79,11 +123,17 @@ test('YoY axis caps outliers so one quarter cannot flatten the chart', () => {
   assert.equal(axis.max, cap)
 })
 
-test('income composition places each margin after its anchor', async () => {
-  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+test('income composition places each margin after its anchor', async (t) => {
+  const home = requireDataHome(t)
+  if (!home) return
+  const config = loadConfig({ home })
   const rich = await buildRichProfile(config, '00700', { quarters: 16 })
   const codes = rich.compositions.income.map((n) => n.code)
-  for (const [margin, anchor] of [['GROSS_MARGIN', 'GROSS_PROFIT'], ['OPERATING_MARGIN', 'OPERATING_INCOME'], ['NET_MARGIN', 'NET_INCOME']]) {
+  for (const [margin, anchor] of [
+    ['GROSS_MARGIN', 'GROSS_PROFIT'],
+    ['OPERATING_MARGIN', 'OPERATING_INCOME'],
+    ['NET_MARGIN', 'NET_INCOME']
+  ]) {
     const mi = codes.indexOf(margin)
     assert.ok(mi > 0, margin + ' missing')
     assert.equal(codes[mi - 1], anchor, margin + ' must directly follow ' + anchor)
@@ -103,8 +153,10 @@ function metricRowsOf(groups) {
   return out
 }
 
-test('segment composition renders a multi-layer tree, one group per segment', async () => {
-  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+test('segment composition renders a multi-layer tree, one group per segment', async (t) => {
+  const home = requireDataHome(t)
+  if (!home) return
+  const config = loadConfig({ home })
   const rich = await buildRichProfile(config, '00700', { quarters: 16 })
   const T = clientScope()
   T.setRich(rich)
@@ -115,12 +167,19 @@ test('segment composition renders a multi-layer tree, one group per segment', as
   // Every rendered group is a segment node holding its own metric rows.
   assert.ok(tree.tree.length > 0)
   assert.ok(tree.tree.every((g) => g.kind === 'group' && g.segment === true))
-  assert.ok(tree.tree.every((g) => g.name && !g.name.includes(' · ')), 'group rows carry the segment name only')
+  assert.ok(
+    tree.tree.every((g) => g.name && !g.name.includes(' · ')),
+    'group rows carry the segment name only'
+  )
   // Metric rows exist for every metric the server reports.
   const rows = metricRowsOf(tree.tree)
   assert.ok(rows.length >= tree.tree.length, 'each segment must expose at least one metric row')
   assert.ok(rows.every((r) => r.code.includes('::') && r.cells.length === tree.periods.length))
-  for (const code of tree.metrics) assert.ok(rows.some((r) => r.code.endsWith('::' + code)), code + ' has no row')
+  for (const code of tree.metrics)
+    assert.ok(
+      rows.some((r) => r.code.endsWith('::' + code)),
+      code + ' has no row'
+    )
   // Nested segments become child groups of their parent, not siblings.
   const nested = rich.segmentComposition.segments.filter((s) => s.parent)
   if (nested.length) {
@@ -131,18 +190,26 @@ test('segment composition renders a multi-layer tree, one group per segment', as
   T.setComp({ code: 'section:segment', collapsed: new Set(), metric: 'GROSS_PROFIT' })
   const single = T.segmentTree()
   assert.equal(single.activeMetric, 'GROSS_PROFIT')
-  assert.deepEqual(single.tree.map((g) => g.code), tree.tree.map((g) => g.code))
+  assert.deepEqual(
+    single.tree.map((g) => g.code),
+    tree.tree.map((g) => g.code)
+  )
   const singleRows = metricRowsOf(single.tree)
   assert.ok(singleRows.length > 0)
   assert.ok(singleRows.every((r) => r.code.endsWith('::GROSS_PROFIT')))
 })
 
-test('composition tables read newest -> oldest, trends stay oldest -> newest', async () => {
-  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+test('composition tables read newest -> oldest, trends stay oldest -> newest', async (t) => {
+  const home = requireDataHome(t)
+  if (!home) return
+  const config = loadConfig({ home })
   const rich = await buildRichProfile(config, '00700', { quarters: 8 })
   // Trend series keep the chart order (oldest first).
   assert.equal(rich.periods[rich.periods.length - 1], '2026Q3')
-  assert.ok(rich.periods.every((p, i) => i === 0 || pkeyOf(rich.periods[i - 1]) < pkeyOf(p)), 'trend periods ascend')
+  assert.ok(
+    rich.periods.every((p, i) => i === 0 || pkeyOf(rich.periods[i - 1]) < pkeyOf(p)),
+    'trend periods ascend'
+  )
   // Composition periods are the same set, reversed.
   assert.deepEqual(rich.compositionPeriods, [...rich.periods].reverse())
   assert.equal(rich.compositionPeriods[0], '2026Q3')
@@ -160,8 +227,10 @@ test('composition tables read newest -> oldest, trends stay oldest -> newest', a
   assert.ok(T.pkey(seg.periods[0]) > T.pkey(seg.periods[1]), 'segment 构成 is also newest first')
 })
 
-test('composition ratios carry a percentage-point YoY', async () => {
-  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+test('composition ratios carry a percentage-point YoY', async (t) => {
+  const home = requireDataHome(t)
+  if (!home) return
+  const config = loadConfig({ home })
   const rich = await buildRichProfile(config, '00700', { quarters: 8 })
   const income = rich.compositions.income
   for (const code of ['GROSS_MARGIN', 'OPERATING_MARGIN', 'NET_MARGIN']) {
@@ -171,7 +240,10 @@ test('composition ratios carry a percentage-point YoY', async () => {
     const withBase = node.cells.filter((c) => c.value != null)
     assert.ok(withBase.length > 0, code + ' has no values')
     // At least one quarter must know its year-ago margin, hence a pp move.
-    assert.ok(node.cells.some((c) => c.yoyPp != null), code + ' must expose a pp YoY')
+    assert.ok(
+      node.cells.some((c) => c.yoyPp != null),
+      code + ' must expose a pp YoY'
+    )
     for (const c of node.cells) if (c.yoyPp != null) assert.ok(Math.abs(c.yoyPp) < 100, code + ' pp move looks wrong')
   }
   // Amounts keep a relative YoY instead.
@@ -180,30 +252,78 @@ test('composition ratios carry a percentage-point YoY', async () => {
   assert.ok(rev.cells.every((c) => c.yoyPp == null))
 })
 
-test('a parent metric with no direct value is the sum of its children', async () => {
-  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
-  const rich = await buildRichProfile(config, '600519', { quarters: 4 })
-  const income = rich.compositions.income
-  const opex = income.find((n) => n.code === 'OPERATING_EXPENSES')
-  assert.ok(opex && opex.children.length >= 2, '营业费用 must keep its children')
-  for (const c of opex.cells) {
-    if (c.value == null) continue
-    // 600519 reports 营业费用 only through its breakdown in some quarters.
-    const parts = opex.children.map((k) => k.cells[opex.cells.indexOf(c)].value).filter((v) => v != null)
-    assert.ok(parts.length > 0)
-    assert.ok(Math.abs(parts.reduce((a, b) => a + b, 0) - c.value) < 0.01, '营业费用 must equal the sum of its children')
+test('a parent metric with no direct value is the sum of its children', () => {
+  // Synthesised rows keep this test offline: 营业费用 is disclosed only through
+  // its breakdown, so the tree must reconstruct the parent from the children.
+  const config = loadConfig({ home: tempHome() })
+  const row = (code, period, value) => ({
+    metric_code: code,
+    fiscal_period: period,
+    period_type: 'SINGLE_Q',
+    value,
+    source: 'FUTU_API'
+  })
+  const rows = [
+    row('SELLING_EXPENSE', '2025Q1', 10),
+    row('SELLING_EXPENSE', '2025Q2', 20),
+    row('GA_EXPENSE', '2025Q1', 20),
+    row('GA_EXPENSE', '2025Q2', 40),
+    row('RD_EXPENSE', '2025Q1', 30),
+    row('RD_EXPENSE', '2025Q2', 60),
+    row('REVENUE', '2025Q1', 1000),
+    row('REVENUE', '2025Q2', 1200)
+  ]
+  const index = new Map()
+  for (const r of rows) {
+    const key = r.metric_code + '|' + r.fiscal_period
+    if (!index.has(key)) index.set(key, [])
+    index.get(key).push(r)
   }
-  // NET_INCOME keeps the reported total (a direct value), not the 归母 child sum.
-  const ni = income.find((n) => n.code === 'NET_INCOME')
-  const np = ni.children.find((k) => k.code === 'NET_INCOME_PARENT')
-  if (ni.cells[0].value != null && np.cells[0].value != null) assert.notEqual(ni.cells[0].value, np.cells[0].value)
-  // The tree stays finite: every descendant appears once.
-  const codes = income.map((n) => n.code)
+  const tree = compositionTree(config, index, ['2025Q1', '2025Q2'], 'SINGLE_Q', 'REVENUE', ['income', 'derived'])
+  const opex = tree.find((n) => n.code === 'OPERATING_EXPENSES')
+  assert.ok(opex && opex.children.length >= 2, '营业费用 must keep its children')
+  assert.deepEqual(
+    opex.cells.map((c) => c.value),
+    [60, 120],
+    '营业费用 must equal the sum of its children'
+  )
+  // The tree stays finite: every top-level code appears once.
+  const codes = tree.map((n) => n.code)
   assert.equal(new Set(codes).size, codes.length)
 })
 
-test('segment composition derives 毛利率 / EBITA利润率 with a pp YoY', async () => {
-  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+test('a reported parent keeps its own value instead of the child sum', () => {
+  const config = loadConfig({ home: tempHome() })
+  const row = (code, period, value) => ({
+    metric_code: code,
+    fiscal_period: period,
+    period_type: 'SINGLE_Q',
+    value,
+    source: 'FUTU_API'
+  })
+  // NET_INCOME is reported directly and the 归母 line differs, so the parent must
+  // keep the reported total rather than re-summing the child.
+  const rows = [
+    row('NET_INCOME', '2025Q1', 100),
+    row('NET_INCOME_PARENT', '2025Q1', 80),
+    row('REVENUE', '2025Q1', 1000)
+  ]
+  const index = new Map()
+  for (const r of rows) {
+    const key = r.metric_code + '|' + r.fiscal_period
+    if (!index.has(key)) index.set(key, [])
+    index.get(key).push(r)
+  }
+  const tree = compositionTree(config, index, ['2025Q1'], 'SINGLE_Q', 'REVENUE', ['income', 'derived'])
+  const ni = tree.find((n) => n.code === 'NET_INCOME')
+  assert.equal(ni.cells[0].value, 100)
+  assert.equal(ni.children.find((k) => k.code === 'NET_INCOME_PARENT').cells[0].value, 80)
+})
+
+test('segment composition derives 毛利率 / EBITA利润率 with a pp YoY', async (t) => {
+  const home = requireDataHome(t)
+  if (!home) return
+  const config = loadConfig({ home })
   const qq = await buildRichProfile(config, '00700', { quarters: 8 })
   const seg = qq.segmentComposition
   assert.ok(seg.marginCodes.includes('GROSS_MARGIN'), '00700 has 毛利 -> 毛利率')
@@ -218,7 +338,10 @@ test('segment composition derives 毛利率 / EBITA利润率 with a pp YoY', asy
     if (gm.values[i] == null) continue
     assert.ok(Math.abs(gm.values[i] - (gp.values[i] / rev.values[i]) * 100) < 0.01, 'margin must equal 毛利/收入')
   }
-  assert.ok(gm.yoys.some((y) => y != null), '毛利率 must carry a pp YoY')
+  assert.ok(
+    gm.yoys.some((y) => y != null),
+    '毛利率 must carry a pp YoY'
+  )
   // BABA reports 调整后EBITA per segment -> EBITA利润率.
   const baba = await buildRichProfile(config, 'BABA', { quarters: 8 })
   assert.ok(baba.segmentComposition.marginCodes.includes('EBITA_MARGIN'))
@@ -241,7 +364,15 @@ test('segment composition derives 毛利率 / EBITA利润率 with a pp YoY', asy
 
 test('section controls expose quarter ranges and force builds', () => {
   const html = renderInteractivePage(null, 't')
-  for (const token of ['1个季度', '4个季度', '8个季度', '16个季度', '强制构建', 'force=1']) {
+  // The quarter control is a number input with −/+ steppers, and the force flag
+  // is assembled at request time, so assert the control markup rather than text.
+  for (const token of [
+    'id="rangeQ"',
+    'data-step-target="rangeQ"',
+    'type="number"',
+    '强制构建',
+    "'&force='+(force?'1':'0')"
+  ]) {
     assert.ok(html.includes(token), token + ' missing from the page')
   }
 })

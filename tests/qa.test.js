@@ -1,4 +1,3 @@
-
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -28,8 +27,10 @@ test('filing QA finds and cites snippets from a local HTML filing', async () => 
   const config = loadConfig({ home })
   const dir = path.join(config.paths.reports, '00700')
   fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, '00700_2025-03-31_ANNUAL.html'),
-    '<html><body><p>Share buyback during FY2025: 12,345 million HKD repurchased.</p><p>Revenue 600,000 million.</p></body></html>')
+  fs.writeFileSync(
+    path.join(dir, '00700_2025-03-31_ANNUAL.html'),
+    '<html><body><p>Share buyback during FY2025: 12,345 million HKD repurchased.</p><p>Revenue 600,000 million.</p></body></html>'
+  )
   const result = await filingQa(config, '00700 2025 回购了多少？', { ticker: '00700' })
   assert.equal(result.found, true)
   assert.ok(result.citations.includes('C1'))

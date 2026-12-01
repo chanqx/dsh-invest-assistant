@@ -6,7 +6,13 @@ import path from 'node:path'
 import { loadConfig } from '../lib/infra/base/config.js'
 import { createStore } from '../lib/infra/db/store.js'
 import { parseDividendPerShare } from '../lib/infra/futu/corporateActions.js'
-import { build, forceBuild, normalizeActionDate, query, rowsFromCorporateActions } from '../lib/domain/shareholderReturn/service.js'
+import {
+  build,
+  forceBuild,
+  normalizeActionDate,
+  query,
+  rowsFromCorporateActions
+} from '../lib/domain/shareholderReturn/service.js'
 
 function tempConfig() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'shr-'))
@@ -24,13 +30,13 @@ function payload() {
       { statement: '末期息 5.3 港元', ex_date: '2025/06/10', pub_date: '2025/05/20' },
       { statement: '中期息 2.7 港元', ex_date: '2025/09/11', pub_date: '2025/08/21' },
       // In-kind distribution carries no cash and must be skipped.
-      { statement: '每10股获发1股美团', ex_date: '2025/09/11' },
+      { statement: '每10股获发1股美团', ex_date: '2025/09/11' }
     ],
     buybacks: [
       { buy_back_money: 3_000_000_000, end_date_str: '2025/05/30' },
-      { buy_back_money: 1_000_000_000, end_date_str: '2025/06/15' },
+      { buy_back_money: 1_000_000_000, end_date_str: '2025/06/15' }
     ],
-    path: '/tmp/00700_corporate_actions.json',
+    path: '/tmp/00700_corporate_actions.json'
   }
 }
 
@@ -76,7 +82,10 @@ test('shareholderReturn: build writes quarterly FUTU_API rows and skips when sto
     let called = false
     const second = await build(config, '00700', {
       store,
-      fetcher: async () => { called = true; return payload() },
+      fetcher: async () => {
+        called = true
+        return payload()
+      }
     })
     assert.equal(second.skipped, true)
     assert.equal(called, false)
@@ -92,7 +101,12 @@ test('shareholderReturn: an empty buy-back half never takes the dividends down',
     // to fail outright; a market simply having none must degrade the same way).
     const out = await build(config, '00700', {
       store,
-      fetcher: async () => ({ issuedShares: 10_000_000_000, dividends: payload().dividends, buybacks: [], path: '/tmp/ca.json' }),
+      fetcher: async () => ({
+        issuedShares: 10_000_000_000,
+        dividends: payload().dividends,
+        buybacks: [],
+        path: '/tmp/ca.json'
+      })
     })
     assert.equal(out.parts.dividends.success, true)
     assert.equal(out.parts.buybacks.success, false)
@@ -119,14 +133,17 @@ test('shareholderReturn: the window is counted in quarters, not years', async ()
           { statement: '末期息 5.3 港元', ex_date: '2024/06/10' },
           { statement: '中期息 2.7 港元', ex_date: '2024/09/11' },
           { statement: '末期息 5.3 港元', ex_date: '2025/06/10' },
-          { statement: '中期息 2.7 港元', ex_date: '2025/09/11' },
+          { statement: '中期息 2.7 港元', ex_date: '2025/09/11' }
         ],
         buybacks: [],
-        path: '/tmp/ca.json',
-      }),
+        path: '/tmp/ca.json'
+      })
     })
     assert.equal(out.quarters, 2)
-    assert.deepEqual(out.rows.map((r) => r.period), ['2025Q3', '2025Q2'])
+    assert.deepEqual(
+      out.rows.map((r) => r.period),
+      ['2025Q3', '2025Q2']
+    )
     // Everything fetched is still stored; only the returned window is trimmed.
     assert.equal(store.listMetricValues('00700', { metricCodes: ['DIVIDENDS_PAID'] }).length, 4)
   } finally {
@@ -139,13 +156,20 @@ test('shareholderReturn: forceBuild refetches and retires legacy annual rows', a
   try {
     // Legacy annual row produced by the old cash-flow extraction.
     store.upsertMetricValue('00700', {
-      fiscal_period: 'FY2025', period_type: 'FY', metric_code: 'DIVIDENDS_PAID',
-      value: 39907, source: 'KEYWORD', unit: 'million',
+      fiscal_period: 'FY2025',
+      period_type: 'FY',
+      metric_code: 'DIVIDENDS_PAID',
+      value: 39907,
+      source: 'KEYWORD',
+      unit: 'million'
     })
     const out = await forceBuild(config, '00700', { store, fetcher: async () => payload() })
     assert.equal(out.success, true)
     const remaining = store.listMetricValues('00700', { metricCodes: ['DIVIDENDS_PAID'] })
-    assert.ok(remaining.every((r) => r.source !== 'KEYWORD'), 'legacy annual rows must be retired')
+    assert.ok(
+      remaining.every((r) => r.source !== 'KEYWORD'),
+      'legacy annual rows must be retired'
+    )
     assert.ok(remaining.some((r) => r.fiscal_period === '2025Q2'))
   } finally {
     close()
@@ -156,8 +180,12 @@ test('shareholderReturn: query is a pure read and never fetches', () => {
   const { config, store, close } = tempConfig()
   try {
     store.upsertMetricValue('00700', {
-      fiscal_period: '2025Q2', period_type: 'SINGLE_Q', metric_code: 'DIVIDENDS_PAID',
-      value: 100, source: 'FUTU_API', unit: 'million',
+      fiscal_period: '2025Q2',
+      period_type: 'SINGLE_Q',
+      metric_code: 'DIVIDENDS_PAID',
+      value: 100,
+      source: 'FUTU_API',
+      unit: 'million'
     })
     const out = query(config, '00700', { store })
     assert.equal(out.stored, true)
@@ -175,12 +203,18 @@ test('shareholderReturn: a fetcher failure degrades without wiping stored rows',
   const { config, store, close } = tempConfig()
   try {
     store.upsertMetricValue('00700', {
-      fiscal_period: '2025Q2', period_type: 'SINGLE_Q', metric_code: 'DIVIDENDS_PAID',
-      value: 100, source: 'FUTU_API', unit: 'million',
+      fiscal_period: '2025Q2',
+      period_type: 'SINGLE_Q',
+      metric_code: 'DIVIDENDS_PAID',
+      value: 100,
+      source: 'FUTU_API',
+      unit: 'million'
     })
     const out = await forceBuild(config, '00700', {
       store,
-      fetcher: async () => { throw new Error('opend unreachable') },
+      fetcher: async () => {
+        throw new Error('opend unreachable')
+      }
     })
     assert.equal(out.success, false)
     assert.match(out.message, /股东回报构建失败/)

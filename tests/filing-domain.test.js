@@ -21,14 +21,25 @@ function seedFilings(home, ticker, names) {
 
 test('filing: query lists local files newest first and never downloads', () => {
   const home = tempHome()
-  const config = seedFilings(home, '00700', ['EM_20240401_100.pdf', 'EM_20260401_300.pdf', 'EM_20250401_200.txt', 'notes.md'])
+  const config = seedFilings(home, '00700', [
+    'EM_20240401_100.pdf',
+    'EM_20260401_300.pdf',
+    'EM_20250401_200.txt',
+    'notes.md'
+  ])
 
   const result = query(config, '00700')
   assert.equal(result.ticker, '00700')
   assert.equal(result.market, 'HK')
   assert.equal(result.fileCount, 3, '.md files are not filings')
-  assert.deepEqual(result.files.map((f) => f.name), ['EM_20260401_300.pdf', 'EM_20250401_200.txt', 'EM_20240401_100.pdf'])
-  assert.deepEqual(result.files.map((f) => f.period), ['2026Q2', '2025Q2', '2024Q2'])
+  assert.deepEqual(
+    result.files.map((f) => f.name),
+    ['EM_20260401_300.pdf', 'EM_20250401_200.txt', 'EM_20240401_100.pdf']
+  )
+  assert.deepEqual(
+    result.files.map((f) => f.period),
+    ['2026Q2', '2025Q2', '2024Q2']
+  )
 })
 
 test('filing: query reports an empty directory instead of throwing', () => {
@@ -49,7 +60,7 @@ test('filing: download only downloads — statement build belongs to L2', async 
     fetcher: async () => {
       calls += 1
       return { ticker: '00700', success: true, message: '下载了 2 份财报', warnings: [], fileCount: 2 }
-    },
+    }
   })
   assert.equal(calls, 1)
   assert.equal(report.success, true)
@@ -59,7 +70,11 @@ test('filing: download only downloads — statement build belongs to L2', async 
 test('filing: ensure reuses local files and downloads only when absent', async () => {
   const home = tempHome()
   const config = seedFilings(home, '00700', ['EM_20260401_300.pdf'])
-  const reused = await ensure(config, '00700', { fetcher: async () => { throw new Error('must not download') } })
+  const reused = await ensure(config, '00700', {
+    fetcher: async () => {
+      throw new Error('must not download')
+    }
+  })
   assert.equal(reused.downloaded, false)
   assert.equal(reused.fileCount, 1)
 
@@ -68,7 +83,7 @@ test('filing: ensure reuses local files and downloads only when absent', async (
     fetcher: async () => {
       calls += 1
       return { ticker: 'BABA', success: true, message: '下载完成', warnings: [], fileCount: 1 }
-    },
+    }
   })
   assert.equal(calls, 1)
   assert.equal(fetched.downloaded, true)

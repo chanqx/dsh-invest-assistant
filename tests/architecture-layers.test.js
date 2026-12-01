@@ -7,7 +7,12 @@ const LIB = path.join(import.meta.dirname, '..', 'lib')
 // Higher number = deeper layer. A module may import its own layer, anything
 // deeper, and never anything above it — that is what keeps the split honest.
 const RANK = { infra: 4, domain: 3, application: 2, interaction: 1 }
-const LAYER_LABEL = { infra: 'L4 infra', domain: 'L3 domain', application: 'L2 application', interaction: 'L1 interaction' }
+const LAYER_LABEL = {
+  infra: 'L4 infra',
+  domain: 'L3 domain',
+  application: 'L2 application',
+  interaction: 'L1 interaction'
+}
 
 function jsFiles(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -24,7 +29,7 @@ function specifiers(source) {
   const patterns = [
     /(?:^|\n)\s*(?:import|export)[^'"\n]*?from\s*['"]([^'"]+)['"]/g,
     /(?:^|\n)\s*import\s*['"]([^'"]+)['"]/g,
-    /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g,
+    /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g
   ]
   for (const re of patterns) {
     for (const match of source.matchAll(re)) found.push(match[1])
@@ -50,7 +55,9 @@ test('architecture: modules only depend downwards through the four layers', () =
       const other = layerOf(target)
       if (!other) continue
       if (RANK[other] < RANK[own]) {
-        violations.push(`${path.relative(LIB, file)} (${LAYER_LABEL[own]}) -> ${path.relative(LIB, target)} (${LAYER_LABEL[other]})`)
+        violations.push(
+          `${path.relative(LIB, file)} (${LAYER_LABEL[own]}) -> ${path.relative(LIB, target)} (${LAYER_LABEL[other]})`
+        )
       }
     }
   }
@@ -58,22 +65,78 @@ test('architecture: modules only depend downwards through the four layers', () =
 })
 
 test('architecture: lib only contains the four layers', () => {
-  const dirs = fs.readdirSync(LIB, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()
+  const dirs = fs
+    .readdirSync(LIB, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort()
   assert.deepEqual(dirs, ['application', 'domain', 'infra', 'interaction'])
 })
 
-test('architecture: every domain service exposes query / build / forceBuild', async () => {
-  for (const name of ['statement', 'shareholderReturn', 'segment', 'keywordMetrics']) {
-    const mod = await import('../lib/domain/' + name + '/service.js')
-    for (const hook of ['query', 'build', 'forceBuild']) {
-      assert.equal(typeof mod[hook], 'function', name + '.' + hook + ' must be a function')
+/**
+ * Domain services and the lifecycle role each export plays.
+ * - query      read stored data only, never fetch or extract;
+ * - build      fill what is missing, reusing local data when it is enough;
+ * - forceBuild rebuild unconditionally.
+ * Domains that do not own a stored dataset declare only the roles they have:
+ * filing keeps the `ensure` name (files on disk, not rows) and filingQa is a
+ * retrieval-only service. A new directory under lib/domain/ must be added here
+ * — that is the point of this table.
+ */
+const DOMAIN_SERVICES = {
+  statement: { module: 'statement/service.js', roles: { query: 'query', build: 'build', forceBuild: 'forceBuild' } },
+  shareholderReturn: {
+    module: 'shareholderReturn/service.js',
+    roles: { query: 'query', build: 'build', forceBuild: 'forceBuild' }
+  },
+  segment: { module: 'segment/service.js', roles: { query: 'query', build: 'build', forceBuild: 'forceBuild' } },
+  keywordMetrics: {
+    module: 'keywordMetrics/service.js',
+    roles: { query: 'query', build: 'build', forceBuild: 'forceBuild' }
+  },
+  filing: { module: 'filing/service.js', roles: { query: 'query', build: 'ensure' } },
+  filingQa: { module: 'filingQa/service.js', roles: { query: 'filingQa' } }
+}
+/** Domains that own a stored dataset and therefore owe the full lifecycle. */
+const LIFECYCLE_DOMAINS = ['statement', 'shareholderReturn', 'segment', 'keywordMetrics']
+const REQUIRED_ROLES = ['query', 'build', 'forceBuild']
+
+test('architecture: every domain directory declares its lifecycle roles', () => {
+  const dirs = fs
+    .readdirSync(path.join(LIB, 'domain'), { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort()
+  assert.deepEqual(
+    dirs,
+    Object.keys(DOMAIN_SERVICES).sort(),
+    'a new directory under lib/domain/ must be declared in DOMAIN_SERVICES'
+  )
+})
+
+test('architecture: declared roles map to real exports', async () => {
+  for (const [name, spec] of Object.entries(DOMAIN_SERVICES)) {
+    const mod = await import('../lib/domain/' + spec.module)
+    for (const [role, exported] of Object.entries(spec.roles)) {
+      assert.equal(
+        typeof mod[exported],
+        'function',
+        `${name}: role "${role}" is named ${exported}, which must be a function`
+      )
     }
   }
-  const filing = await import('../lib/domain/filing/service.js')
-  assert.equal(typeof filing.query, 'function')
-  assert.equal(typeof filing.download, 'function')
-  const qa = await import('../lib/domain/filingQa/service.js')
-  assert.equal(typeof qa.filingQa, 'function')
+  assert.equal(typeof (await import('../lib/domain/filing/service.js')).download, 'function')
+})
+
+test('architecture: data-bearing domains implement the full lifecycle', () => {
+  for (const name of LIFECYCLE_DOMAINS) {
+    for (const role of REQUIRED_ROLES) {
+      assert.ok(
+        DOMAIN_SERVICES[name]?.roles?.[role],
+        name + ' owns a stored dataset, so it must map role "' + role + '"'
+      )
+    }
+  }
 })
 
 test('architecture: storage implementation is reachable only through createStore', async () => {

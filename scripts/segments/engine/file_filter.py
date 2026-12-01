@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
 """财报文件过滤器：遍历 workspace/portfolio/<TICKER>/filings/，返回候选报告文件。
+
+仅在调用方未显式指定文件列表时使用；本插件（dsh-invest-assistant）总是显式传
+`--files`，其财报目录是 <workspace>/financial_reports/<TICKER>/。
+
 - HK/CN 市场 → PDF 文件
 - US 市场 → SEC 主 HTML 文件（10-K/10-Q 主文档，6-K/20-F 走 ex99-1）
 """
@@ -63,16 +67,20 @@ class FilterDiagnostics:
 
     def summarize(self) -> str:
         lines: list[str] = []
+        hint = (
+            f"（插件场景下财报在 financial_reports/{self.ticker}/，请用 --files 显式指定；"
+            f"或让 --workspace 指向包含 portfolio/{self.ticker}/filings/ 的目录。）"
+        )
         if not self.filings_dir_exists:
             lines.append(
                 f"未找到 {self.ticker} 的财报目录（workspace/portfolio/{self.ticker}/filings/ 不存在）。"
-                f"请先用 futu-filing skill 下载该公司的财报。"
+                f"{hint}"
             )
             return "\n".join(lines)
         if not self.selected and self.total_filing_dirs == 0:
             lines.append(
                 f"{self.ticker} 的财报目录为空（workspace/portfolio/{self.ticker}/filings/ 下没有子目录）。"
-                f"请先用 futu-filing skill 下载财报。"
+                f"{hint}"
             )
             return "\n".join(lines)
         if not self.selected:

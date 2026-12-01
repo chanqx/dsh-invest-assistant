@@ -24,7 +24,7 @@ test('segment extraction writes a per-ticker override and loadExtractionConfig s
   const written = set(config, {
     section: 'segment-extraction',
     ticker: '00700',
-    value: { segments: [{ segmentCode: 'NEW', segmentName: '新分部', aliases: ['新分部'] }] },
+    value: { segments: [{ segmentCode: 'NEW', segmentName: '新分部', aliases: ['新分部'] }] }
   })
   assert.equal(written.ok, true)
   assert.equal(written.source, 'user')
@@ -32,19 +32,29 @@ test('segment extraction writes a per-ticker override and loadExtractionConfig s
   assert.ok(fs.existsSync(file))
   const stored = JSON.parse(fs.readFileSync(file, 'utf8'))
   assert.equal(stored.companyCode, '00700')
-  assert.deepEqual(stored.segments.map((s) => s.segmentCode), ['NEW'])
+  assert.deepEqual(
+    stored.segments.map((s) => s.segmentCode),
+    ['NEW']
+  )
 
   // loadExtractionConfig (the read path the segment domain uses) returns the override.
   const { loadExtractionConfig } = await import('../lib/infra/base/config.js')
   const effective = loadExtractionConfig(config, '00700')
-  assert.deepEqual(effective.segments.map((s) => s.segmentCode), ['NEW'])
+  assert.deepEqual(
+    effective.segments.map((s) => s.segmentCode),
+    ['NEW']
+  )
   assert.equal(effective.companyName, '腾讯控股', 'bundle metadata is preserved by the merge')
 })
 
 test('reset removes the override and reverts to the bundle value', () => {
   const home = tempHome()
   const config = loadConfig({ home })
-  set(config, { section: 'segment-extraction', ticker: '00700', value: { segments: [{ segmentCode: 'X', segmentName: 'x' }] } })
+  set(config, {
+    section: 'segment-extraction',
+    ticker: '00700',
+    value: { segments: [{ segmentCode: 'X', segmentName: 'x' }] }
+  })
   assert.equal(get(config, { section: 'segment-extraction', ticker: '00700' }).source, 'user')
   const after = reset(config, { section: 'segment-extraction', ticker: '00700' })
   assert.equal(after.removed, true)
@@ -62,7 +72,10 @@ test('summary lists every writable section with its effective source', () => {
   const config = loadConfig({ home: tempHome() })
   const info = summary(config, { ticker: '00700' })
   assert.equal(info.ok, true)
-  assert.deepEqual(info.sections.map((s) => s.section), ['segment-extraction'])
+  assert.deepEqual(
+    info.sections.map((s) => s.section),
+    ['segment-extraction']
+  )
   assert.ok(info.sections.every((s) => s.source === 'bundle'))
 })
 

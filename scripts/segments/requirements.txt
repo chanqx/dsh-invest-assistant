@@ -1,10 +1,22 @@
-openpyxl>=3.1.0
-# HTML segment extraction (Stage 1 Python engine)
+# 分组财务提取引擎的 Python 依赖。
+#
+# 插件自身只调用 extract_segments.py 的 JSON 输出，所需的最小集合是：
+#   beautifulsoup4 + lxml（HTML 财报）+ 至少一个 PDF 后端（pdfplumber 推荐）
+# 插件的 invest_env_check 会自动准备 pdfplumber / pypdf，无需手工装。
+
+# HTML 分部提取
 beautifulsoup4>=4.12
 lxml
+
 # PDF 提取后端 —— 至少装一个（推荐两个都装，让脚本自动取最优结果并去重）
 pdfplumber>=0.11.0
 # camelot-py 需要 Ghostscript 作为外部依赖（lattice 模式渲染表格用），
 # 在 Windows 上请额外安装 Ghostscript（gswin64c.exe 必须在 PATH 里）。
 # 安装：pip install "camelot-py[base]"
 camelot-py[base]>=0.11.0
+
+# --- 可选：Excel 导出 ---
+# 只有用 `extract_segments.py --excel` / `generate_segment_excel.py` 时才需要；
+# 插件本身从不传 --excel，所以默认不装。
+# 安装：pip install openpyxl
+# openpyxl>=3.1.0

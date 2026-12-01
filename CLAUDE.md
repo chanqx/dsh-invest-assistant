@@ -73,8 +73,9 @@ dsh plugin --profile web add ../dsh-invest-assistant
 # 打包分发
 npm pack                                # 生成 dsh-invest-assistant-<version>.tgz
 
-# 全量测试（等价 node --test tests/）
+# 全量测试（等价 npm test；Node 24 下必须用通配符，目录不是有效入口）
 npm test
+npm run test:py                                          # Python 侧车回归测试（标准库 unittest）
 node --test tests/util.test.js tests/mapper.test.js    # 单文件 / 子集
 
 # CLI（每个命令输出单个 JSON 到 stdout；退出码 0 成功 / 1 失败 / 2 无数据或参数错误）
@@ -131,7 +132,7 @@ Web 路由由插件自带的 HTTP 服务提供，端口固定在 `config/web.jso
 ### 6.1 语言与语法
 
 - ESM（`import`/`export`），`.js` 后缀必须写全（`'./x.js'`），Node 标准库优先（`node:fs`、`node:path` 前缀）。
-- 缩进 2 空格，无分号，单引号（现有代码风格，保持一致）；`.editorconfig`/`.prettierrc` 未提供，**以周边文件为准**，不要引入 formatter 大改。
+- 缩进 2 空格，无分号，单引号，行宽 120；以周边文件为准，不要引入 formatter 大改。
 - 每个模块顶部写 JSDoc 块说明职责与层次（`@module lib/domain/statement`）。
 
 ### 6.2 结构与错误处理
@@ -160,7 +161,7 @@ Web 路由由插件自带的 HTTP 服务提供，端口固定在 `config/web.jso
 ### 7.1 提交前必做
 
 1. `npm test` 全绿（尤其 `tests/architecture-layers.test.js` 不得因新 import 破防）。
-2. 改了对外行为 → 同步 `README.md`、`skills/invest-assistant/SKILL.md`（工具表 / 工作流）、`locale/*.json`（如涉及）。
+2. 改了对外行为 → 同步 `README.md`、`skills/invest-assistant/SKILL.md`（工具表 / 工作流）。
 3. 改了 `package.json` 的 `files` → 用 `npm pack --dry-run` 确认 `scripts/`、`config/`、`lib/` 仍在包内，`tests/`、`__pycache__`、`.idea/` 不在包内。
 4. 版本号改动遵循 `0.x.y` 递增（当前 0.7.0）；`engines.dsh` 保持 `>=0.2.0 <0.3.0`，除非确实升宿主契约。
 
@@ -175,7 +176,7 @@ Web 路由由插件自带的 HTTP 服务提供，端口固定在 `config/web.jso
 | 新可调参数 | `config/*.json` + `lib/infra/base/config.js` 的 `DEFAULTS` |
 | 新指标 | `config/metric-catalog.json` + `config/field-mapping.json`（如来自上游字段） |
 | 新分部规则 | `config/extraction/<TICKER>.json`（**禁止**在 JS 里硬编码分部名） |
-| 新表 / 列 | `lib/infra/db/sqlite.js` DDL + `sdd/schema.md` + 迁移 |
+| 新表 / 列 | `lib/infra/db/schema.js`（唯一来源：一份声明同时生成两种方言）+ 迁移 |
 | 新视图 | `lib/interaction/view/` 纯渲染函数，由 `api/webApi.js` 组合调用 |
 
 ### 7.3 硬性禁止

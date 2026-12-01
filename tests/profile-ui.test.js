@@ -1,20 +1,43 @@
-﻿import test from 'node:test'
+import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import { renderInteractivePage } from '../lib/interaction/view/interactiveHtml.js'
 import { loadConfig } from '../lib/infra/base/config.js'
 import { buildRichProfile } from '../lib/application/profileData.js'
+import { tempHome, requireDataHome } from './helpers/workspace.js'
 
 function clientScope() {
   const html = renderInteractivePage(null, 't')
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
   let main = scripts[scripts.length - 1]
-  main += '\n;globalThis.__T={pkey,ascBy,ppTag,compBase,returnsTree,segmentTree,setRich:(v)=>{S.rich=v},setN:(v)=>{N=v},setComp:(v)=>{S.comp=v}};'
+  main +=
+    '\n;globalThis.__T={pkey,ascBy,ppTag,compBase,returnsTree,segmentTree,setRich:(v)=>{S.rich=v},setN:(v)=>{N=v},setComp:(v)=>{S.comp=v}};'
   const noop = () => {}
-  const el = () => ({ style: {}, classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, addEventListener: noop, innerHTML: '', textContent: '', value: '', querySelector: () => null, dataset: {} })
-  const document = { querySelector: () => el(), getElementById: () => el(), querySelectorAll: () => [], addEventListener: noop }
-  const ctx = { document, window: { addEventListener: noop }, location: { protocol: 'http:', origin: 'http://x' }, fetch: noop, console, setTimeout }
+  const el = () => ({
+    style: {},
+    classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+    addEventListener: noop,
+    innerHTML: '',
+    textContent: '',
+    value: '',
+    querySelector: () => null,
+    dataset: {}
+  })
+  const document = {
+    querySelector: () => el(),
+    getElementById: () => el(),
+    querySelectorAll: () => [],
+    addEventListener: noop
+  }
+  const ctx = {
+    document,
+    window: { addEventListener: noop },
+    location: { protocol: 'http:', origin: 'http://x' },
+    fetch: noop,
+    console,
+    setTimeout
+  }
   ctx.globalThis = ctx
   vm.createContext(ctx)
   new vm.Script(main).runInContext(ctx)
@@ -32,7 +55,8 @@ test('trend x-axis is chronological oldest -> newest', () => {
 test('ratio metrics use percentage-point YoY (never 0%)', () => {
   const T = clientScope()
   const tag = T.ppTag(-0.65)
-  assert.match(tag, /0\.65pp/)
+  // Ratio metrics move in percentage points, rendered as `pt` (not `%`).
+  assert.match(tag, /0\.65pt/)
   assert.match(tag, /down/)
   assert.equal(T.ppTag(null), '<span class="yoy none">同比 —</span>')
 })
@@ -48,8 +72,10 @@ test('composition group routing keeps statement scopes separate', () => {
   assert.equal(T.compBase('REVENUE'), 'income')
 })
 
-test('composition trees respect statement scoping', async () => {
-  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+test('composition trees respect statement scoping', async (t) => {
+  const home = requireDataHome(t)
+  if (!home) return
+  const config = loadConfig({ home })
   const rich = await buildRichProfile(config, '00700', { quarters: 16 })
   assert.ok(rich.ok, 'profile must build')
   const incomeCodes = rich.compositions.income.map((n) => n.code)
@@ -67,8 +93,10 @@ test('composition trees respect statement scoping', async () => {
   assert.ok(balanceCodes.length > 0)
 })
 
-test('segment cards expose top-level segments only', async () => {
-  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+test('segment cards expose top-level segments only', async (t) => {
+  const home = requireDataHome(t)
+  if (!home) return
+  const config = loadConfig({ home })
   const rich = await buildRichProfile(config, 'BABA', { quarters: 16 })
   assert.ok(rich.ok)
   const codes = rich.segmentCards.map((c) => c.segmentCode)
@@ -83,12 +111,35 @@ function clientPage() {
   const html = renderInteractivePage(null, 't')
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
   let main = scripts[scripts.length - 1]
-  main += '\n;globalThis.__T={setData:(v)=>{S.data=v},setEmpty:(v)=>{S.empty=v},setRich:(v)=>{S.rich=v},setN:(v)=>{N=v},normalize,render,dash:()=>$("#dashboard").innerHTML};'
+  main +=
+    '\n;globalThis.__T={setData:(v)=>{S.data=v},setEmpty:(v)=>{S.empty=v},setRich:(v)=>{S.rich=v},setN:(v)=>{N=v},normalize,render,dash:()=>$("#dashboard").innerHTML};'
   const noop = () => {}
   const els = {}
-  const el = (id) => (els[id] = els[id] || { style: {}, classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, addEventListener: noop, innerHTML: '', textContent: '', value: '', querySelector: () => null, dataset: {} })
-  const document = { querySelector: (s) => el(s), getElementById: (id) => el(id), querySelectorAll: () => [], addEventListener: noop }
-  const ctx = { document, window: { addEventListener: noop }, location: { protocol: 'http:', origin: 'http://x' }, fetch: noop, console, setTimeout }
+  const el = (id) =>
+    (els[id] = els[id] || {
+      style: {},
+      classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+      addEventListener: noop,
+      innerHTML: '',
+      textContent: '',
+      value: '',
+      querySelector: () => null,
+      dataset: {}
+    })
+  const document = {
+    querySelector: (s) => el(s),
+    getElementById: (id) => el(id),
+    querySelectorAll: () => [],
+    addEventListener: noop
+  }
+  const ctx = {
+    document,
+    window: { addEventListener: noop },
+    location: { protocol: 'http:', origin: 'http://x' },
+    fetch: noop,
+    console,
+    setTimeout
+  }
   ctx.globalThis = ctx
   vm.createContext(ctx)
   new vm.Script(main).runInContext(ctx)
@@ -96,12 +147,13 @@ function clientPage() {
 }
 
 test('a ticker without local data still renders all panels with build buttons', async () => {
-  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+  // A fresh workspace has no ingested rows; an unknown ticker is therefore empty.
+  const config = loadConfig({ home: tempHome() })
   const rich = await buildRichProfile(config, '03690', { quarters: 16, emptyOnMissing: true })
   assert.equal(rich.ok, true)
   assert.equal(rich.empty, true)
   assert.deepEqual(rich.periods, [])
-  assert.deepEqual(rich.compositions, { income: [], balance: [], cashflow: [] })
+  assert.deepEqual(rich.compositions, { income: [], balance: [], cashflow: [], cashflowAnnual: [] })
   const T = clientPage()
   T.setRich(rich)
   T.setData(rich.profile)
@@ -111,18 +163,31 @@ test('a ticker without local data still renders all panels with build buttons', 
   for (const title of ['收入和利润', '业务分部', '股东回报', '自由现金流']) {
     assert.ok(dash.includes(title), title + ' panel must render')
   }
-  for (const id of ['incomeBuildBtn', 'incomeForceBtn', 'segBuildBtn', 'segForceBtn', 'retBuildBtn', 'retForceBtn', 'cashBuildBtn', 'cashForceBtn']) {
+  for (const id of [
+    'incomeBuildBtn',
+    'incomeForceBtn',
+    'segBuildBtn',
+    'segForceBtn',
+    'retBuildBtn',
+    'retForceBtn',
+    'cashBuildBtn',
+    'cashForceBtn'
+  ]) {
     assert.ok(dash.includes('id="' + id + '"'), id + ' must render on an empty dossier')
   }
 })
 
-test('shareholder-return series are annual and oldest -> newest', async () => {
-  const config = loadConfig({ home: process.env.INVEST_ASSISTANT_HOME || '../invest-assistant-workspace' })
+test('shareholder-return series are quarterly and oldest -> newest', async (t) => {
+  const home = requireDataHome(t)
+  if (!home) return
+  const config = loadConfig({ home })
   const rich = await buildRichProfile(config, '00700', { quarters: 16 })
   const buyback = rich.returns.find((r) => r.code === 'buyback')
   assert.ok(buyback)
   const periods = buyback.series.map((s) => s.period)
-  assert.ok(periods.every((p) => /^FY\d{4}$/.test(p)))
+  // Corporate actions are resolved one accumulated value per quarter, so the
+  // series is quarterly (a legacy FY row keeps its own label).
+  assert.ok(periods.every((p) => /^\d{4}Q[1-4]$/.test(p) || /^FY\d{4}$/.test(p)))
   assert.deepEqual(periods, [...periods].sort())
-  assert.ok(periods.length <= 8)
+  assert.ok(periods.length <= 16)
 })

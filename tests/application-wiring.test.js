@@ -4,16 +4,24 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { loadConfig } from '../lib/infra/base/config.js'
-import { annualizeReturns, returnRowsFromSeries, returnsFromStore, persistDerived } from '../lib/infra/db/derivePersist.js'
+import {
+  annualizeReturns,
+  returnRowsFromSeries,
+  returnsFromStore,
+  persistDerived
+} from '../lib/infra/db/derivePersist.js'
 import { ensureData, ensureMetricCoverage, ensureSegmentData, refreshAll } from '../lib/application/orchestrator.js'
-import { Store } from '../lib/infra/db/store.js'
+import { SqliteStore } from '../lib/infra/db/store.js'
 
 test('derivePersist: returns round-trip through the store', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-'))
   const cfg = loadConfig({ home })
-  const store = new Store(cfg.paths.db)
+  const store = new SqliteStore(cfg.paths.db)
   store.upsertCompany({ ticker: 'TEST', market: 'US', currency: 'USD', fy_end_month: 12 })
-  const source = { rows: [{ period: 'FY2025', buyback: 100, dividend: 50, buybackYoy: null, dividendYoy: null }], source: '/x/y_cashflow.json' }
+  const source = {
+    rows: [{ period: 'FY2025', buyback: 100, dividend: 50, buybackYoy: null, dividendYoy: null }],
+    source: '/x/y_cashflow.json'
+  }
   persistDerived(store, returnRowsFromSeries(source, { ticker: 'TEST', currency: 'USD' }))
   const back = returnsFromStore(store, 'TEST')
   assert.equal(back.length, 1)
@@ -28,7 +36,7 @@ test('derivePersist: quarterly rows roll up to a fiscal year', () => {
     { period: '2025Q2', buyback: 20, dividend: 5 },
     { period: '2025Q3', buyback: 30, dividend: null },
     { period: '2025Q4', buyback: 40, dividend: 5 },
-    { period: '2024Q4', buyback: 100, dividend: 15 },
+    { period: '2024Q4', buyback: 100, dividend: 15 }
   ])
   assert.equal(rows[0].period, 'FY2025')
   assert.equal(rows[0].buyback, 100)
@@ -48,10 +56,23 @@ test('orchestrator: exposes the acquisition entry points', () => {
 test('orchestrator: metric coverage skips a build when data is present', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'arch2-'))
   const cfg = loadConfig({ home })
-  const store = new Store(cfg.paths.db)
+  const store = new SqliteStore(cfg.paths.db)
   store.upsertCompany({ ticker: 'TEST', market: 'US', currency: 'USD', fy_end_month: 12 })
-  store.upsertMetricValue('TEST', { fiscal_period: '2025Q1', period_type: 'SINGLE_Q', metric_code: 'REVENUE', value: 100, source: 'FUTU_API', unit: 'million' })
-  const res = await ensureMetricCoverage({ config: cfg, ticker: 'TEST', store, codes: ['REVENUE'], periods: ['2025Q1'] })
+  store.upsertMetricValue('TEST', {
+    fiscal_period: '2025Q1',
+    period_type: 'SINGLE_Q',
+    metric_code: 'REVENUE',
+    value: 100,
+    source: 'FUTU_API',
+    unit: 'million'
+  })
+  const res = await ensureMetricCoverage({
+    config: cfg,
+    ticker: 'TEST',
+    store,
+    codes: ['REVENUE'],
+    periods: ['2025Q1']
+  })
   assert.equal(res.built, false)
   assert.equal(res.missing, 0)
   store.close()
@@ -73,13 +94,27 @@ test('config: user workspace config overrides bundled defaults', () => {
 })
 
 test('config: undefined runtime values do not erase defaults', () => {
-  const cfg = loadConfig({ home: '../invest-assistant-workspace', raw: { sources: undefined, query: undefined } })
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'arch4-'))
+  const cfg = loadConfig({ home, raw: { sources: undefined, query: undefined } })
   assert.equal(typeof cfg.sources.futu.timeoutMs, 'number')
   assert.equal(typeof cfg.query.maxPeriods, 'number')
 })
 
+test('config: the sql policy is off by default and only the plugin config turns it on', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'arch6-'))
+  const cfg = loadConfig({ home })
+  assert.equal(cfg.sql.enabled, false)
+  assert.deepEqual(cfg.sql.tables, [])
+  // No config file backs the policy: only the plugin config carries it.
+  assert.equal('sql' in cfg.configSource, false)
+  const cfg2 = loadConfig({ home, raw: { sql: { enabled: true, tables: ['fin_company'] } } })
+  assert.equal(cfg2.sql.enabled, true)
+  assert.deepEqual(cfg2.sql.tables, ['fin_company'])
+})
+
 test('layout: filings live in their own directory', () => {
-  const cfg = loadConfig({ home: '../invest-assistant-workspace' })
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'arch5-'))
+  const cfg = loadConfig({ home })
   assert.ok(cfg.paths.reports.endsWith('financial_reports'))
   assert.ok(!cfg.paths.reports.includes('fixtures'))
 })

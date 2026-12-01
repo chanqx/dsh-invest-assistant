@@ -1,11 +1,11 @@
-import test from 'node:test'
+﻿import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { loadConfig } from '../lib/infra/base/config.js'
 import { build, forceBuild, periodsInRange, query } from '../lib/domain/statement/service.js'
-import { Store } from '../lib/infra/db/store.js'
+import { SqliteStore } from '../lib/infra/db/store.js'
 
 function tempHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'stmt-domain-'))
@@ -24,8 +24,8 @@ function annualDoc(revByYear) {
       { fieldId: 8004, value: rev * 0.6 },
       { fieldId: 8037, value: rev * 0.2 },
       { fieldId: 8015, value: rev * 0.3 },
-      { fieldId: 8046, value: -rev * 0.1 },
-    ],
+      { fieldId: 8046, value: -rev * 0.1 }
+    ]
   }))
   return {
     ticker: 'AAPL',
@@ -35,8 +35,12 @@ function annualDoc(revByYear) {
     unit: 'million',
     financialType: 10,
     cumulative: false,
-    statements: { income: { fields: [], reports }, balance: { fields: [], reports: [] }, cashflow: { fields: [], reports: [] } },
-    errors: {},
+    statements: {
+      income: { fields: [], reports },
+      balance: { fields: [], reports: [] },
+      cashflow: { fields: [], reports: [] }
+    },
+    errors: {}
   }
 }
 
@@ -78,25 +82,27 @@ test('statement: forceBuild demands an explicit period range', async () => {
   const config = loadConfig({ home })
   await assert.rejects(
     () => forceBuild(config, 'AAPL', { periods: 16 }),
-    /forceBuild requires an explicit period range/,
+    /forceBuild requires an explicit period range/
   )
 })
 
 test('statement: ranged build only rewrites the requested window', async () => {
   const home = tempHome()
   const config = loadConfig({ home })
-  await build(config, 'AAPL', { fetcher: async () => ({ data: annualDoc({ 2024: 100, 2025: 110 }), provider: 'futu' }) })
+  await build(config, 'AAPL', {
+    fetcher: async () => ({ data: annualDoc({ 2024: 100, 2025: 110 }), provider: 'futu' })
+  })
 
   // Forced rebuild of FY2025 only, with a sharply different revenue.
   const res = await forceBuild(config, 'AAPL', {
     startPeriod: 'FY2025',
     endPeriod: 'FY2025',
-    fetcher: async () => ({ data: annualDoc({ 2025: 999 }), provider: 'futu' }),
+    fetcher: async () => ({ data: annualDoc({ 2025: 999 }), provider: 'futu' })
   })
   assert.equal(res.success, true)
   assert.equal(res.periodCount, 1)
 
-  const store = new Store(config.paths.db)
+  const store = new SqliteStore(config.paths.db)
   try {
     const rows = store.listMetricValues('AAPL', { metricCodes: ['REVENUE'] })
     const byPeriod = Object.fromEntries(rows.map((r) => [r.fiscal_period, r.value]))

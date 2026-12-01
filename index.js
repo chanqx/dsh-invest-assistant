@@ -13,10 +13,16 @@ import { financialSegmentQuery } from './lib/domain/segment/service.js'
 import { filingQa } from './lib/domain/filingQa/service.js'
 import { keyMetrics } from './lib/application/keyMetrics.js'
 import { createStore, closeStore } from './lib/infra/db/store.js'
+import { checkReadOnlySql } from './lib/infra/db/readonlySql.js'
 import { registerWebApi } from './lib/interaction/api/webApi.js'
 import { startWebServer } from './lib/interaction/api/webServer.js'
 import { checkFutuEnv, ensureFutuEnv, futuStatusText, ensurePdfEnv, pdfStatusText } from './lib/infra/futu/env.js'
-import { get as getUserConfig, renderConfig, set as setUserConfig, summary as userConfigSummary } from './lib/interaction/config/userConfig.js'
+import {
+  get as getUserConfig,
+  renderConfig,
+  set as setUserConfig,
+  summary as userConfigSummary
+} from './lib/interaction/config/userConfig.js'
 
 export const name = 'dsh-invest-assistant'
 export const inject = ['tools', 'webServer']
@@ -27,17 +33,20 @@ export const Config = Schema.object({
   query: Schema.object({}).description('Query defaults'),
   download: Schema.object({}).description('Filing download settings'),
   storage: Schema.object({}).description('Storage medium settings: {medium: "sqlite", path}'),
+  sql: Schema.object({}).description('Read-only SQL policy for invest_sql: {enabled, tables} (off by default)'),
   llm: Schema.object({}).description('Optional OpenAI-compatible LLM settings'),
   registerTools: Schema.boolean().default(true).description('Register the invest-assistant tools'),
   webUi: Schema.boolean().default(true).description('Serve interactive profile page at /invest/ui'),
   webPort: Schema.number().description('Fixed port for the interactive page server (default 18888)'),
-  webHost: Schema.string().description('Bind host for the interactive page server (default 127.0.0.1)'),
+  webHost: Schema.string().description('Bind host for the interactive page server (default 127.0.0.1)')
 }).description('Personal invest assistant (local-first financial data)')
 
 function textOutput(description) {
   return {
     schema: { type: 'string', description },
-    render(_args, value) { return [{ type: 'text', text: String(value) }] },
+    render(_args, value) {
+      return [{ type: 'text', text: String(value) }]
+    }
   }
 }
 
@@ -49,8 +58,9 @@ export function apply(ctx, config) {
     query: config.query,
     download: config.download,
     storage: config.storage,
+    sql: config.sql,
     llm: config.llm,
-    web: { host: config.webHost, port: config.webPort },
+    web: { host: config.webHost, port: config.webPort }
   }
   if (config.webUi !== false) {
     // The page's port comes from config/web.json (18888 by default), so a user
@@ -61,7 +71,9 @@ export function apply(ctx, config) {
     try {
       disposeWebApi = startWebServer(pluginConfig, web, {
         logger: ctx.logger,
-        onBindError() { hostFallback() },
+        onBindError() {
+          hostFallback()
+        }
       })
     } catch (err) {
       ctx.logger?.warn?.('invest-assistant web API failed: ' + String(err?.message ?? err))
@@ -72,7 +84,9 @@ export function apply(ctx, config) {
       if (!webServer) return
       try {
         const dispose = registerWebApi(ctx, pluginConfig)
-        disposeWebApi = () => { dispose() }
+        disposeWebApi = () => {
+          dispose()
+        }
       } catch (err) {
         ctx.logger?.warn?.('invest-assistant host web API failed: ' + String(err?.message ?? err))
       }
@@ -96,7 +110,9 @@ export function apply(ctx, config) {
         if (!cancelled) ctx.logger?.debug?.('invest-assistant env check failed: ' + String(err?.message ?? err))
       }
     })()
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+    }
   })
 
   if (config.registerTools === false) return
@@ -104,73 +120,99 @@ export function apply(ctx, config) {
   const toolDefs = [
     defineTool({
       name: 'invest_get_stock_ticker',
-      description: '按公司名或代码查询股票代码、交易所、市场大区、公司类型、年报/季报/半年报类型与监管机构。输入如“阿里巴巴”“腾讯”“BABA”。',
+      description:
+        '按公司名或代码查询股票代码、交易所、市场大区、公司类型、年报/季报/半年报类型与监管机构。输入如“阿里巴巴”“腾讯”“BABA”。',
       parameters: {
         company: { type: 'string', required: true, description: 'Company name or ticker, e.g. 阿里巴巴 / 腾讯 / BABA' },
         limit: { type: 'number', description: 'Maximum candidates (default 1)' },
-        preferredExchanges: { type: 'string', description: 'Comma-separated exchange preference, e.g. HKG,NASDAQ,NYSE' },
+        preferredExchanges: { type: 'string', description: 'Comma-separated exchange preference, e.g. HKG,NASDAQ,NYSE' }
       },
       output: textOutput('Markdown table of candidate stocks'),
       async execute(args) {
-        const result = await getStockTicker(cfg(), args.company, { limit: args.limit ?? 1, preferredExchanges: args.preferredExchanges })
+        const result = await getStockTicker(cfg(), args.company, {
+          limit: args.limit ?? 1,
+          preferredExchanges: args.preferredExchanges
+        })
         if (result.error) return result.error
         return renderTickerResults(result.results)
-      },
+      }
     }),
     defineTool({
       name: 'invest_build',
-      description: '采集指定股票的三大财务报表数据（多期）、归一化入库，并返回幂等采集结果。默认只补齐本地缺失的期间；force=true 时强制重建，且必须用 startPeriod/endPeriod 指定时间范围以限制工作量。输入裸代码如 BABA / 00700 / 600519。',
+      description:
+        '采集指定股票的三大财务报表数据（多期）、归一化入库，并返回幂等采集结果。默认只补齐本地缺失的期间；force=true 时强制重建，且必须用 startPeriod/endPeriod 指定时间范围以限制工作量。输入裸代码如 BABA / 00700 / 600519。',
       parameters: {
         ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. BABA / 00700 / 600519' },
         periods: { type: 'number', description: 'Number of reporting periods (default 16)' },
         startPeriod: { type: 'string', description: 'Range start, e.g. 2024Q1 (required with force)' },
         endPeriod: { type: 'string', description: 'Range end, e.g. FY2025 (required with force)' },
-        force: { type: 'boolean', description: 'Force a rebuild inside [startPeriod, endPeriod] (default false)' },
+        force: { type: 'boolean', description: 'Force a rebuild inside [startPeriod, endPeriod] (default false)' }
       },
       output: textOutput('Build result message'),
       async execute(args) {
-        const opts = { periods: args.periods, startPeriod: args.startPeriod, endPeriod: args.endPeriod, force: args.force === true }
+        const opts = {
+          periods: args.periods,
+          startPeriod: args.startPeriod,
+          endPeriod: args.endPeriod,
+          force: args.force === true
+        }
         try {
-          const result = args.force === true
-            ? await forceBuildStatements(cfg(), args.ticker, opts)
-            : await build(cfg(), args.ticker, opts)
+          const result =
+            args.force === true
+              ? await forceBuildStatements(cfg(), args.ticker, opts)
+              : await build(cfg(), args.ticker, opts)
           return result.message + (result.warnings?.length ? '\n\n注意：\n- ' + result.warnings.join('\n- ') : '')
         } catch (err) {
           return 'invest_build failed: ' + String(err?.message ?? err)
         }
-      },
+      }
     }),
     defineTool({
       name: 'invest_financial_query',
-      description: '查询个股财务指标，返回“分层指标树 × 期间”的 Markdown 表格。支持中文名/英文名/编码、期间、口径；查询时派生毛利率/净利率/ROE/FCF。',
+      description:
+        '查询个股财务指标，返回“分层指标树 × 期间”的 Markdown 表格。支持中文名/英文名/编码、期间、口径；查询时派生毛利率/净利率/ROE/FCF。',
       parameters: {
         ticker: { type: 'string', required: true, description: 'Bare ticker' },
         metrics: { type: 'string', description: 'Comma-separated metric names/codes, e.g. 毛利率,净利润,REVENUE' },
         periods: { type: 'string', description: 'Comma-separated periods, e.g. 2025Q1,FY2024' },
-        periodType: { type: 'string', description: 'SINGLE_Q / CUMULATIVE / FY (default SINGLE_Q with adaptive fallback)' },
+        periodType: {
+          type: 'string',
+          description: 'SINGLE_Q / CUMULATIVE / FY (default SINGLE_Q with adaptive fallback)'
+        },
         limit: { type: 'number', description: 'Number of recent periods to show (default 6)' },
-        autoBuild: { type: 'boolean', description: 'Auto-fetch and store missing metrics/periods (default true)' },
+        autoBuild: { type: 'boolean', description: 'Auto-fetch and store missing metrics/periods (default true)' }
       },
       output: textOutput('Markdown financial data table'),
       async execute(args) {
-        const result = await financialDataQuery(cfg(), args.ticker, { metrics: args.metrics, periods: args.periods, period_type: args.periodType, limit: args.limit, autoBuild: args.autoBuild })
+        const result = await financialDataQuery(cfg(), args.ticker, {
+          metrics: args.metrics,
+          periods: args.periods,
+          period_type: args.periodType,
+          limit: args.limit,
+          autoBuild: args.autoBuild
+        })
         return result.markdown ?? result.error ?? 'No data'
-      },
+      }
     }),
     defineTool({
       name: 'invest_segment_query',
-      description: '查询公司分部的收入/成本/毛利/EBITA 等数据，返回“分部 × 指标 × 期间”Markdown 表格；需先下载财报并完成分部提取。',
+      description:
+        '查询公司分部的收入/成本/毛利/EBITA 等数据，返回“分部 × 指标 × 期间”Markdown 表格；需先下载财报并完成分部提取。',
       parameters: {
         ticker: { type: 'string', required: true, description: 'Bare ticker' },
         periods: { type: 'string', description: 'Comma-separated periods (optional)' },
         limit: { type: 'number', description: 'Number of recent periods to show (default 6)' },
-        autoBuild: { type: 'boolean', description: 'Auto-extract and store segments when missing (default true)' },
+        autoBuild: { type: 'boolean', description: 'Auto-extract and store segments when missing (default true)' }
       },
       output: textOutput('Markdown segment data table'),
       async execute(args) {
-        const result = await financialSegmentQuery(cfg(), args.ticker, { periods: args.periods, limit: args.limit, autoBuild: args.autoBuild })
+        const result = await financialSegmentQuery(cfg(), args.ticker, {
+          periods: args.periods,
+          limit: args.limit,
+          autoBuild: args.autoBuild
+        })
         return result.markdown
-      },
+      }
     }),
     defineTool({
       name: 'invest_filing_qa',
@@ -179,24 +221,32 @@ export function apply(ctx, config) {
         question: { type: 'string', required: true, description: 'Natural-language question' },
         ticker: { type: 'string', description: 'Bare ticker (inferred from question when omitted)' },
         period: { type: 'string', description: 'Period filter, e.g. 2025Q1 / FY2025' },
-        top_k: { type: 'number', description: 'Number of snippets (default 10)' },
+        top_k: { type: 'number', description: 'Number of snippets (default 10)' }
       },
       output: textOutput('Answer with citations or ranked snippets'),
       async execute(args) {
-        const result = await filingQa(cfg(), args.question, { ticker: args.ticker, period: args.period, top_k: args.top_k })
+        const result = await filingQa(cfg(), args.question, {
+          ticker: args.ticker,
+          period: args.period,
+          top_k: args.top_k
+        })
         return result.answer
-      },
+      }
     }),
     defineTool({
       name: 'invest_download',
-      description: '按市场下载财报原始 PDF：美股优先 SEC EDGAR，港股/A 股优先巨潮资讯（CNINFO，规避东方财富风控空白文件）；可接着运行三大表采集。source=auto（默认）按市场优先选择，cninfo/eastmoney/sec 可单独指定渠道。',
+      description:
+        '按市场下载财报原始 PDF：美股优先 SEC EDGAR，港股/A 股优先巨潮资讯（CNINFO，规避东方财富风控空白文件）；可接着运行三大表采集。source=auto（默认）按市场优先选择，cninfo/eastmoney/sec 可单独指定渠道。',
       parameters: {
         ticker: { type: 'string', required: true, description: 'Bare ticker' },
         types: { type: 'string', description: 'Comma-separated report types (default per market)' },
         startYear: { type: 'number', description: 'Start year' },
         endYear: { type: 'number', description: 'End year' },
         build: { type: 'boolean', description: 'Run a three-statement build after download' },
-        source: { type: 'string', description: 'Download source: auto (default, market-aware), cninfo (巨潮资讯), eastmoney, sec (SEC EDGAR)' },
+        source: {
+          type: 'string',
+          description: 'Download source: auto (default, market-aware), cninfo (巨潮资讯), eastmoney, sec (SEC EDGAR)'
+        }
       },
       output: textOutput('Download report message'),
       async execute(args) {
@@ -205,41 +255,48 @@ export function apply(ctx, config) {
           startYear: args.startYear,
           endYear: args.endYear,
           source: args.source,
-          build: args.build === true,
+          build: args.build === true
         })
         return result.message + (result.warnings.length ? '\n\n注意：\n- ' + result.warnings.join('\n- ') : '')
-      },
+      }
     }),
     defineTool({
       name: 'invest_metrics',
       description: '列出标准财务指标目录（code、中文名、别名、层级、派生标记），可按报表过滤。',
       parameters: {
-        statement: { type: 'string', description: 'income / balance / cashflow / derived' },
+        statement: { type: 'string', description: 'income / balance / cashflow / derived' }
       },
       output: textOutput('Metric catalog text'),
       async execute(args) {
         return cfg().catalog.render(args.statement)
-      },
+      }
     }),
     defineTool({
       name: 'invest_sql',
-      description: '对本地财务 SQLite 库执行只读 SELECT 查询，返回 JSON 行；供验收与调试。',
+      description:
+        '对本地财务库执行只读 SELECT 查询，返回 JSON 行；供验收与调试。默认关闭，需在插件配置里设 sql.enabled=true 并列出允许的表。',
       parameters: {
-        sql: { type: 'string', required: true, description: 'Read-only SQL SELECT statement' },
+        sql: { type: 'string', required: true, description: 'Read-only SQL SELECT statement' }
       },
       output: textOutput('JSON rows'),
       async execute(args) {
-        const sql = String(args.sql ?? '').trim()
-        if (!/^(select|with)\b/i.test(sql)) return 'invest_sql failed: only SELECT/WITH statements are allowed'
-        const store = createStore(cfg())
-        try { return JSON.stringify(await store.raw(sql), null, 2) }
-        catch (err) { return 'invest_sql failed: ' + String(err?.message ?? err) }
-        finally { await closeStore(store) }
-      },
+        const config = cfg()
+        const verdict = checkReadOnlySql(args.sql, config.sql)
+        if (!verdict.ok) return verdict.error
+        const store = createStore(config)
+        try {
+          return JSON.stringify(await store.raw(verdict.sql), null, 2)
+        } catch (err) {
+          return 'invest_sql failed: ' + String(err?.message ?? err)
+        } finally {
+          await closeStore(store)
+        }
+      }
     }),
     defineTool({
       name: 'invest_dcf',
-      description: 'DCF 估值：基于本地三大表历史数据（或用户自定义参数）构建 5 年 DCF 模型，支持覆盖无风险利率、债务利率、收入增长率、EBITA 率、WACC、永续增长率、 Beta、税率、CapEx 等，返回 WACC、自由现金流、估值汇总与敏感性表。',
+      description:
+        'DCF 估值：基于本地三大表历史数据（或用户自定义参数）构建 5 年 DCF 模型，支持覆盖无风险利率、债务利率、收入增长率、EBITA 率、WACC、永续增长率、 Beta、税率、CapEx 等，返回 WACC、自由现金流、估值汇总与敏感性表。',
       parameters: {
         ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. BABA / 00700 / 600519' },
         riskFreeRate: { type: 'string', description: 'Risk-free rate, e.g. 2.5% or 0.025 (default by currency)' },
@@ -256,55 +313,76 @@ export function apply(ctx, config) {
         netDebt: { type: 'number', description: 'Net debt in reporting currency million (default from store)' },
         shares: { type: 'number', description: 'Diluted shares outstanding in millions' },
         stockPrice: { type: 'number', description: 'Current stock price in trading currency' },
-        revenue: { type: 'number', description: 'Base revenue in reporting currency million (default latest FY from store)' },
+        revenue: {
+          type: 'number',
+          description: 'Base revenue in reporting currency million (default latest FY from store)'
+        },
         fxRate: { type: 'number', description: '1 trading currency = X reporting currency' },
         scenario: { type: 'string', description: 'bear / base / bull (default base)' },
         years: { type: 'number', description: 'Projection years (default 5)' },
         currency: { type: 'string', description: 'Reporting currency, e.g. CNY / USD / HKD' },
-        sensitivity: { type: 'boolean', description: 'Include sensitivity tables (default true)' },
+        sensitivity: { type: 'boolean', description: 'Include sensitivity tables (default true)' }
       },
       output: textOutput('DCF valuation Markdown report'),
       async execute(args) {
         const p = { ...args }
-        if (args.interestRate !== undefined) { p.preTaxKd = args.interestRate; delete p.interestRate }
+        if (args.interestRate !== undefined) {
+          p.preTaxKd = args.interestRate
+          delete p.interestRate
+        }
         try {
           return (await runDcfWithLiveFx(cfg(), args.ticker, p)).markdown
         } catch (err) {
           return `invest_dcf failed: ${String(err?.message ?? err)}`
         }
-      },
+      }
     }),
     defineTool({
       name: 'invest_key_metrics',
-      description: '关键业务指标提取：从财报文本中提取三大表之外的指标（默认资本开支、股票回购、股息），配置见 config/keyword-dict.json；默认先构建（无财报文件时自动下载）再返回结果。输入裸代码如 00700 / BABA / 600519。',
+      description:
+        '关键业务指标提取：从财报文本中提取三大表之外的指标（默认资本开支、股票回购、股息），配置见 config/keyword-dict.json；默认先构建（无财报文件时自动下载）再返回结果。输入裸代码如 00700 / BABA / 600519。',
       parameters: {
         ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. 00700 / BABA / 600519' },
-        codes: { type: 'string', description: 'Comma-separated metric codes, e.g. ICS_CAPEX,SHARE_BUYBACK,DIVIDENDS_PAID (default: all configured)' },
+        codes: {
+          type: 'string',
+          description:
+            'Comma-separated metric codes, e.g. ICS_CAPEX,SHARE_BUYBACK,DIVIDENDS_PAID (default: all configured)'
+        },
         build: { type: 'boolean', description: 'Extract from filings before reading (default true)' },
         force: { type: 'boolean', description: 'Re-extract and replace the stored KEYWORD rows (default false)' },
-        download: { type: 'boolean', description: 'Download filings when none are on disk (default true)' },
+        download: { type: 'boolean', description: 'Download filings when none are on disk (default true)' }
       },
       output: textOutput('Markdown table of extracted key business metrics with source and confidence'),
       async execute(args) {
         try {
           const result = await keyMetrics(cfg(), args.ticker, {
-            codes: args.codes ? String(args.codes).split(',').map((code) => code.trim()).filter(Boolean) : undefined,
+            codes: args.codes
+              ? String(args.codes)
+                  .split(',')
+                  .map((code) => code.trim())
+                  .filter(Boolean)
+              : undefined,
             build: args.build !== false,
             force: args.force === true,
-            download: args.download !== false,
+            download: args.download !== false
           })
           return result.ok ? result.report : result.error
         } catch (err) {
           return 'invest_key_metrics failed: ' + String(err?.message ?? err)
         }
-      },
+      }
     }),
     defineTool({
       name: 'invest_env_check',
-      description: '检查/修复插件的外部 Python 依赖：Python 解释器、futu SDK、富途 OpenD 客户端连通性，以及财报 PDF 解析库（pdfplumber/pypdf）。默认只做诊断；install: true 时会在工作区自动创建私有 venv 并安装 futu-api 与 PDF 依赖。安装插件后建议先运行一次。',
+      description:
+        '检查/修复插件的外部 Python 依赖：Python 解释器、futu SDK、富途 OpenD 客户端连通性，以及财报 PDF 解析库（pdfplumber/pypdf）。默认只做诊断；install: true 时会在工作区自动创建私有 venv 并安装 futu-api 与 PDF 依赖。安装插件后建议先运行一次。',
       parameters: {
-        install: { type: 'boolean', description: 'Auto-create <workspace>/.futu-venv (futu-api) and <workspace>/.filing-venv (pdfplumber + pypdf) when missing (default false)' },
-        refresh: { type: 'boolean', description: 'Ignore the 60s probe cache and re-check now (default true)' },
+        install: {
+          type: 'boolean',
+          description:
+            'Auto-create <workspace>/.futu-venv (futu-api) and <workspace>/.filing-venv (pdfplumber + pypdf) when missing (default false)'
+        },
+        refresh: { type: 'boolean', description: 'Ignore the 60s probe cache and re-check now (default true)' }
       },
       output: textOutput('Markdown environment report for the Python sidecars (futu OpenD + PDF parsing)'),
       async execute(args) {
@@ -317,20 +395,40 @@ export function apply(ctx, config) {
             lines.push('', '- 解释器: `' + report.python + '`' + (report.source ? '（' + report.source + '）' : ''))
             if (report.pythonVersion) lines.push('- Python: ' + report.pythonVersion)
             lines.push('- futu SDK: ' + (report.sdkVersion ? report.sdkVersion : '未安装'))
-            if (report.openD) lines.push('- OpenD: ' + report.openD.host + ':' + report.openD.port + ' ' + (report.openD.reachable ? '可连接' : '不可连接'))
+            if (report.openD)
+              lines.push(
+                '- OpenD: ' +
+                  report.openD.host +
+                  ':' +
+                  report.openD.port +
+                  ' ' +
+                  (report.openD.reachable ? '可连接' : '不可连接')
+              )
             lines.push('- 内置脚本: `' + report.script + '`')
           }
           const failed = (report.attempts ?? []).filter((a) => !a.ok)
           if (failed.length) {
             lines.push('', '**已尝试的解释器**')
-            for (const a of failed) lines.push('- `' + a.python + '` (' + a.source + '): ' + (a.errorCode ?? 'unknown') + (a.error ? ' — ' + String(a.error).slice(0, 160) : ''))
+            for (const a of failed)
+              lines.push(
+                '- `' +
+                  a.python +
+                  '` (' +
+                  a.source +
+                  '): ' +
+                  (a.errorCode ?? 'unknown') +
+                  (a.error ? ' — ' + String(a.error).slice(0, 160) : '')
+              )
           }
           if (Array.isArray(report.actions) && report.actions.length) {
             lines.push('', '**本次自动修复**')
             for (const action of report.actions) lines.push('- ' + action)
           }
           if (!report.ok) {
-            lines.push('', '提示：未安装 futu-api 时，A 股/港股数据仍可通过 invest_download 下载财报后本地解析；futu 实时三大表需要 OpenD。')
+            lines.push(
+              '',
+              '提示：未安装 futu-api 时，A 股/港股数据仍可通过 invest_download 下载财报后本地解析；futu 实时三大表需要 OpenD。'
+            )
           }
           // PDF tooling is a separate sidecar: without it the downloaded filings
           // yield no text or table grid, so keyword metrics come back empty.
@@ -339,13 +437,29 @@ export function apply(ctx, config) {
             lines.push('', '- 解释器: `' + pdf.python + '`' + (pdf.source ? '（' + pdf.source + '）' : ''))
             lines.push('- 表格抽取: ' + (pdf.usable?.tables ? '可用 ' + pdf.table.version : '缺失（需要 pdfplumber）'))
             lines.push('- 文本抽取: ' + (pdf.usable?.text ? '可用 ' + pdf.text.module : '缺失（需要 pypdf / fitz）'))
-            lines.push('- HTML 解析: ' + (pdf.usable?.html ? '可用 ' + pdf.html.modules : '缺失（需要 beautifulsoup4 + lxml，分部引擎导入期加载）'))
+            lines.push(
+              '- HTML 解析: ' +
+                (pdf.usable?.html
+                  ? '可用 ' + pdf.html.modules
+                  : '缺失（需要 beautifulsoup4 + lxml，分部引擎导入期加载）')
+            )
           }
           lines.push('- PDF venv: `' + pdf.venv + '`')
           if (Array.isArray(pdf.attempts) && pdf.attempts.length) {
             lines.push('', '**PDF 已尝试的解释器**')
             for (const a of pdf.attempts) {
-              lines.push('- `' + a.python + '` (' + a.source + '): 表格 ' + (a.table ?? '缺失') + ' / 文本 ' + (a.text ?? '缺失') + ' / HTML ' + (a.html ?? '缺失'))
+              lines.push(
+                '- `' +
+                  a.python +
+                  '` (' +
+                  a.source +
+                  '): 表格 ' +
+                  (a.table ?? '缺失') +
+                  ' / 文本 ' +
+                  (a.text ?? '缺失') +
+                  ' / HTML ' +
+                  (a.html ?? '缺失')
+              )
             }
           }
           if (Array.isArray(pdf.actions) && pdf.actions.length) {
@@ -353,20 +467,24 @@ export function apply(ctx, config) {
             for (const action of pdf.actions) lines.push('- ' + action)
           }
           if (!pdf.ok) {
-            lines.push('', '提示：PDF 依赖缺失时，资本开支 ICS_CAPEX、股东回报回购、分部提取都会取不到值（提示"未定位到数值"其实是读不出文本）。')
+            lines.push(
+              '',
+              '提示：PDF 依赖缺失时，资本开支 ICS_CAPEX、股东回报回购、分部提取都会取不到值（提示"未定位到数值"其实是读不出文本）。'
+            )
           }
           return lines.join('\n')
         } catch (err) {
           return 'invest_env_check failed: ' + String(err?.message ?? err)
         }
-      },
+      }
     }),
     defineTool({
       name: 'invest_config_get',
-      description: '读取工作区用户配置（一期支持 segment-extraction 个股分部提取配置），返回生效来源（用户覆盖/内置默认/未配置）与当前 JSON；省略 section 时列出全部可配置分区。',
+      description:
+        '读取工作区用户配置（一期支持 segment-extraction 个股分部提取配置），返回生效来源（用户覆盖/内置默认/未配置）与当前 JSON；省略 section 时列出全部可配置分区。',
       parameters: {
         section: { type: 'string', description: 'segment-extraction (omit to list every section)' },
-        ticker: { type: 'string', description: 'Bare ticker; required for segment-extraction' },
+        ticker: { type: 'string', description: 'Bare ticker; required for segment-extraction' }
       },
       output: textOutput('Effective user configuration as Markdown plus JSON'),
       async execute(args) {
@@ -375,9 +493,29 @@ export function apply(ctx, config) {
           const section = args.section ? String(args.section).trim() : ''
           if (!section) {
             const info = userConfigSummary(config, { ticker: args.ticker })
-            const lines = ['# 用户配置分区', '', '- 工作区: `' + info.home + '`', '- 用户配置目录: `' + info.userConfigDir + '`', '']
+            const lines = [
+              '# 用户配置分区',
+              '',
+              '- 工作区: `' + info.home + '`',
+              '- 用户配置目录: `' + info.userConfigDir + '`',
+              ''
+            ]
             for (const s of info.sections) {
-              lines.push('- `' + s.section + '`（' + s.label + '）：' + ({ user: '用户覆盖', bundle: '内置默认', none: '未配置', error: '读取失败', 'requires-ticker': '需指定 ticker' }[s.source] ?? s.source) + (s.ticker ? ' / ' + s.ticker : ''))
+              lines.push(
+                '- `' +
+                  s.section +
+                  '`（' +
+                  s.label +
+                  '）：' +
+                  ({
+                    user: '用户覆盖',
+                    bundle: '内置默认',
+                    none: '未配置',
+                    error: '读取失败',
+                    'requires-ticker': '需指定 ticker'
+                  }[s.source] ?? s.source) +
+                  (s.ticker ? ' / ' + s.ticker : '')
+              )
             }
             lines.push('', '提示：读取某一分区用 section 参数，例如 section=segment-extraction。')
             return lines.join('\n')
@@ -386,16 +524,17 @@ export function apply(ctx, config) {
         } catch (err) {
           return 'invest_config_get failed: ' + String(err?.message ?? err)
         }
-      },
+      }
     }),
     defineTool({
       name: 'invest_config_set',
-      description: '写入工作区用户配置（一期支持 segment-extraction 个股分部提取配置），默认与内置默认深合并，不影响安装包；返回合并后的生效配置。',
+      description:
+        '写入工作区用户配置（一期支持 segment-extraction 个股分部提取配置），默认与内置默认深合并，不影响安装包；返回合并后的生效配置。',
       parameters: {
         section: { type: 'string', required: true, description: 'segment-extraction' },
         ticker: { type: 'string', description: 'Bare ticker; required for segment-extraction' },
         value: { type: 'json', description: 'JSON payload: segment-extraction takes the segment config object' },
-        mode: { type: 'string', description: 'merge (default) or replace' },
+        mode: { type: 'string', description: 'merge (default) or replace' }
       },
       output: textOutput('Written user configuration as Markdown plus JSON'),
       async execute(args) {
@@ -407,22 +546,32 @@ export function apply(ctx, config) {
         } catch (err) {
           return 'invest_config_set failed: ' + String(err?.message ?? err)
         }
-      },
+      }
     }),
     defineTool({
       name: 'invest_fx_rate',
       description: '获取实时汇率（1 交易币种 = X 报表币种），来源新浪财经开放接口，用于 DCF 估值的币种换算。',
       parameters: {
         from: { type: 'string', required: true, description: 'From currency, e.g. USD' },
-        to: { type: 'string', required: true, description: 'To currency, e.g. CNY' },
+        to: { type: 'string', required: true, description: 'To currency, e.g. CNY' }
       },
       output: textOutput('Live FX rate with source'),
       async execute(args) {
         const r = await fetchFxRate(args.from, args.to)
         if (!r) return 'invest_fx_rate failed: all FX sources unavailable'
-        return '1 ' + String(args.from).toUpperCase() + ' = ' + r.rate.toFixed(6) + ' ' + String(args.to).toUpperCase() + ' (' + r.source + ')'
-      },
-    }),
+        return (
+          '1 ' +
+          String(args.from).toUpperCase() +
+          ' = ' +
+          r.rate.toFixed(6) +
+          ' ' +
+          String(args.to).toUpperCase() +
+          ' (' +
+          r.source +
+          ')'
+        )
+      }
+    })
   ]
 
   for (const def of toolDefs) {
@@ -450,6 +599,6 @@ function guardTool(def) {
       } catch (err) {
         return def.name + ' failed: ' + String(err?.message ?? err)
       }
-    },
+    }
   }
 }
