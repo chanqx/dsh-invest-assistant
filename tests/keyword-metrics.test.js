@@ -21,7 +21,7 @@ function writeFiling(config, ticker, name, body) {
   fs.writeFileSync(path.join(dir, name), '<html><body><p>' + body + '</p></body></html>')
 }
 
-test('resolveTargets defaults to capex / buyback / dividends with cn+tw+en keywords', () => {
+test('resolveTargets defaults to capex / buyback / dividends with cn+tc+en keywords', () => {
   const config = workspace()
   const targets = resolveTargets(config, 'BABA')
   assert.deepEqual(targets.map((t) => t.code).sort(), ['DIVIDENDS_PAID', 'ICS_CAPEX', 'SHARE_BUYBACK'])

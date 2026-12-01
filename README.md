@@ -160,7 +160,7 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
   - 收入和利润：季度数（1/4/8/16）+「构建档案」+「强制构建」→ `GET /invest/api/income/build?ticker=...&quarters=16&force=0|1`（与 `returns/build` 同一契约：`force=0` 已有数据则跳过，`force=1` 强制重采集）。
   - 业务分部：季度数（1/4/8/16）+「构建分部」+「强制构建」→ `GET /invest/api/segments/build?ticker=...&force=0|1`。
   - 股东回报：季度数（4/8/16/32）+「构建数据」+「强制构建」→ `GET /invest/api/returns/build?ticker=...&quarters=4&force=0|1`；股息 `DIVIDENDS_PAID` 与回购 `SHARE_BUYBACK` 都由富途企业行动按季度落库（回购缺失时才回落财报关键字），`quarters` 决定回看窗口，两半独立构建；按钮**始终展示**，即使该股票目前没有任何股东回报数据，也便于直接采集股息 / 回购。
-  - 自由现金流：季度数 +「构建数据」+「强制构建」→ `GET /invest/api/key-metrics/build?ticker=...&force=0|1`，构建的是关键指标 `ICS_CAPEX`；资本开支卡片优先取 ICS_CAPEX，缺失时回落到三大表的 `CAPEX`。
+  - 自由现金流：季度数 +「构建数据」+「强制构建」→ `GET /invest/api/key-metrics/build?ticker=...&force=0|1`，构建的是关键指标 `ICS_CAPEX`；资本开支卡片优先取 ICS_CAPEX，缺失时回落到三大表的 `CAPEX`。面板分两排：第一排「经营 / 投资 / 融资现金流净额」取**年度（FY）现金流报表**（每个财年一列，同比对比上一财年），第二排「自由现金流 / 资本开支」仍为**季度**口径；两排卡片的「构成」按钮沿用同一分组，第一排按年度列展开，第二排按季度列展开。
   - 构建规则：普通构建先查 fin.db，请求期间已有数据则跳过采集（返回 `skipped:true`）；强制构建不做查询，直接重新采集/重算。
 - 视图区：收入和利润（KPI + 趋势 + 构成）、业务分部（顶级分部卡片 + 分部层级构成）、股东回报、自由现金流。
 - 「构成」表格的时间轴由新到旧（最新期间在最左），趋势折线图仍为由旧到新；点击构成表里的指标行可跳到对应趋势。

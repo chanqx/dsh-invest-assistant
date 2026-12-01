@@ -32,10 +32,13 @@
           8011
         ],
         "NET_FINANCE_COST": [
-          8012
+          8018
+        ],
+        "FINANCE_INCOME": [
+          8019
         ],
         "INTEREST_EXPENSE": [
-          8013
+          8020
         ],
         "OPERATING_INCOME": [
           8017
@@ -61,67 +64,64 @@
           8002
         ],
         "CASH_AND_EQUIVALENTS": [
-          8003
-        ],
-        "SHORT_TERM_INVESTMENTS": [
           8004
         ],
-        "ACCOUNTS_RECEIVABLE": [
+        "SHORT_TERM_INVESTMENTS": [
           8005
         ],
+        "ACCOUNTS_RECEIVABLE": [
+          8007
+        ],
         "INVENTORY": [
-          8008
+          8017
         ],
         "TOTAL_NONCURRENT_ASSETS": [
-          8022
+          8023
         ],
         "PPE": [
           8024
         ],
         "INTANGIBLES": [
-          8030
+          8039
         ],
         "GOODWILL": [
-          8031
+          8040
+        ],
+        "PREPAYMENTS_NONCURRENT": [
+          8038
         ],
         "TOTAL_LIABILITIES": [
-          8055
+          8048
         ],
         "TOTAL_CURRENT_LIABILITIES": [
-          8056
+          8049
         ],
         "SHORT_TERM_BORROWING": [
           8057
         ],
         "ACCOUNTS_PAYABLE": [
-          8058
+          8051
         ],
         "TOTAL_NONCURRENT_LIABILITIES": [
-          8083
+          8065
         ],
         "LONG_TERM_BORROWING": [
-          8084
-        ],
-        "BONDS_PAYABLE": [
-          8085
+          8068
         ],
         "TOTAL_EQUITY": [
-          8100
+          8081
         ],
         "EQUITY_PARENT": [
-          8101
+          8085
         ],
         "SHARE_CAPITAL": [
-          8102
+          8086
         ],
         "CAPITAL_RESERVE": [
-          8103
+          8090
         ],
         "RETAINED_EARNINGS": [
-          8104
-        ],
-        "TREASURY_STOCK": [
-          8106
+          8091
         ]
       },
       "cashflow": {
@@ -137,6 +137,9 @@
           8027
         ],
         "CF_DA": [
+          8019
+        ],
+        "DEPRECIATION_AMORTIZATION": [
           8019
         ],
         "DEFERRED_TAX": [
@@ -176,6 +179,10 @@
           8046
         ],
         "CAPEX_INTANGIBLE": [
+          8047
+        ],
+        "CAPEX_PAID_CASH": [
+          8046,
           8047
         ],
         "ICF_BIZ": [
@@ -276,10 +283,17 @@
           5003
         ],
         "PPE": [
-          5030
+          5030,
+          5031
         ],
-        "GOODWILL": [
-          5035
+        "CONSTRUCTION_IN_PROGRESS": [
+          5032
+        ],
+        "LAND_USE_RIGHT": [
+          5034
+        ],
+        "PREPAYMENTS_NONCURRENT": [
+          5044
         ],
         "TOTAL_LIABILITIES": [
           5060
@@ -306,7 +320,7 @@
           5111
         ],
         "RETAINED_EARNINGS": [
-          5113
+          5115
         ]
       },
       "cashflow": {
@@ -331,6 +345,9 @@
           5032
         ],
         "CF_DA": [
+          5009
+        ],
+        "DEPRECIATION_AMORTIZATION": [
           5009
         ],
         "IMPAIRMENT": [
@@ -393,6 +410,10 @@
           5071
         ],
         "CAPEX_INTANGIBLE": [
+          5073
+        ],
+        "CAPEX_PAID_CASH": [
+          5071,
           5073
         ],
         "ICF_BIZ": [
@@ -465,13 +486,10 @@
           3015
         ],
         "NET_FINANCE_COST": [
-          3017
+          3016
         ],
         "INTEREST_EXPENSE": [
-          3018
-        ],
-        "DA_EXPENSE": [
-          3020
+          3017
         ],
         "OPERATING_INCOME": [
           3032
@@ -499,26 +517,50 @@
         "CASH_AND_EQUIVALENTS": [
           3003
         ],
+        "ACCOUNTS_RECEIVABLE": [
+          3008
+        ],
         "INVENTORY": [
           3016
         ],
         "TOTAL_NONCURRENT_ASSETS": [
           3025
         ],
+        "PPE": [
+          3026
+        ],
+        "CONSTRUCTION_IN_PROGRESS": [
+          3029
+        ],
+        "INTANGIBLES": [
+          3043
+        ],
+        "RIGHT_OF_USE_ASSET": [
+          3046
+        ],
         "GOODWILL": [
-          3032
+          3047
         ],
         "TOTAL_LIABILITIES": [
           3055
         ],
+        "TOTAL_CURRENT_LIABILITIES": [
+          3056
+        ],
+        "ACCOUNTS_PAYABLE": [
+          3059
+        ],
         "SHORT_TERM_BORROWING": [
-          3057
+          3067
         ],
         "TOTAL_NONCURRENT_LIABILITIES": [
           3079
         ],
         "LONG_TERM_BORROWING": [
-          3080
+          3084
+        ],
+        "BONDS_PAYABLE": [
+          3085
         ],
         "TOTAL_EQUITY": [
           3097
@@ -526,16 +568,22 @@
         "EQUITY_PARENT": [
           3098
         ],
+        "SHARE_CAPITAL": [
+          3099
+        ],
+        "CAPITAL_RESERVE": [
+          3100
+        ],
         "RETAINED_EARNINGS": [
           3103
+        ],
+        "TREASURY_STOCK": [
+          3111
         ]
       },
       "cashflow": {
         "OPERATING_CF": [
           3001
-        ],
-        "CF_DA": [
-          3002
         ],
         "INVESTING_CF": [
           3033
@@ -543,8 +591,20 @@
         "CAPEX": [
           3043
         ],
+        "CAPEX_PAID_CASH": [
+          3043
+        ],
         "FINANCING_CF": [
           3051
+        ],
+        "CASH_BEGIN": [
+          3070
+        ],
+        "FX_EFFECT": [
+          3071
+        ],
+        "CASH_NET_INCREASE": [
+          3069
         ],
         "CASH_END": [
           3068

@@ -664,6 +664,23 @@
       ]
     },
     {
+      "code": "DEPRECIATION_AMORTIZATION",
+      "name_cn": "折旧摊销合计(备忘)",
+      "name_en": "Depreciation and amortisation (memo total)",
+      "statement": "cashflow",
+      "parent": "OCF_NONCASH",
+      "sort_order": 418,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "折旧摊销合计",
+        "折旧及摊销合计",
+        "depreciation and amortisation total",
+        "depreciation and amortization total",
+        "total da"
+      ]
+    },
+    {
       "code": "INVESTING_CF",
       "name_cn": "投资活动现金流净额",
       "name_en": "Investing cash flow",
@@ -727,6 +744,38 @@
         "购建无形资产",
         "capex intangible",
         "purchase of intangibles"
+      ]
+    },
+    {
+      "code": "PPE_ADDITIONS",
+      "name_cn": "固定资产添置(应计口径)",
+      "name_en": "Additions to property plant and equipment (accrual)",
+      "statement": "cashflow",
+      "parent": "CAPEX",
+      "sort_order": 428,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "固定资产添置",
+        "添置物业厂房及设备",
+        "ppe additions",
+        "additions to ppe"
+      ]
+    },
+    {
+      "code": "CAPEX_PAID_CASH",
+      "name_cn": "资本开支实付现金",
+      "name_en": "Capital expenditure paid in cash",
+      "statement": "cashflow",
+      "parent": "INVESTING_CF",
+      "sort_order": 429,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "资本开支实付现金",
+        "购建长期资产支付的现金",
+        "capex paid in cash",
+        "capital expenditure paid"
       ]
     },
     {
@@ -1127,6 +1176,72 @@
       "aliases": [
         "商誉",
         "goodwill"
+      ]
+    },
+    {
+      "code": "CONSTRUCTION_IN_PROGRESS",
+      "name_cn": "在建工程",
+      "name_en": "Construction in progress",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_ASSETS",
+      "sort_order": 124,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "在建工程",
+        "工程物资",
+        "construction in progress",
+        "cip"
+      ]
+    },
+    {
+      "code": "LAND_USE_RIGHT",
+      "name_cn": "土地使用权",
+      "name_en": "Land use right",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_ASSETS",
+      "sort_order": 125,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "土地使用权",
+        "land use right",
+        "land use rights"
+      ]
+    },
+    {
+      "code": "RIGHT_OF_USE_ASSET",
+      "name_cn": "使用权资产",
+      "name_en": "Right-of-use asset",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_ASSETS",
+      "sort_order": 126,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "使用权资产",
+        "right-of-use asset",
+        "right of use asset",
+        "rou asset"
+      ]
+    },
+    {
+      "code": "PREPAYMENTS_NONCURRENT",
+      "name_cn": "非流动预付款项",
+      "name_en": "Non-current prepayments",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_ASSETS",
+      "sort_order": 127,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "非流动预付款项",
+        "非流动预付款",
+        "预付款项-非流动",
+        "长期预付款项",
+        "prepayments non-current",
+        "non-current prepayments",
+        "long-term prepayments"
       ]
     },
     {
