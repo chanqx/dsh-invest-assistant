@@ -1457,6 +1457,98 @@
       ]
     },
     {
+      "code": "OCF_PROFIT_REF",
+      "name_cn": "净利润（利润表）",
+      "name_en": "Net income (income statement reference)",
+      "statement": "cashflow",
+      "parent": "OPERATING_CF",
+      "sort_order": 400.05,
+      "value_type": "FLOW",
+      "unit": "million",
+      "memo": true,
+      "aliases": [
+        "净利润(利润表)",
+        "net income reference"
+      ]
+    },
+    {
+      "code": "OCF_CASH_IN",
+      "name_cn": "经营活动现金收入",
+      "name_en": "Cash received from operating activities",
+      "statement": "cashflow",
+      "parent": "OPERATING_CF",
+      "sort_order": 400.1,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "经营业务现金收入",
+        "销售商品提供劳务收到的现金",
+        "cash received from customers"
+      ]
+    },
+    {
+      "code": "OCF_CASH_OUT",
+      "name_cn": "经营活动现金支出",
+      "name_en": "Cash paid for operating activities",
+      "statement": "cashflow",
+      "parent": "OPERATING_CF",
+      "sort_order": 400.2,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "经营活动现金流出小计",
+        "购买商品接受劳务支付的现金",
+        "支付给职工以及为职工支付的现金",
+        "cash paid for operating activities"
+      ]
+    },
+    {
+      "code": "ICF_DISPOSAL",
+      "name_cn": "处置长期资产收回的现金",
+      "name_en": "Proceeds from disposal of long-term assets",
+      "statement": "cashflow",
+      "parent": "INVESTING_CF",
+      "sort_order": 420.1,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "处置固定资产无形资产收回的现金净额",
+        "出售固定资产",
+        "proceeds from disposal of ppe"
+      ]
+    },
+    {
+      "code": "ICF_INVEST_INCOME",
+      "name_cn": "取得投资收益收到的现金",
+      "name_en": "Investment income received in cash",
+      "statement": "cashflow",
+      "parent": "INVESTING_CF",
+      "sort_order": 420.2,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "已收利息及股息",
+        "已收利息-投资",
+        "已收股息-投资",
+        "interest and dividends received"
+      ]
+    },
+    {
+      "code": "FIN_CASH_OUT",
+      "name_cn": "筹资活动现金支出",
+      "name_en": "Cash paid for financing activities",
+      "statement": "cashflow",
+      "parent": "FINANCING_CF",
+      "sort_order": 430.1,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "筹资活动现金流出小计",
+        "分配股利利润或偿付利息支付的现金",
+        "cash paid for financing activities"
+      ]
+    },
+    {
       "code": "GROSS_MARGIN",
       "name_cn": "毛利率",
       "name_en": "Gross margin",

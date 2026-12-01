@@ -395,10 +395,6 @@
         "OTHER_WC": [
           5050
         ],
-        "OCF_OTHER": [
-          5061,
-          5066
-        ],
         "INVESTING_CF": [
           5069
         ],
@@ -422,13 +418,11 @@
         ],
         "ICF_SECURITIES": [
           5076,
-          5077,
-          5081,
-          5082
+          5077
         ],
         "ICF_OTHER": [
-          5078,
-          5079,
+          5081,
+          5082,
           5083
         ],
         "FINANCING_CF": [
@@ -463,6 +457,19 @@
         ],
         "CASH_END": [
           5100
+        ],
+        "OCF_CASH_IN": [
+          5058
+        ],
+        "ICF_DISPOSAL": [
+          5070
+        ],
+        "ICF_INVEST_INCOME": [
+          5078,
+          5079
+        ],
+        "OCF_CASH_OUT": [
+          5061
         ]
       }
     },
@@ -608,6 +615,33 @@
         ],
         "CASH_END": [
           3068
+        ],
+        "OCF_CASH_IN": [
+          3002
+        ],
+        "ICF_DISPOSAL": [
+          3037
+        ],
+        "ICF_INVEST_INCOME": [
+          3036
+        ],
+        "ICF_SECURITIES": [
+          3035,
+          3044
+        ],
+        "ICF_OTHER": [
+          3039,
+          3047
+        ],
+        "FIN_OTHER": [
+          3062,
+          3064
+        ],
+        "OCF_CASH_OUT": [
+          3018
+        ],
+        "FIN_CASH_OUT": [
+          3060
         ]
       }
     }
