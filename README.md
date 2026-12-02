@@ -61,10 +61,6 @@ invest_dcf { "ticker": "BABA" }                         # 估值与敏感性表
 
 invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / invest_segment_query / invest_filing_qa / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set
 
-查询类工具（`invest_financial_query` / `invest_segment_query`）未显式指定 `periods` 时，默认取最近 N 期并附「同比变化」列（如 `+9.6%` / `-18.6%`）；`limit` 参数控制展示期数，默认 6。
-
-`invest_dcf` 的可配置参数包括无风险利率、债务利率、收入增长率、EBITA 率、WACC、永续增长率、Beta、税率、CapEx 等，返回 WACC、自由现金流、估值汇总与 3 张敏感性表。
-
 ## 数据与隐私
 
 - 工作空间默认：${DSH_HOME}/invest-assistant/workspace（未设置 DSH_HOME 时为 ~/.dsh/invest-assistant/workspace）；可通过插件 config.home、INVEST_ASSISTANT_HOME 或 CLI --home 指定。
@@ -75,7 +71,7 @@ invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / i
   - `config/` —— **用户配置覆盖**（同名文件优先于 bundle 内 config/）
   - `temp/` —— 任务临时文件（scripts/ 与 docs/ 子目录），每次任务结束自动清理
 - 配置三层覆盖：bundle `config/`（只读默认）→ 工作空间 `config/`（用户覆盖）→ 调用参数（tool/CLI），`configSource` 字段可查每个配置文件的来源。
-- 三大表唯一数据源：富途 OpenD（内置 Python 脚本 `scripts/fetch_statements_json.py`，经 `lib/infra/futu/statements.js` 调用）；不再支持 fixture / 自定义 HTTP / SEC XBRL 来源。
+- 三大表唯一数据源：富途 OpenD（内置 Python 脚本 `scripts/fetch_statements_json.py`，经 `lib/infra/futu/statements.js` 调用）。
 - 股东回报由两个来源组合（`lib/application/shareReturns.js`）：
   - **股息**（`DIVIDENDS_PAID`）：富途 OpenD 企业行动接口 `get_corporate_actions_dividends`，按季度累计后写入（period_type=SINGLE_Q，source=FUTU_API）。
   - **回购**（`SHARE_BUYBACK`）：同样取自富途企业行动 `get_corporate_actions_buybacks`（source=FUTU_API，按公告的 `end_date_str` 归季），港股实测可返回逐笔回购金额；只有当企业行动完全没返回回购记录时，才回落到财报正文关键字提取（source=KEYWORD）。
@@ -92,7 +88,7 @@ invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / i
 
 插件**不要求**用户预装任何 Python 项目：取数脚本随包发布，运行环境在插件激活时自动探测。
 
-- 内置脚本：`scripts/fetch_statements_json.py`（直接调用 futu SDK，不再依赖 iagent skills 目录、futuapi 子脚本或 common.py）。`scripts/eastmoney_filings.py` 同样随包发布。
+- 内置脚本：`scripts/fetch_statements_json.py`（直接调用 futu SDK）。`scripts/eastmoney_filings.py` 同样随包发布。
 - 解释器探测顺序（`lib/infra/futu/env.js`）：
   1. `sources.futu.python`（显式配置）或 `sources.futu.command`（自定义命令，最高优先级，原样使用不再探测）
   2. `FUTU_PYTHON` 环境变量
@@ -146,10 +142,10 @@ storage:
 
 ## 启动安全约定
 
-DSH 启动时会 `JSON.parse` 读 profile 目录的 `package.json`，**不剥 UTF-8 BOM**；一旦该文件开头被写入 BOM（Notepad、PowerShell 5.1 的 `Set-Content -Encoding UTF8`、部分编辑器插件都会这么干），宿主会在加载任何插件之前就抛 `SyntaxError: Unexpected token '﻿'`，表现为整个 DSH 打不开。因此本仓库：
+本仓库遵守以下约定：
 
 - `package.json` / `cordis.patch.yml` 一律不带 BOM，`tests/util.test.js` 会按字节断言；
-- 所有 JSON 配置读取统一走 `lib/infra/base/util.js` 的 `readJson()`，它先剥 BOM 再解析，所以手工编辑过的 `config/*.json` 带 BOM 也不会触发崩溃；
+- 所有 JSON 配置读取统一走 `lib/infra/base/util.js` 的 `readJson()`；
 - 可选依赖（`mysql2`）懒加载，缺失时只影响 `storage.medium=mysql` 的调用，不阻塞激活；
 - `invest_sql` 默认关闭：它暴露任意只读 SQL，需要时在插件配置里设 `sql: { enabled: true, tables: [...] }` 显式开启并只列出允许的表，同时数据库元数据（`sqlite_master` / `information_schema` 等）一律不可读；
 - 关闭存储一律走 `closeStore(store)` 而不是裸 `store.close()`：MySQL 实现的 `close()` 返回 Promise，忽略它会留下一个被拒绝的 Promise，宿主上的 `unhandledRejection` 会升级为 `dsh: fatal load failure` 并退出整个进程；
@@ -209,6 +205,28 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 - 业务分部同时有收入与毛利时派生毛利率，同时有收入与调整后 EBITA 时派生 EBITA 利润率，均为百分数并带 `pt` 同比；派生行标注「派生」并可点开趋势。
 - 「趋势」和「构成」弹窗里的季度数改动会触发**新的数据查询**（`GET /invest/api/profile?ticker=...&quarters=N`），随后只重绘弹窗内的折线图 / 构成表，父页面（仪表盘）不刷新；连续输入有 380ms 防抖，快速切换时旧请求的返回会被丢弃。
 
+### 界面截图
+
+首页：顶部股票代码 / 季度数 / 查询，四张 KPI 卡（营业总收入、营业利润、毛利率、营业利润率）带同比徽标，下方是业务分部卡片。
+
+![首页仪表盘](assets/screenshots/index.jpg)
+
+利润表趋势图：点 KPI 卡的「趋势」打开，同季度对比折线（Q1–Q4 分色）。
+
+![利润表趋势图](assets/screenshots/ics-trend.jpg)
+
+利润表表格：点「构成」打开，指标按层级缩进，每列一期（由新到旧），金额 + 占比 + 同比。
+
+![利润表表格](assets/screenshots/ics-table.jpg)
+
+业务分部数据表格：分部为可折叠的分组行，缩进的指标行属于该分部，派生行标「派生」。
+
+![业务分部数据表格](assets/screenshots/segment-table.jpg)
+
+股东回报数据表格：回购与股息分别成行，按季度列示。
+
+![股东回报数据表格](assets/screenshots/returns-table.jpg)
+
 ## 架构分层
 
 整体分四层，依赖只能自上而下（L1 → L2 → L3 → L4），同层可互相调用：
@@ -230,9 +248,9 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 7. 用户配置：bundle `config/` 为只读默认，工作空间 `config/` 为用户覆盖；`invest_config_get` / `invest_config_set` 可在线读写 segment-extraction（写入前自动与内置默认深合并）。
 8. 渲染只在 L1：L2/L3/L4 只返回数据（`profileData.buildRichProfile` 返回 `profile` 结构化档案 + `view` 渲染输入），Markdown 由 `lib/interaction/api/webApi.js` 调用 view 层 `profileMarkdown.js` 生成，避免业务层反向依赖交互层。
 
-## 分部数据提取（参考 iagent segment-financial-report）
+## 分部数据提取
 
-- 分部解析走 vendored Python 引擎（scripts/segments/，来自 iagent segment-financial-report skill），完全由 config/extraction/<TICKER>.json 驱动（segments / metricMappingRules / pdfColumnMappings），JS 侧不含任何分部名硬编码。
+- 分部解析走 vendored Python 引擎（scripts/segments/），完全由 config/extraction/<TICKER>.json 驱动（segments / metricMappingRules / pdfColumnMappings），JS 侧不含任何分部名硬编码。
   - lib/infra/segment/engine.js 负责解释器发现（复用 PDF venv）、文件名 staging（把 `EM_20260929_*.pdf` / `2023_0322_*.pdf` 规范成 `<TICKER>_<date>_<TYPE>.<ext>`，引擎据此推断报告期）与 execFile 调用。
   - 退出码 2 表示「财报里没有分部表」，按无数据处理而不报错。
   - **HTML 与 PDF 财报都交给该引擎**：HTML 需要 colspan 展开、多行表头合并与期间分组（引擎用 BeautifulSoup 实现），进程内正则解析器做不到，曾导致季报分部行被静默丢弃。解释器校验依赖时按「导入期就需要」处理：PDF 需 pdfplumber，并且 `bs4` + `lxml` 对两种文档族都是必需（引擎导入期即构造 parser 注册表），必须有单个解释器同时具备全部模块，缺依赖时给出 `分部引擎依赖缺失` 警告而不是静默失败；`html_parser.py` 对 bs4 做了惰性降级，纯 PDF 场景不会因缺 bs4 在导入期崩溃。

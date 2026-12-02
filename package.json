@@ -1,10 +1,15 @@
 {
   "name": "dsh-invest-assistant",
-  "version": "0.7.15",
+  "version": "0.7.17",
   "description": "Personal invest assistant: local-first financial statements, segments, filing QA for DSH",
   "type": "module",
   "main": "index.js",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chanqx/dsh-invest-assistant.git"
+  },
+  "homepage": "https://github.com/chanqx/dsh-invest-assistant#readme",
   "files": [
     "index.js",
     "icon.svg",
@@ -12,6 +17,8 @@
     "lib",
     "config",
     "skills",
+    "assets",
+    "screenshots.json",
     "cordis.patch.yml",
     "README.md"
   ],
