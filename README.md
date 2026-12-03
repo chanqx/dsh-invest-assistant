@@ -59,13 +59,14 @@ invest_dcf { "ticker": "BABA" }                         # 估值与敏感性表
 
 ## 工具
 
-invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / invest_segment_query / invest_filing_qa / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set
+invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / invest_segment_query / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set
 
 ## 数据与隐私
 
 - 工作空间默认：${DSH_HOME}/invest-assistant/workspace（未设置 DSH_HOME 时为 ~/.dsh/invest-assistant/workspace）；可通过插件 config.home、INVEST_ASSISTANT_HOME 或 CLI --home 指定。
 - 工作空间布局：
   - `financial_reports/<TICKER>/` —— 官方渠道下载的财报文件（固化数据，可复用）
+  - `earnings-call/<TICKER>/` —— 电话会逐字稿纪要（一期一问一文件：`YYYY-Q1.md` … `YYYY-Q4.md`）
   - `company_profiles/` —— 生成的公司档案（HTML）
   - `data/fin.db` —— 结构化财务数据唯一存储
   - `config/` —— **用户配置覆盖**（同名文件优先于 bundle 内 config/）

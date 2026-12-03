@@ -7,6 +7,8 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { loadConfig } from './lib/infra/base/config.js'
 import { getStockTicker, renderTickerResults } from './lib/infra/eastmoney/ticker.js'
 import { build, downloadFilings, forceBuildStatements } from './lib/application/orchestrator.js'
+import { buildEarningsCall, forceBuildEarningsCall, queryEarningsCall } from './lib/application/earningsCall.js'
+import { renderBuild as renderEarningsCallBuild, renderQuery as renderEarningsCallQuery } from './lib/interaction/view/earningsCallMarkdown.js'
 import { runDcfWithLiveFx, fetchFxRate } from './lib/application/dcf.js'
 import { financialDataQuery } from './lib/application/query.js'
 import { financialSegmentQuery } from './lib/domain/segment/service.js'
@@ -570,6 +572,43 @@ export function apply(ctx, config) {
           r.source +
           ')'
         )
+      }
+    }),
+    defineTool({
+      name: 'invest_earnings_call',
+      description:
+        '财报电话会纪要（Earnings Call 逐字稿）：落到 {workspace}/earnings-call/{ticker}/YYYY-QN.md。默认先查询本地已有纪要，只构建缺失部分；force=true 时须用 startPeriod/endPeriod 指定窗口强制重建。数据源为 stockanalysis.com（免费、免鉴权，覆盖美股/港股；A 股无英文电话会）。',
+      parameters: {
+        ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. TCOM / 00700 / AAPL' },
+        mode: {
+          type: 'string',
+          description: 'query（只查本地）/ build（先查、只补缺失，默认）/ force（强制重建，需窗口）'
+        },
+        periods: { type: 'string', description: 'Comma-separated periods, e.g. 2026Q3,2026Q2' },
+        startPeriod: { type: 'string', description: 'Range start, e.g. 2025Q1 (required with force)' },
+        endPeriod: { type: 'string', description: 'Range end, e.g. 2026Q3 (required with force)' },
+        force: { type: 'boolean', description: 'Force a rebuild inside [startPeriod, endPeriod] (default false)' }
+      },
+      output: textOutput('Earnings-call transcript query/build result'),
+      async execute(args) {
+        const mode = String(args.mode ?? (args.force === true ? 'force' : 'build')).toLowerCase()
+        const options = {
+          periods: args.periods,
+          startPeriod: args.startPeriod,
+          endPeriod: args.endPeriod
+        }
+        if (mode === 'query') {
+          return renderEarningsCallQuery(
+            queryEarningsCall(cfg(), args.ticker, { period: args.periods ? String(args.periods).split(/[,，\s]+/)[0] : undefined })
+          )
+        }
+        if (mode === 'force') {
+          if (!args.startPeriod && !args.endPeriod) {
+            return 'invest_earnings_call failed: force 模式必须指定 startPeriod 或 endPeriod 作为重建窗口'
+          }
+          return renderEarningsCallBuild(await forceBuildEarningsCall(cfg(), args.ticker, options))
+        }
+        return renderEarningsCallBuild(await buildEarningsCall(cfg(), args.ticker, options))
       }
     })
   ]

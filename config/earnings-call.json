@@ -1,0 +1,13 @@
+{
+  "source": "stockanalysis",
+  "baseUrl": "https://stockanalysis.com",
+  "searchPath": "/api/search",
+  "timeoutMs": 30000,
+  "retries": 2,
+  "retryDelayMs": 1200,
+  "requestIntervalMs": 600,
+  "defaultPeriods": 8,
+  "maxPeriods": 24,
+  "minWords": 300,
+  "userAgent": "dsh-invest-assistant/0.1 (contact: set download.userAgent)"
+}
