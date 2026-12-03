@@ -149,7 +149,9 @@ storage:
 - 可选依赖（`mysql2`）懒加载，缺失时只影响 `storage.medium=mysql` 的调用，不阻塞激活；
 - `invest_sql` 默认关闭：它暴露任意只读 SQL，需要时在插件配置里设 `sql: { enabled: true, tables: [...] }` 显式开启并只列出允许的表，同时数据库元数据（`sqlite_master` / `information_schema` 等）一律不可读；
 - 关闭存储一律走 `closeStore(store)` 而不是裸 `store.close()`：MySQL 实现的 `close()` 返回 Promise，忽略它会留下一个被拒绝的 Promise，宿主上的 `unhandledRejection` 会升级为 `dsh: fatal load failure` 并退出整个进程；
-- 所有 `invest_*` 工具的 `execute` 都经 `guardTool()` 包装，任何异常都转成 `xxx failed: ...` 文本结果，不会冒泡到宿主。
+- 所有 `invest_*` 工具的 `execute` 都经 `guardTool()` 包装，任何异常都转成 `xxx failed: ...` 文本结果，不会冒泡到宿主；
+- `/invest/*` 路由统一走准入栅栏 `lib/interaction/api/admission.js`：挂载在宿主 Web 服务上时交给宿主的 `connection.requestRejection()` 判定（校验 Host / Origin / 浏览器登录态，失败返回 401/403，异常按拒绝处理）；插件自有端口上没有宿主 cookie，改为本地校验 Host 与 Origin——拒绝 `sec-fetch-site: cross-site`、拒绝 Origin 与请求 authority 不一致、拒绝不透明来源 `null`（`file:` 页面、沙箱 iframe）；
+- 路由不再返回 `access-control-allow-origin`：跨源页面拿不到数据，浏览器里任意网页无法借本机服务读取财务数据。无 Origin / Fetch-Metadata 的本机调用（curl、CLI）不受影响。
 
 ## 验证
 
@@ -184,7 +186,7 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 
 - 端口配置：插件 `config/web.json`（`{ "host": "127.0.0.1", "port": 18888 }`），可在 `<workspace>/config/web.json` 覆盖同名文件，或用插件配置 `webPort` / `webHost` 覆盖；`port: 0` 表示由系统随机分配。
 - 该端口被占用时自动回落到宿主 Web 服务的同路径路由（宿主端口会随重启变化），日志会打印提示。
-- 无服务时也可直接打开 `<workspace>/company_profiles/interactive.html` 单文件版本（内置示例档案）。
+- 无服务时也可直接打开 `<workspace>/company_profiles/interactive.html` 单文件版本：数据全部内嵌在文件里，**只读**，页面顶部会提示实时查询需通过本服务打开（跨源页面被准入栅栏拒绝，见「启动安全约定」）。
 - 可通过插件 config.webUi=false 关闭页面服务。
 
 路由（需重启 harness 使插件生效）：
