@@ -18,7 +18,8 @@ import { createStore, closeStore } from './lib/infra/db/store.js'
 import { checkReadOnlySql } from './lib/infra/db/readonlySql.js'
 import { registerWebApi } from './lib/interaction/api/webApi.js'
 import { startWebServer } from './lib/interaction/api/webServer.js'
-import { checkFutuEnv, ensureFutuEnv, futuStatusText, ensurePdfEnv, pdfStatusText } from './lib/infra/futu/env.js'
+import { checkFutuEnv, ensureFutuEnv, futuStatusText } from './lib/infra/futu/env.js'
+import { ensurePdfEnv, pdfStatusText } from './lib/infra/pdf/env.js'
 import {
   get as getUserConfig,
   renderConfig,
@@ -385,7 +386,7 @@ export function apply(ctx, config) {
           if (!report.ok) {
             lines.push(
               '',
-              '提示：未安装 futu-api 时，A 股/港股数据仍可通过 invest_download 下载财报后本地解析；futu 实时三大表需要 OpenD。'
+              '提示：三大表与股东回报（股息/回购）都优先走富途 OpenD，连不上 OpenD 时会自动降级到东方财富（免费、免鉴权）；此处环境不可用只会让这两块降级取数，不再直接失败。'
             )
           }
           // PDF tooling is a separate sidecar: without it the downloaded filings

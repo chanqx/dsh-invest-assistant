@@ -7,6 +7,7 @@ import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
 
 const futuEnv = await import('../lib/infra/futu/env.js')
+const pdfEnv = await import('../lib/infra/pdf/env.js')
 const { loadConfig } = await import('../lib/infra/base/config.js')
 const { futuRequested } = await import('../lib/infra/futu/client.js')
 
@@ -39,8 +40,8 @@ test('futuEnv: the bundled fetcher ships inside the package and is self-containe
 test('futuEnv: managed venv paths live under the workspace', () => {
   const home = path.join(os.tmpdir(), 'invest-env-test')
   const config = loadConfig({ home })
-  assert.equal(futuEnv.managedVenvDir(config, 'futu'), path.join(home, '.futu-venv'))
-  assert.equal(futuEnv.managedVenvDir(config, 'pdf'), path.join(home, '.filing-venv'))
+  assert.equal(futuEnv.futuVenvDir(config), path.join(home, '.futu-venv'))
+  assert.equal(pdfEnv.pdfVenvDir(config), path.join(home, '.filing-venv'))
   const python = futuEnv.venvPython(path.join(home, '.futu-venv'))
   assert.ok(python.startsWith(path.join(home, '.futu-venv')))
 })
@@ -48,7 +49,7 @@ test('futuEnv: managed venv paths live under the workspace', () => {
 test('futuEnv: interpreter candidates skip missing absolute paths and keep PATH fallbacks', () => {
   const fake = path.join(os.tmpdir(), 'definitely-not-a-python-' + process.pid)
   const config = { home: '/tmp/invest-env-test', sources: { futu: { python: fake } }, download: {} }
-  const list = futuEnv.interpreterCandidates({ config, kind: 'futu' })
+  const list = futuEnv.interpreterCandidates({ config })
   assert.ok(!list.some((entry) => entry.python === fake), 'missing absolute interpreters must be dropped')
   assert.ok(list.some((entry) => entry.python === 'python3'))
   for (const entry of list) {
@@ -116,7 +117,7 @@ test('futuEnv: futuStatusText explains each failure mode', () => {
 })
 
 test('futuEnv: pdfStatusText names the missing library and the repair path', () => {
-  const none = futuEnv.pdfStatusText({
+  const none = pdfEnv.pdfStatusText({
     ok: false,
     usable: { tables: false, text: false },
     venv: '/ws/.filing-venv',
@@ -127,7 +128,7 @@ test('futuEnv: pdfStatusText names the missing library and the repair path', () 
   assert.match(none, /invest_env_check/)
   assert.match(none, /\/ws\/\.filing-venv/)
   // Half-installed: tables work, text does not — only the text library is named.
-  const half = futuEnv.pdfStatusText({
+  const half = pdfEnv.pdfStatusText({
     ok: false,
     usable: { tables: true, text: false },
     venv: '/ws/.filing-venv',
@@ -135,7 +136,7 @@ test('futuEnv: pdfStatusText names the missing library and the repair path', () 
   })
   assert.ok(!half.includes('pdfplumber'), half)
   assert.match(half, /pypdf/)
-  const ready = futuEnv.pdfStatusText({
+  const ready = pdfEnv.pdfStatusText({
     ok: true,
     python: '/venv/bin/python',
     table: { version: '0.11.9' },
@@ -144,7 +145,7 @@ test('futuEnv: pdfStatusText names the missing library and the repair path', () 
   assert.match(ready, /就绪/)
   // PDF stack complete but the HTML stack missing: the segment engine still
   // dies on `No module named 'bs4'` at import time, so say so explicitly.
-  const noHtml = futuEnv.pdfStatusText({
+  const noHtml = pdfEnv.pdfStatusText({
     ok: false,
     errorCode: 'HTML_DEPS_MISSING',
     usable: { tables: true, text: true, html: false },
@@ -155,7 +156,7 @@ test('futuEnv: pdfStatusText names the missing library and the repair path', () 
   assert.match(noHtml, /bs4/)
   assert.ok(!noHtml.includes('pdfplumber'), noHtml)
   // Modules split across interpreters: no single python can run the engine.
-  const split = futuEnv.pdfStatusText({
+  const split = pdfEnv.pdfStatusText({
     ok: false,
     errorCode: 'PDF_MODULES_SPLIT',
     usable: { tables: true, text: true, html: true },
@@ -168,15 +169,15 @@ test('futuEnv: pdfStatusText names the missing library and the repair path', () 
 test('futuEnv: pdf dependency lists are shared with the extractors', async () => {
   const tables = await import('../lib/infra/pdf/tables.js')
   const text = await import('../lib/infra/pdf/text.js')
-  assert.deepEqual(tables.TABLE_MODULES, futuEnv.PDF_TABLE_MODULES)
-  assert.deepEqual(text.PDF_MODULES, futuEnv.PDF_TEXT_MODULES)
+  assert.deepEqual(tables.TABLE_MODULES, pdfEnv.PDF_TABLE_MODULES)
+  assert.deepEqual(text.PDF_MODULES, pdfEnv.PDF_TEXT_MODULES)
   // Wheels only, so the install never needs a Rust toolchain.
-  assert.ok(futuEnv.PDF_INSTALL_PACKAGES.includes('pdfplumber'))
-  assert.ok(futuEnv.PDF_INSTALL_PACKAGES.includes('pypdf'))
+  assert.ok(pdfEnv.PDF_INSTALL_PACKAGES.includes('pdfplumber'))
+  assert.ok(pdfEnv.PDF_INSTALL_PACKAGES.includes('pypdf'))
   // The segment engine imports bs4/lxml eagerly, so they must be installed too.
-  assert.deepEqual(futuEnv.PDF_HTML_MODULES, ['bs4', 'lxml'])
-  assert.ok(futuEnv.PDF_INSTALL_PACKAGES.includes('beautifulsoup4'))
-  assert.ok(futuEnv.PDF_INSTALL_PACKAGES.includes('lxml'))
+  assert.deepEqual(pdfEnv.PDF_HTML_MODULES, ['bs4', 'lxml'])
+  assert.ok(pdfEnv.PDF_INSTALL_PACKAGES.includes('beautifulsoup4'))
+  assert.ok(pdfEnv.PDF_INSTALL_PACKAGES.includes('lxml'))
 })
 
 test('source: futu is explicitly opt-in via config or $FUTU_PYTHON', () => {

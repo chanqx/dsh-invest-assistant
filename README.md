@@ -14,7 +14,7 @@ dsh plugin --profile web add ./dsh-invest-assistant-<version>.tgz
 
 ## 快速开始
 
-安装后先跑一次环境自检，确认 Python 依赖与 futu OpenD（用于获取财务报表数据） 是否就绪：
+安装后先跑一次环境自检，确认 Python 依赖与 futu OpenD（三大表与股东回报的**首选**数据源）是否就绪；OpenD 不可用时会自动降级东财，不阻塞使用：
 
 ```
 invest_env_check                              # 只诊断
@@ -37,7 +37,7 @@ invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英�
 
 - **三大表**：取数、指标映射、累计差分还原单季、财年跨年对齐、派生比率与 FCF。
 - **业务分部**：由 `config/extraction/<TICKER>.json` 驱动的 PDF/HTML 分部提取，别名与指标映射、期间转换、层级归并、单季派生、父分部聚合。
-- **股东回报**：股息与回购分别来自富途企业行动，回购缺失时回落财报正文关键字提取。
+- **股东回报**：股息与回购优先来自富途企业行动，OpenD 不可用时降级到东方财富 datacenter；回购两边都取不到时回落财报正文关键字提取。
 - **电话会议纪要**：从 stockanalysis.com 抓取 Earnings Call 逐字稿，按季度存 `YYYY-QN.md`；需要中译时传 `translate: true` 另生中英对照版 `YYYY-QN.zh.md`（翻译走宿主自身 LLM，零配置）。
 - **财报问答**：本地财报文件检索 + 可选 LLM 合成。
 - **财报下载**：SEC EDGAR、披露易、巨潮，直连官方渠道。
@@ -52,6 +52,7 @@ invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英�
 | `config/field-mapping.json` | 上游字段 → 标准指标的映射 |
 | `config/keyword-dict.json` | 财报关键字提取的关键词表 |
 | `config/extraction/<TICKER>.json` | 个股分部规则（分部树、指标映射、PDF 列映射） |
+| `config/eastmoney-statements.json` | 东方财富三大表网关：接口地址、report 名（A股/港股/美股各一套）、中文币种 → ISO、字段码 → 标准 fieldId 映射 |
 | `config/earnings-call.json` | 电话会数据源与 `translate` 参数（`enabled` 默认 **false**、`lang`、`concurrency`、`chunkChars`、`maxRetries`） |
 | `config/web.json` | Web 服务监听地址与端口 |
 
@@ -72,10 +73,16 @@ invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment
   - `config/` —— **用户配置覆盖**（同名文件优先于 bundle 内 config/）
   - `temp/` —— 任务临时文件（scripts/ 与 docs/ 子目录），每次任务结束自动清理
 - 配置三层覆盖：bundle `config/`（只读默认）→ 工作空间 `config/`（用户覆盖）→ 调用参数（tool/CLI），`configSource` 字段可查每个配置文件的来源。
-- 三大表唯一数据源：富途 OpenD（内置 Python 脚本 `scripts/fetch_statements_json.py`，经 `lib/infra/futu/statements.js` 调用）。
-- 股东回报由两个来源组合（`lib/application/shareReturns.js`）：
-  - **股息**（`DIVIDENDS_PAID`）：富途 OpenD 企业行动接口 `get_corporate_actions_dividends`，按季度累计后写入（period_type=SINGLE_Q，source=FUTU_API）。
-  - **回购**（`SHARE_BUYBACK`）：同样取自富途企业行动 `get_corporate_actions_buybacks`（source=FUTU_API，按公告的 `end_date_str` 归季），港股实测可返回逐笔回购金额；只有当企业行动完全没返回回购记录时，才回落到财报正文关键字提取（source=KEYWORD）。
+- `sources` 不是配置文件，而是插件配置项（`cordis.patch.yml` / 用户 config 的 `sources`）：`sources.statements.provider`、`sources.statements.fallback`、`sources.shareholderReturns.provider`、`sources.shareholderReturns.fallback`，以及 `sources.futu.*` 的 OpenD 参数。
+- 三大表数据源：**优先富途 OpenD**（内置 Python 脚本 `scripts/fetch_statements_json.py`，经 `lib/infra/futu/statements.js` 调用，口径与富途客户端一致）；**OpenD 不可用时自动降级到东方财富 datacenter**（免费、免鉴权、覆盖港股/A股/美股，经 `lib/infra/eastmoney/statements.js`）。两个源输出同一份文档结构，mapper 层不区分来源，落库时 `source` 分别标记为 `FUTU_API` / `EASTMONEY`，查询时富途优先。
+  - 选择由插件配置的 `sources.statements` 决定：`provider`（默认 `futu`，可选 `eastmoney` 强制走免费源）、`fallback`（默认 `true`，设为 `false` 时主源失败直接报错、不降级）。
+  - 降级不是静默的：构建结果会带 `warnings`（如 `fell back to eastmoney after futu: futu provider unavailable: ...`），`message` 里也标注了本次实际使用的数据源。主源失败并拒绝降级时会带上每个源的失败原因，不会产出空数据。
+  - 东财科目映射在 `config/eastmoney-statements.json`（report 名、中文币种名 → ISO、三张表的 `东方财富字段码 → 标准 fieldId`）。映射支持三个前缀：`?` 表示"仅当该目标字段还没有值时才写入"（用于 `营运收入` / `营业额` 这类二选一口径）、`!` 表示取负（东财普遍以正数表示"减少项"，而富途存负数）、`=` 表示显式字段码。
+- 股东回报（股息/回购）与三大表同一条取数策略：**优先富途 OpenD，OpenD 不可用时自动降级东方财富**（分发器在 `lib/infra/shareholderReturns.js`，选择由 `sources.shareholderReturns` 决定，`provider` 默认 `futu`、`fallback` 默认 `true`）。两个源输出同一份 payload，领域层用同一套转换写入（source 分别标记 `FUTU_API` / `EASTMONEY`）。
+  - **富途源**：**股息**（`DIVIDENDS_PAID`）取企业行动接口 `get_corporate_actions_dividends`，按季度累计后写入（period_type=SINGLE_Q）；**回购**（`SHARE_BUYBACK`）取 `get_corporate_actions_buybacks`（按公告的 `end_date_str` 归季），港股实测可返回逐笔回购金额。
+  - **东方财富源**（`lib/infra/eastmoney/shareholderReturns.js`，免费、免鉴权）：A 股用 `RPT_SHAREBONUS_DET` 分红方案表，只取 `ASSIGN_PROGRESS=实施分配` 且有除权除息的记录，按方案自己的总股本折算成金额；港股/美股没有公告级派现金额，改用现金流量表已付股息与回购股份（港股 `RPT_HKF10_FN_CASHFLOW_PC` 的 `007004`/`007008`，美股 `RPT_USSK_FN_CASHFLOW` 的 `007005`/`007002`），按报告期直接给金额。A 股现金流无回购字段，因此 A 股回购仍走下面的关键字提取。
+  - 只有当两个源都没返回回购记录时，才回落到财报正文关键字提取（source=KEYWORD）。
+  - 东财报表名、主机与科目码在 `config/eastmoney-statements.json` 的 `shareholderReturns`（`cn`/`hk`/`us` 三段），没有硬编码在 JS 里；切换数据源重建时会清掉另一来源的同一指标旧行，不会出现同季度两条值。
   - 两半各自独立判断「是否已有数据」，互不连带：已有回购数据不会阻止股息构建，反之亦然；某一半取不到数据只把该半边标成失败，不会连带另一边的成功结果。
   - 取数窗口按**季度数**下传（面板「季度数」4/8/16/32）：企业行动脚本的 `--years` 只由季度数换算得出（向上取整 + 1 年余量），不再固定 8 年。HTTP 契约只有 `quarters`，`years` 参数已移除。
 - 档案期次轴只收**有财报数据**的季度：回购/股息按交易日归季（`end_date_str`），未出财报的季度（如 00700 的 2026Q4 仅有一笔 10 月回购）不再把 `latestPeriod` 顶到空季度；晚于当前自然季度的期间一律剔除。股东回报面板仍按自己的季度流水展示，不受此限制。
@@ -90,16 +97,16 @@ invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment
 插件**不要求**用户预装任何 Python 项目：取数脚本随包发布，运行环境在插件激活时自动探测。
 
 - 内置脚本：`scripts/fetch_statements_json.py`（直接调用 futu SDK）。`scripts/eastmoney_filings.py` 同样随包发布。
-- 解释器探测顺序（`lib/infra/futu/env.js`）：
+- 解释器探测顺序（futu 侧 `lib/infra/futu/env.js`；通用的解释器发现/探测/venv 管理在 `lib/infra/base/python.js`）：
   1. `sources.futu.python`（显式配置）或 `sources.futu.command`（自定义命令，最高优先级，原样使用不再探测）
   2. `FUTU_PYTHON` 环境变量
   3. 工作区私有 venv：`<workspace>/.futu-venv/bin/python`（Windows 为 `Scripts/python.exe`）
   4. `PYTHON` → `python3` → `python`（PATH）
 - 探测内容：解释器能导入 futu SDK（并用 `--check` 读取版本）、SDK 版本 ≥ 10.4.6408、OpenD 端口（默认 127.0.0.1:11111，可用 `FUTU_OPEND_HOST`/`FUTU_OPEND_PORT` 或 `sources.futu.openDHost/openDPort` 覆盖）可连接；结果缓存 60 秒。
 - 一键修复：`invest_env_check` 工具（或 `GET /invest/api/health?env=1`）给出诊断；传 `install: true` 时会在工作区创建 `.futu-venv` 并 `pip install futu-api`，然后重新探测。
-- 财报 PDF 解析依赖（独立于 futu）：表格抽取需要 `pdfplumber`（资本开支 ICS_CAPEX、股东回报回购、分部提取都靠表格网格对齐），纯文本兜底需要 `pypdf`（或 `fitz`）；分部引擎在导入期即加载 HTML 解析器，因此 `beautifulsoup4` + `lxml` 也是必备项（缺了会直接报 `No module named 'bs4'`）。这些库必须落在**同一个解释器**里，分散在不同 python 上同样不可用。解释器探测顺序为 `download.python` → `INVEST_PDF_PYTHON` → `<workspace>/.filing-venv/bin/python` → `PYTHON` → `python3`/`python`。
+- 财报 PDF 解析依赖（独立于 futu）：表格抽取需要 `pdfplumber`（资本开支 ICS_CAPEX、股东回报回购、分部提取都靠表格网格对齐），纯文本兜底需要 `pypdf`（或 `fitz`）；分部引擎在导入期即加载 HTML 解析器，因此 `beautifulsoup4` + `lxml` 也是必备项（缺了会直接报 `No module named 'bs4'`）。这些库必须落在**同一个解释器**里，分散在不同 python 上同样不可用。解释器探测顺序为 `download.python` → `INVEST_PDF_PYTHON` → `<workspace>/.filing-venv/bin/python` → `PYTHON` → `python3`/`python`（这套检测与修在 `lib/infra/pdf/env.js`，与 futu 环境完全独立）。
 - 一键修复 PDF 依赖：同样用 `invest_env_check` 传 `install: true`（创建 `.filing-venv`，并以 `--only-binary :all:` 安装 wheel，避免 pdfminer.six 等依赖走源码构建触发 Rust/maturin；主索引失败时自动回退清华镜像）。缺库时构建会明确提示「PDF 解析依赖缺失」，而不是笼统的「未定位到数值」；只缺 HTML 栈时提示 `HTML_DEPS_MISSING`。
-- 取数策略：三大表与股东回报都走 futu OpenD，没有可用的 futu 环境时采集会显式失败并提示跑 `invest_env_check`；财报文件下载（东方财富/披露易/巨潮）不依赖 futu SDK。
+- 取数策略：三大表与股东回报（股息/回购）都**优先富途 OpenD**，连不上 OpenD 时自动降级东方财富，因此没有 futu 环境时这两块采集仍可完成（结果里的 `warnings` / `message` 会标注降级与实际数据源）。把 `fallback` 设为 `false` 可强制只走 OpenD、失败即报错。财报文件下载（东方财富/披露易/巨潮）不依赖 futu SDK。
 - 失败时的可见性：插件激活时把环境状态写入日志（不阻塞启动），采集失败会返回 `invest_env_check` 的指引，而不是抛出裸 Python traceback。
 - HOME 不可写时（沙箱/容器常见），内置脚本会自动把 futu 日志目录重定向到系统临时目录并在输出中标注 `notes`。
 
@@ -219,7 +226,7 @@ invest_earnings_call { "ticker": "00700", "mode": "force", "startPeriod": "2026Q
 - 四大板块各自有独立的构建入口，互不连带：
   - 收入和利润：季度数（数字输入框 + `−`/`+` 步进，1–64）+「构建档案」+「强制构建」→ `GET /invest/api/income/build?ticker=...&quarters=16&force=0|1`（与 `returns/build` 同一契约：`force=0` 已有数据则跳过，`force=1` 强制重采集）。
   - 业务分部：季度数（同上）+「构建分部」+「强制构建」→ `GET /invest/api/segments/build?ticker=...&quarters=16&force=0|1`。
-  - 股东回报：季度数（同上）+「构建数据」+「强制构建」→ `GET /invest/api/returns/build?ticker=...&quarters=4&force=0|1`；股息 `DIVIDENDS_PAID` 与回购 `SHARE_BUYBACK` 都由富途企业行动按季度落库（回购缺失时才回落财报关键字），`quarters` 决定回看窗口，两半独立构建；按钮**始终展示**，即使该股票目前没有任何股东回报数据，也便于直接采集股息 / 回购。
+  - 股东回报：季度数（同上）+「构建数据」+「强制构建」→ `GET /invest/api/returns/build?ticker=...&quarters=4&force=0|1`；股息 `DIVIDENDS_PAID` 与回购 `SHARE_BUYBACK` 优先由富途企业行动按季度落库，OpenD 不可用时降级东财（回购两边都缺失时才回落财报关键字），`quarters` 决定回看窗口，两半独立构建；按钮**始终展示**，即使该股票目前没有任何股东回报数据，也便于直接采集股息 / 回购。
   - 自由现金流：季度数 +「构建数据」+「强制构建」→ `GET /invest/api/key-metrics/build?ticker=...&force=0|1`，构建的是关键指标 `ICS_CAPEX`；资本开支卡片优先取 ICS_CAPEX，缺失时回落到三大表的 `CAPEX`。面板分两排：第一排「经营 / 投资 / 融资现金流净额」取**年度（FY）现金流报表**（每个财年一列，同比对比上一财年），第二排「自由现金流 / 资本开支」仍为**季度**口径；两排卡片的「构成」按钮沿用同一分组，第一排按年度列展开，第二排按季度列展开。
   - 构建规则：普通构建先查 fin.db，请求期间已有数据则跳过采集（返回 `skipped:true`）；强制构建不做查询，直接重新采集/重算。
 - 视图区：收入和利润（KPI + 趋势 + 构成）、业务分部（顶级分部卡片 + 分部层级构成）、股东回报、自由现金流。
@@ -283,7 +290,7 @@ invest_earnings_call { "ticker": "00700", "mode": "force", "startPeriod": "2026Q
 | 分层 | 目录 | 职责 |
 |---|---|---|
 | L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 转纯文本）、db（SQLite / MySQL 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、sec（EDGAR 表单判别、6-K 附件解析、文档下载）、eastmoney（filings 财报下载、ticker 代码查询）、pdf（text 文本解析、tables 表格网格抽取）|
-| L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股息三态，数据源富途企业行动）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）、keywordMetrics（三大表之外的关键指标提取，source=KEYWORD）|
+| L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股息三态，数据源富途企业行动优先、东财降级）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）、keywordMetrics（三大表之外的关键指标提取，source=KEYWORD）|
 | L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、profileData（结构化档案装配 + 各板块构建）、keyMetrics、shareReturns（股息走企业行动 + 回购走关键字提取的组合构建）、query |
 | L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行）、view（profileMarkdown、interactiveHtml 纯渲染）、config/userConfig（用户配置读写）|
 

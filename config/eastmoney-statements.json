@@ -1,0 +1,334 @@
+{
+  "_comment": "东方财富 datacenter 三大表 -> 字段码翻译表。值形如 'METRIC' / '!METRIC'（取负）/ '=5013' 显式字段码 / '!=5013'。metric 名称由 config/field-mapping.json 解析为字段码。",
+  "endpoints": {
+    "cn": "https://datacenter.eastmoney.com/api/data/v1/get",
+    "hk": "https://datacenter.eastmoney.com/securities/api/data/v1/get",
+    "us": "https://datacenter.eastmoney.com/securities/api/data/v1/get"
+  },
+  "reportNames": {
+    "cn": {
+      "income": [
+        "RPT_F10_FINANCE_GINCOME",
+        "RPT_F10_FINANCE_BINCOME",
+        "RPT_F10_FINANCE_IINCOME",
+        "RPT_F10_FINANCE_SINCOME"
+      ],
+      "balance": [
+        "RPT_F10_FINANCE_GBALANCE",
+        "RPT_F10_FINANCE_BBALANCE",
+        "RPT_F10_FINANCE_IBALANCE",
+        "RPT_F10_FINANCE_SBALANCE"
+      ],
+      "cashflow": [
+        "RPT_F10_FINANCE_GCASHFLOW",
+        "RPT_F10_FINANCE_BCASHFLOW",
+        "RPT_F10_FINANCE_ICASHFLOW",
+        "RPT_F10_FINANCE_SCASHFLOW"
+      ]
+    },
+    "hk": {
+      "income": [
+        "RPT_HKF10_FN_INCOME"
+      ],
+      "balance": [
+        "RPT_HKF10_FN_BALANCE"
+      ],
+      "cashflow": [
+        "RPT_HKF10_FN_CASHFLOW_PC"
+      ]
+    },
+    "us": {
+      "income": [
+        "RPT_USF10_FN_INCOME"
+      ],
+      "balance": [
+        "RPT_USF10_FN_BALANCE"
+      ],
+      "cashflow": [
+        "RPT_USSK_FN_CASHFLOW"
+      ]
+    }
+  },
+  "currencies": {
+    "人民币": "CNY",
+    "美元": "USD",
+    "港元": "HKD",
+    "港币": "HKD",
+    "新台币": "TWD",
+    "欧元": "EUR",
+    "日元": "JPY",
+    "新加坡元": "SGD",
+    "英镑": "GBP",
+    "韩元": "KRW",
+    "加元": "CAD",
+    "澳元": "AUD",
+    "瑞士法郎": "CHF"
+  },
+  "items": {
+    "hk": {
+      "income": {
+        "004001999": "REVENUE",
+        "?004001001": "REVENUE",
+        "004005001": "TOTAL_OPERATING_COST",
+        "004005002": "COST_OF_REVENUE",
+        "004007999": "GROSS_PROFIT",
+        "004010003": "SELLING_EXPENSE",
+        "004010004": "GA_EXPENSE",
+        "004010010": "RD_EXPENSE",
+        "004010999": "OPERATING_INCOME",
+        "004011200": "FINANCE_INCOME",
+        "004011201": "NET_FINANCE_COST",
+        "004011999": "PRETAX_INCOME",
+        "004012001": "INCOME_TAX",
+        "004012999": "NET_INCOME",
+        "004025002": "NET_INCOME_PARENT",
+        "004099999": "!COST_OF_REVENUE"
+      },
+      "balance": {
+        "004009999": "TOTAL_ASSETS",
+        "004002999": "TOTAL_CURRENT_ASSETS",
+        "004002010": "CASH_AND_EQUIVALENTS",
+        "004002001": "INVENTORY",
+        "004002003": "ACCOUNTS_RECEIVABLE",
+        "004001999": "TOTAL_NONCURRENT_ASSETS",
+        "004001002": "=5031",
+        "004001008": "CONSTRUCTION_IN_PROGRESS",
+        "004001007": "LAND_USE_RIGHT",
+        "004001010": "PREPAYMENTS_NONCURRENT",
+        "004001005": "GOODWILL",
+        "004001004": "INTANGIBLES",
+        "004011001": "ACCOUNTS_PAYABLE",
+        "004020005": "LEASE_LIABILITY",
+        "004020001": "LONG_TERM_BORROWING"
+      },
+      "cashflow": {
+        "003999": "OPERATING_CF",
+        "001001": "OCF_NET_PROFIT",
+        "001005": "!=5004",
+        "001002": "=5005",
+        "001003": "=5006",
+        "001004": "=5007",
+        "001006": "IMPAIRMENT",
+        "001007": "=5020",
+        "001008": "=5024",
+        "001009": "=5009",
+        "001010": "=5030",
+        "001997": "OTHER_ADJ",
+        "002001": "INVENTORY_CHANGE",
+        "002002": "AR_CHANGE",
+        "002004": "AP_CHANGE",
+        "002007": "PREPAID_CHANGE",
+        "002008": "AP_CHANGE",
+        "002999": "OCF_CASH_IN",
+        "003003": "OCF_CASH_OUT",
+        "005999": "INVESTING_CF",
+        "005005": "CAPEX_PPE",
+        "005007": "CAPEX_INTANGIBLE",
+        "005004": "ICF_DISPOSAL",
+        "005001": "=5078",
+        "005002": "=5079",
+        "007999": "FINANCING_CF",
+        "007001": "=5087",
+        "007002": "=5088",
+        "007006": "=5089",
+        "007008": "=5091",
+        "007004": "FIN_DIVIDEND",
+        "007003": "FIN_INTEREST",
+        "011001": "CASH_BEGIN",
+        "011997": "FX_EFFECT",
+        "010999": "CASH_NET_INCREASE",
+        "011999": "CASH_END",
+        "007010": "=5090",
+        "002006": "OTHER_WC",
+        "007997": "FIN_OTHER",
+        "005997": "ICF_OTHER"
+      }
+    },
+    "us": {
+      "income": {
+        "004001999": "REVENUE",
+        "004003999": "TOTAL_OPERATING_COST",
+        "004003001": "COST_OF_REVENUE",
+        "004005999": "GROSS_PROFIT",
+        "004007999": "OPERATING_EXPENSES",
+        "004007002": "SELLING_EXPENSE",
+        "004007003": "GA_EXPENSE",
+        "004007001": "RD_EXPENSE",
+        "004007004": "DA_EXPENSE",
+        "004009999": "OPERATING_INCOME",
+        "004011001": "FINANCE_INCOME",
+        "004011002": "!INTEREST_EXPENSE",
+        "004011999": "PRETAX_INCOME",
+        "004013001": "INCOME_TAX",
+        "004013999": "NET_INCOME",
+        "004015999": "NET_INCOME_PARENT"
+      },
+      "balance": {
+        "004005999": "TOTAL_ASSETS",
+        "004001999": "TOTAL_CURRENT_ASSETS",
+        "004001001": "CASH_AND_EQUIVALENTS",
+        "004001003": "SHORT_TERM_INVESTMENTS",
+        "004001004": "ACCOUNTS_RECEIVABLE",
+        "004001008": "INVENTORY",
+        "004003999": "TOTAL_NONCURRENT_ASSETS",
+        "004003001": "PPE",
+        "004003003": "INTANGIBLES",
+        "004003004": "GOODWILL",
+        "004003013": "PREPAYMENTS_NONCURRENT",
+        "004011999": "TOTAL_LIABILITIES",
+        "004007999": "TOTAL_CURRENT_LIABILITIES",
+        "004007001": "ACCOUNTS_PAYABLE",
+        "004007007": "SHORT_TERM_BORROWING",
+        "004009999": "TOTAL_NONCURRENT_LIABILITIES",
+        "004009005": "LONG_TERM_BORROWING",
+        "004009004": "LONG_TERM_BORROWING",
+        "004009006": "LONG_TERM_BORROWING",
+        "004017999": "TOTAL_EQUITY",
+        "004013999": "EQUITY_PARENT",
+        "004013001": "SHARE_CAPITAL",
+        "004013006": "CAPITAL_RESERVE",
+        "004013004": "RETAINED_EARNINGS"
+      },
+      "cashflow": {
+        "003999": "OPERATING_CF",
+        "001001": "=8017",
+        "001002": "=8019",
+        "001005": "=8026",
+        "001003": "=8027",
+        "001004": "=8027",
+        "001006": "=8027",
+        "001007": "=8027",
+        "001008": "=8027",
+        "001011": "=8027",
+        "001097": "=8027",
+        "003001": "=8029",
+        "003002": "=8030",
+        "003003": "=8031",
+        "003007": "=8032",
+        "003009": "=8035",
+        "003010": "=8035",
+        "003011": "=8035",
+        "003012": "=8035",
+        "003097": "=8035",
+        "005999": "INVESTING_CF",
+        "005002": "CAPEX_PPE",
+        "005004": "CAPEX_INTANGIBLE",
+        "005008": "ICF_BIZ",
+        "005009": "ICF_BIZ",
+        "005006": "ICF_SECURITIES",
+        "005001": "ICF_SECURITIES",
+        "005003": "ICF_OTHER",
+        "005005": "ICF_OTHER",
+        "005019": "ICF_OTHER",
+        "005097": "ICF_OTHER",
+        "007999": "FINANCING_CF",
+        "007007": "FIN_DEBT",
+        "007010": "FIN_DEBT",
+        "007011": "FIN_DEBT",
+        "007001": "FIN_EQUITY",
+        "007002": "FIN_EQUITY",
+        "007005": "FIN_DIVIDEND",
+        "007003": "FIN_OTHER",
+        "007004": "FIN_OTHER",
+        "007008": "FIN_OTHER",
+        "007015": "FIN_OTHER",
+        "007019": "FIN_OTHER",
+        "007097": "FIN_OTHER",
+        "011002": "CASH_BEGIN",
+        "009001": "FX_EFFECT",
+        "011001": "CASH_NET_INCREASE",
+        "011003": "CASH_END"
+      }
+    },
+    "cn": {
+      "income": {
+        "TOTAL_OPERATE_INCOME": "REVENUE",
+        "OPERATE_INCOME": "?REVENUE",
+        "TOTAL_OPERATE_COST": "TOTAL_OPERATING_COST",
+        "OPERATE_COST": "COST_OF_REVENUE",
+        "SALE_EXPENSE": "SELLING_EXPENSE",
+        "MANAGE_EXPENSE": "GA_EXPENSE",
+        "RESEARCH_EXPENSE": "RD_EXPENSE",
+        "FINANCE_EXPENSE": "!NET_FINANCE_COST",
+        "FE_INTEREST_EXPENSE": "INTEREST_EXPENSE",
+        "OPERATE_PROFIT": "OPERATING_INCOME",
+        "TOTAL_PROFIT": "PRETAX_INCOME",
+        "INCOME_TAX": "INCOME_TAX",
+        "NETPROFIT": "NET_INCOME",
+        "PARENT_NETPROFIT": "NET_INCOME_PARENT"
+      },
+      "balance": {
+        "TOTAL_ASSETS": "TOTAL_ASSETS",
+        "TOTAL_CURRENT_ASSETS": "TOTAL_CURRENT_ASSETS",
+        "MONETARYFUNDS": "CASH_AND_EQUIVALENTS",
+        "ACCOUNTS_RECE": "ACCOUNTS_RECEIVABLE",
+        "INVENTORY": "INVENTORY",
+        "TOTAL_NONCURRENT_ASSETS": "TOTAL_NONCURRENT_ASSETS",
+        "FIXED_ASSET": "PPE",
+        "CIP": "CONSTRUCTION_IN_PROGRESS",
+        "USERIGHT_ASSET": "RIGHT_OF_USE_ASSET",
+        "INTANGIBLE_ASSET": "INTANGIBLES",
+        "GOODWILL": "GOODWILL",
+        "TOTAL_LIABILITIES": "TOTAL_LIABILITIES",
+        "TOTAL_CURRENT_LIAB": "TOTAL_CURRENT_LIABILITIES",
+        "ACCOUNTS_PAYABLE": "ACCOUNTS_PAYABLE",
+        "SHORT_LOAN": "SHORT_TERM_BORROWING",
+        "TOTAL_NONCURRENT_LIAB": "TOTAL_NONCURRENT_LIABILITIES",
+        "LONG_LOAN": "LONG_TERM_BORROWING",
+        "BOND_PAYABLE": "BONDS_PAYABLE",
+        "TOTAL_EQUITY": "TOTAL_EQUITY",
+        "TOTAL_PARENT_EQUITY": "EQUITY_PARENT",
+        "SHARE_CAPITAL": "SHARE_CAPITAL",
+        "CAPITAL_RESERVE": "CAPITAL_RESERVE",
+        "UNASSIGN_RPOFIT": "RETAINED_EARNINGS",
+        "TREASURY_SHARES": "TREASURY_STOCK"
+      },
+      "cashflow": {
+        "NETCASH_OPERATE": "OPERATING_CF",
+        "NETCASH_INVEST": "INVESTING_CF",
+        "CONSTRUCT_LONG_ASSET": "CAPEX",
+        "NETCASH_FINANCE": "FINANCING_CF",
+        "BEGIN_CCE": "CASH_BEGIN",
+        "END_CCE": "CASH_END",
+        "CCE_ADD": "CASH_NET_INCREASE",
+        "RATE_CHANGE_EFFECT": "FX_EFFECT",
+        "TOTAL_OPERATE_INFLOW": "OCF_CASH_IN",
+        "TOTAL_OPERATE_OUTFLOW": "!OCF_CASH_OUT",
+        "DISPOSAL_LONG_ASSET": "ICF_DISPOSAL",
+        "RECEIVE_INVEST_INCOME": "ICF_INVEST_INCOME",
+        "WITHDRAW_INVEST": "ICF_SECURITIES",
+        "INVEST_PAY_CASH": "!ICF_SECURITIES",
+        "RECEIVE_OTHER_INVEST": "ICF_OTHER",
+        "PAY_OTHER_INVEST": "!ICF_OTHER",
+        "RECEIVE_OTHER_FINANCE": "FIN_OTHER",
+        "PAY_OTHER_FINANCE": "!FIN_OTHER",
+        "TOTAL_FINANCE_OUTFLOW": "!FIN_CASH_OUT"
+      }
+    }
+  },
+  "pageSize": 1000,
+  "timeoutMs": 20000,
+  "shareholderReturns": {
+    "_comment": "股东回报（股息/回购）数据源：A 股用分红方案表取公告级派现；港/美用现金流量表的已付股息与回购股份（报告期口径）。",
+    "cn": {
+      "report": "RPT_SHAREBONUS_DET",
+      "endpoint": "web",
+      "source": "WEB",
+      "doneStatus": "实施分配"
+    },
+    "hk": {
+      "report": "RPT_HKF10_FN_CASHFLOW_PC",
+      "endpoint": "f10",
+      "source": "F10",
+      "dividend": "007004",
+      "buyback": "007008"
+    },
+    "us": {
+      "report": "RPT_USSK_FN_CASHFLOW",
+      "endpoint": "f10",
+      "source": "F10",
+      "dividend": "007005",
+      "buyback": "007002"
+    }
+  }
+}

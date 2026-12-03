@@ -305,10 +305,10 @@
           5088
         ],
         "LONG_TERM_BORROWING": [
-          5089
+          5091
         ],
         "LEASE_LIABILITY": [
-          5091
+          5093
         ],
         "TOTAL_EQUITY": [
           5109
@@ -482,6 +482,9 @@
         ],
         "TOTAL_OPERATING_COST": [
           3009
+        ],
+        "COST_OF_REVENUE": [
+          3010
         ],
         "SELLING_EXPENSE": [
           3013

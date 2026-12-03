@@ -38,11 +38,11 @@ dsh-invest-assistant/
 ├── config/                  # 只读默认配置（可被 <workspace>/config/ 同名文件覆盖）
 ├── lib/                     # 四层实现（详见第 5 节）
 │   ├── infra/                   # L4 基建（RANK 4）
-│   │   ├── base/                #   util / config / catalog / html（无外部依赖的工具层）
+│   │   ├── base/                #   util / config / catalog / html / python（无外部依赖的工具层）
 │   │   ├── db/                  #   SQLite 读写、createStore、派生值落库
 │   │   ├── futu/                #   OpenD 环境探测、三大表、企业行动、脚本桥
 │   │   ├── eastmoney/           #   财报下载、股票代码查询
-│   │   ├── pdf/                 #   PDF 文本解析
+│   │   ├── pdf/                 #   PDF 文本/表格解析 + PDF 环境检查（env.js）
 │   │   └── segment/             #   分部解析引擎
 │   ├── domain/                  # L3 领域：statement / shareholderReturn / filing / filingQa / keywordMetrics / segment
 │   ├── application/             # L2 业务：orchestrator / profileData / keyMetrics / shareReturns / query
