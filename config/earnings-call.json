@@ -9,5 +9,12 @@
   "defaultPeriods": 8,
   "maxPeriods": 24,
   "minWords": 300,
-  "userAgent": "dsh-invest-assistant/0.1 (contact: set download.userAgent)"
+  "userAgent": "dsh-invest-assistant/0.1 (contact: set download.userAgent)",
+  "translate": {
+    "enabled": false,
+    "lang": "zh",
+    "concurrency": 4,
+    "chunkChars": 3500,
+    "maxRetries": 1
+  }
 }

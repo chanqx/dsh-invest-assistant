@@ -9,7 +9,7 @@ import { getStockTicker, renderTickerResults } from './lib/infra/eastmoney/ticke
 import { build, downloadFilings, forceBuildStatements } from './lib/application/orchestrator.js'
 import { buildEarningsCall, forceBuildEarningsCall, queryEarningsCall } from './lib/application/earningsCall.js'
 import { renderBuild as renderEarningsCallBuild, renderQuery as renderEarningsCallQuery } from './lib/interaction/view/earningsCallMarkdown.js'
-import { runDcfWithLiveFx, fetchFxRate } from './lib/application/dcf.js'
+import { fetchFxRate } from './lib/infra/fx/rate.js'
 import { financialDataQuery } from './lib/application/query.js'
 import { financialSegmentQuery } from './lib/domain/segment/service.js'
 import { filingQa } from './lib/domain/filingQa/service.js'
@@ -296,50 +296,6 @@ export function apply(ctx, config) {
       }
     }),
     defineTool({
-      name: 'invest_dcf',
-      description:
-        'DCF 估值：基于本地三大表历史数据（或用户自定义参数）构建 5 年 DCF 模型，支持覆盖无风险利率、债务利率、收入增长率、EBITA 率、WACC、永续增长率、 Beta、税率、CapEx 等，返回 WACC、自由现金流、估值汇总与敏感性表。',
-      parameters: {
-        ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. BABA / 00700 / 600519' },
-        riskFreeRate: { type: 'string', description: 'Risk-free rate, e.g. 2.5% or 0.025 (default by currency)' },
-        interestRate: { type: 'string', description: 'Pre-tax cost of debt / interest rate, e.g. 4.5%' },
-        revenueGrowth: { type: 'string', description: 'FY1 revenue growth, e.g. 10% (decays 0.3%/yr)' },
-        ebitaMargin: { type: 'string', description: 'EBIT/EBITA margin, e.g. 15%' },
-        daPct: { type: 'string', description: 'D&A as % of revenue' },
-        capexPct: { type: 'string', description: 'CapEx as % of revenue' },
-        taxRate: { type: 'string', description: 'Tax rate, e.g. 25%' },
-        beta: { type: 'number', description: 'Beta for CAPM (default 1.2)' },
-        erp: { type: 'string', description: 'Equity risk premium, e.g. 6.5%' },
-        wacc: { type: 'string', description: 'Explicit WACC override, e.g. 9%' },
-        terminalGrowth: { type: 'string', description: 'Terminal growth rate, e.g. 2.5%' },
-        netDebt: { type: 'number', description: 'Net debt in reporting currency million (default from store)' },
-        shares: { type: 'number', description: 'Diluted shares outstanding in millions' },
-        stockPrice: { type: 'number', description: 'Current stock price in trading currency' },
-        revenue: {
-          type: 'number',
-          description: 'Base revenue in reporting currency million (default latest FY from store)'
-        },
-        fxRate: { type: 'number', description: '1 trading currency = X reporting currency' },
-        scenario: { type: 'string', description: 'bear / base / bull (default base)' },
-        years: { type: 'number', description: 'Projection years (default 5)' },
-        currency: { type: 'string', description: 'Reporting currency, e.g. CNY / USD / HKD' },
-        sensitivity: { type: 'boolean', description: 'Include sensitivity tables (default true)' }
-      },
-      output: textOutput('DCF valuation Markdown report'),
-      async execute(args) {
-        const p = { ...args }
-        if (args.interestRate !== undefined) {
-          p.preTaxKd = args.interestRate
-          delete p.interestRate
-        }
-        try {
-          return (await runDcfWithLiveFx(cfg(), args.ticker, p)).markdown
-        } catch (err) {
-          return `invest_dcf failed: ${String(err?.message ?? err)}`
-        }
-      }
-    }),
-    defineTool({
       name: 'invest_key_metrics',
       description:
         '关键业务指标提取：从财报文本中提取三大表之外的指标（默认资本开支、股票回购、股息），配置见 config/keyword-dict.json；默认先构建（无财报文件时自动下载）再返回结果。输入裸代码如 00700 / BABA / 600519。',
@@ -552,7 +508,7 @@ export function apply(ctx, config) {
     }),
     defineTool({
       name: 'invest_fx_rate',
-      description: '获取实时汇率（1 交易币种 = X 报表币种），来源新浪财经开放接口，用于 DCF 估值的币种换算。',
+      description: '获取实时汇率（1 交易币种 = X 报表币种），来源新浪财经开放接口，Frankfurter 兜底。',
       parameters: {
         from: { type: 'string', required: true, description: 'From currency, e.g. USD' },
         to: { type: 'string', required: true, description: 'To currency, e.g. CNY' }
@@ -577,7 +533,7 @@ export function apply(ctx, config) {
     defineTool({
       name: 'invest_earnings_call',
       description:
-        '财报电话会纪要（Earnings Call 逐字稿）：落到 {workspace}/earnings-call/{ticker}/YYYY-QN.md。默认先查询本地已有纪要，只构建缺失部分；force=true 时须用 startPeriod/endPeriod 指定窗口强制重建。数据源为 stockanalysis.com（免费、免鉴权，覆盖美股/港股；A 股无英文电话会）。',
+        '财报电话会纪要（Earnings Call 逐字稿）：落到 {workspace}/earnings-call/{ticker}/YYYY-QN.md，中文对照版同目录 YYYY-QN.zh.md。默认先查询本地已有纪要，只构建缺失部分；force=true 时须用 startPeriod/endPeriod 指定窗口强制重建。默认只取英文原文，传 translate=true 才同时生成中文对照版（已存在则直接复用）。数据源为 stockanalysis.com（免费、免鉴权，覆盖美股/港股；A 股无英文电话会）。',
       parameters: {
         ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. TCOM / 00700 / AAPL' },
         mode: {
@@ -587,15 +543,33 @@ export function apply(ctx, config) {
         periods: { type: 'string', description: 'Comma-separated periods, e.g. 2026Q3,2026Q2' },
         startPeriod: { type: 'string', description: 'Range start, e.g. 2025Q1 (required with force)' },
         endPeriod: { type: 'string', description: 'Range end, e.g. 2026Q3 (required with force)' },
-        force: { type: 'boolean', description: 'Force a rebuild inside [startPeriod, endPeriod] (default false)' }
+        force: { type: 'boolean', description: 'Force a rebuild inside [startPeriod, endPeriod] (default false)' },
+        translate: {
+          type: 'boolean',
+          description: 'Overwrite config/earnings-call.json translate.enabled for this call (default: config, i.e. false)'
+        }
       },
       output: textOutput('Earnings-call transcript query/build result'),
       async execute(args) {
         const mode = String(args.mode ?? (args.force === true ? 'force' : 'build')).toLowerCase()
+        // The host's own LLM is the zero-configuration translation engine: it is
+        // already authenticated by the running profile. Resolution is defensive
+        // because a profile without the service must degrade to "no translation"
+        // rather than fail the transcript fetch that already succeeded.
+        let hostLlm = null
+        try {
+          const llm = ctx.get('llm')
+          const route = ctx.get('agentDefaultModel')?.currentSelection()
+          if (llm && route) hostLlm = { llm, route }
+        } catch {
+          hostLlm = null
+        }
         const options = {
           periods: args.periods,
           startPeriod: args.startPeriod,
-          endPeriod: args.endPeriod
+          endPeriod: args.endPeriod,
+          translate: args.translate,
+          hostLlm
         }
         if (mode === 'query') {
           return renderEarningsCallQuery(

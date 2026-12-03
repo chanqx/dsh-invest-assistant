@@ -45,7 +45,7 @@ dsh-invest-assistant/
 │   │   ├── pdf/                 #   PDF 文本解析
 │   │   └── segment/             #   分部解析引擎
 │   ├── domain/                  # L3 领域：statement / shareholderReturn / filing / filingQa / keywordMetrics / segment
-│   ├── application/             # L2 业务：orchestrator / dcf / profileData / keyMetrics / shareReturns / query
+│   ├── application/             # L2 业务：orchestrator / profileData / keyMetrics / shareReturns / query
 │   └── interaction/             # L1 交互：api(webApi/cli) / view(profileMarkdown/interactiveHtml) / config(userConfig)
 ├── scripts/                 # 随包发布的 Python 侧车（非 JS 依赖）
 ├── skills/invest-assistant/SKILL.md # Agent 技能说明（工具表 + 标准工作流 + 回答规范）
@@ -96,7 +96,7 @@ Web 路由由插件自带的 HTTP 服务提供，端口固定在 `config/web.jso
 | 层 | 目录 | RANK | 职责 |
 | --- | --- | --- | --- |
 | L1 交互 | `lib/interaction/` | 1 | Web 路由、CLI、组合视图、用户配置读写 |
-| L2 业务 | `lib/application/` | 2 | 跨领域编排、DCF、关键指标业务实现、股东回报组合构建（股息走企业行动 + 回购走关键字提取）、档案数据组装 |
+| L2 业务 | `lib/application/` | 2 | 跨领域编排、关键指标业务实现、股东回报组合构建（股息走企业行动 + 回购走关键字提取）、档案数据组装 |
 | L3 领域 | `lib/domain/` | 3 | 三大表 / 股东回报 / 财报文件 / 分部 / 财报问答 / 关键指标提取 |
 | L4 基建 | `lib/infra/` | 4 | 工具函数、配置、目录（`base/`）、存储、外部数据源适配 |
 
@@ -108,7 +108,7 @@ Web 路由由插件自带的 HTTP 服务提供，端口固定在 `config/web.jso
 
 优先级由低到高：bundle `config/*.json`（只读）→ `<workspace>/config/*.json`（用户覆盖）→ 调用参数（tool / CLI）。
 
-- 新增可调参数一律进配置文件（`lib/infra/base/config.js` 的 `DEFAULTS` + `config/`），**禁止硬编码** DCF 假设、重试次数、超时等。
+- 新增可调参数一律进配置文件（`lib/infra/base/config.js` 的 `DEFAULTS` + `config/`），**禁止硬编码** 重试次数、超时等。
 - 在结果里暴露 `configSource`，让用户能查到每个配置文件的实际来源（bundle / user）。
 - 用户配置写入只用 `lib/interaction/config/userConfig.js`（与内置默认深合并，`merge` / `replace` 两种模式），不改安装包。
 
@@ -184,7 +184,7 @@ Web 路由由插件自带的 HTTP 服务提供，端口固定在 `config/web.jso
 - ❌ 在 L2/L3/L4 里渲染 Markdown/HTML，或 import `lib/interaction/`。
 - ❌ 在 L2/L3 直接 `new SqliteStore(...)`。
 - ❌ `forceBuild` 不带期间窗口（`statement`）。
-- ❌ 在 JS 代码里硬编码分部名、指标中文名映射、DCF 假设、超时/重试值。
+- ❌ 在 JS 代码里硬编码分部名、指标中文名映射、超时/重试值。
 - ❌ 引入第三方运行时依赖或新增构建步骤。
 - ❌ 删除/绕过 `tests/architecture-layers.test.js` 的约束来让测试通过。
 - ❌ 把临时产物写到 workspace 根目录或仓库内（只允许 `temp/`）。

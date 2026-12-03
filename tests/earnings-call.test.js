@@ -4,7 +4,16 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { loadConfig } from '../lib/infra/base/config.js'
-import { build, forceBuild, query, toMarkdown } from '../lib/domain/earningsCall/service.js'
+import {
+  build,
+  ensureTranslated,
+  forceBuild,
+  parseStoredMarkdown,
+  query,
+  toMarkdown
+} from '../lib/domain/earningsCall/service.js'
+import { splitText } from '../lib/infra/translate/llm.js'
+import { buildEarningsCall, getEarningsCall, resolveTranslator } from '../lib/application/earningsCall.js'
 
 function tempHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'earnings-call-domain-'))
@@ -164,4 +173,246 @@ test('earningsCall: toMarkdown splits prepared remarks from Q&A and stamps turns
   assert.match(remarks, /Please open the line for questions/)
   assert.match(md.split('## 问答')[1], /first question comes from Alice/)
   assert.match(md, /\*\*Jane Sun\*\* `\[01:05\]`/)
+})
+
+test('earningsCall: parseStoredMarkdown round-trips a stored document', () => {
+  const md = [
+    '# TCOM 2026Q3 电话会纪要',
+    '',
+    '- 数据源：stockanalysis',
+    '',
+    '## 业绩陈述',
+    '',
+    '**Wendy Huang** `[00:00]`',
+    '',
+    'Good evening.',
+    '',
+    '## 问答',
+    '',
+    '**Jane Sun** `[01:05]`',
+    '',
+    'Thanks for the question.',
+    ''
+  ].join('\n')
+  const parsed = parseStoredMarkdown(md)
+  assert.deepEqual(parsed.sections.map((s) => s.title), ['业绩陈述', '问答'])
+  assert.equal(parsed.sections[0].turns[0].speaker, 'Wendy Huang')
+  assert.equal(parsed.sections[0].turns[0].time, '00:00')
+  assert.equal(parsed.sections[0].turns[0].text, 'Good evening.')
+  assert.equal(parsed.sections[1].turns[0].time, '01:05')
+  assert.match(parsed.head.join('\n'), /数据源：stockanalysis/)
+})
+
+test('earningsCall: splitText keeps chunks under the limit without losing text', () => {
+  const text = Array.from({ length: 40 }, (_, i) => `Sentence number ${i} of the paragraph.`).join(' ')
+  const chunks = splitText(text, 120)
+  assert.ok(chunks.length > 1)
+  for (const chunk of chunks) assert.ok(chunk.length <= 120, `chunk too long: ${chunk.length}`)
+  // Same words, same order: chunking may reshape whitespace but never drops content.
+  const words = (s) => s.split(/\s+/).filter(Boolean).join(' ')
+  assert.equal(words(chunks.join(' ')), words(text))
+})
+
+test('earningsCall: ensureTranslated writes a bilingual sibling and reuses it', async () => {
+  const config = loadConfig({ home: tempHome() })
+  const file = seed(config, 'TCOM', '2026Q3', toMarkdown(
+    {
+      year: 2026,
+      quarter: 3,
+      callDate: 'Dec 2, 2026',
+      wordCount: 12,
+      turns: [
+        { speaker: 'Operator', startSec: 0, endSec: 5, text: 'Welcome to the call.' },
+        { speaker: 'Jane Sun', startSec: 65, endSec: 70, text: 'Good morning, everyone.' }
+      ]
+    },
+    { ticker: 'TCOM', url: 'https://example.test/x', source: 'stockanalysis' }
+  ))
+  assert.ok(fs.existsSync(file))
+
+  const seen = []
+  const translate = async (text) => {
+    seen.push(text)
+    return '中文：' + text
+  }
+  const first = await ensureTranslated(config, 'TCOM', '2026Q3', { translate, concurrency: 2 })
+  assert.equal(first.success, true)
+  assert.equal(first.cached, false)
+  assert.equal(first.turns, 2)
+  assert.equal(seen.length, 2, 'both turns are translated in the first pass')
+
+  const outFile = path.join(config.paths.earningsCall, 'TCOM', '2026-Q3.zh.md')
+  assert.equal(first.file, outFile)
+  const doc = fs.readFileSync(outFile, 'utf8')
+  assert.match(doc, /中文：Welcome to the call\./)
+  assert.match(doc, /中英对照/)
+  assert.match(doc, /\*\*Jane Sun（中译）\*\*/)
+
+  const second = await ensureTranslated(config, 'TCOM', '2026Q3', { translate })
+  assert.equal(second.cached, true)
+  assert.equal(second.turns, 0)
+  assert.equal(seen.length, 2, 'the cached pass must not call the engine again')
+
+  const forced = await ensureTranslated(config, 'TCOM', '2026Q3', { translate, force: true })
+  assert.equal(forced.cached, false)
+  assert.equal(seen.length, 4)
+})
+
+test('earningsCall: a failing chunk keeps English text and reports the failure', async () => {
+  const config = loadConfig({ home: tempHome() })
+  seed(config, 'TCOM', '2026Q3', toMarkdown(
+    {
+      year: 2026,
+      quarter: 3,
+      wordCount: 5,
+      turns: [{ speaker: 'Operator', startSec: 0, endSec: 5, text: 'Welcome to the call.' }]
+    },
+    { ticker: 'TCOM', url: 'https://example.test/x', source: 'stockanalysis' }
+  ))
+
+  const result = await ensureTranslated(config, 'TCOM', '2026Q3', {
+    translate: async () => {
+      throw new Error('engine down')
+    }
+  })
+  assert.equal(result.success, false)
+  assert.equal(result.failures.length, 1)
+  assert.match(result.failures[0].reason, /engine down/)
+  assert.match(fs.readFileSync(result.file, 'utf8'), /Welcome to the call\./, 'English survives a failed translation')
+})
+
+test('earningsCall: ensureTranslated refuses to translate a quarter with no source', async () => {
+  const config = loadConfig({ home: tempHome() })
+  await assert.rejects(
+    () => ensureTranslated(config, 'TCOM', '2026Q3', { translate: async (t) => t }),
+    /还没有英文纪要/
+  )
+})
+
+test('earningsCall: resolveTranslator prefers injected, then config.llm, then host', () => {
+  const injected = resolveTranslator({}, { translator: async (t) => t })
+  assert.equal(injected.engine, 'injected')
+
+  const viaConfig = resolveTranslator({ llm: { baseUrl: 'http://x/v1', model: 'm' } }, {})
+  assert.match(viaConfig.engine, /^m@http:\/\/x\/v1$/)
+
+  const host = { llm: { prepareCall: async () => ({}) }, route: { provider: 'p', model: 'm' } }
+  assert.equal(resolveTranslator({ llm: null }, { hostLlm: host }).engine, 'host:p/m')
+  assert.equal(resolveTranslator({ llm: null }, {}), null, 'no engine configured means no translation, not an exception')
+})
+
+test('earningsCall: build translates the newly fetched quarter and reuses the copy', async () => {
+  const config = loadConfig({ home: tempHome() })
+  const { fetch } = fetcher()
+  const seen = []
+  const translator = async (text) => {
+    seen.push(text)
+    return '〔中译〕'
+  }
+
+  const first = await buildEarningsCall(config, 'TCOM', {
+    periods: '2026Q3',
+    list: listingOf(['2026Q3']),
+    fetch,
+    translator,
+    // Translation is off by default; a translation test opts in explicitly.
+    translate: true
+  })
+  assert.equal(first.success, true)
+  assert.equal(first.translations.length, 1)
+  assert.equal(first.translations[0].cached, false)
+  assert.ok(seen.length >= 1)
+  assert.match(first.translations[0].file, /2026-Q3\.zh\.md$/)
+
+  const before = seen.length
+  const second = await buildEarningsCall(config, 'TCOM', {
+    periods: '2026Q3',
+    list: listingOf(['2026Q3']),
+    fetch,
+    translator,
+    translate: true
+  })
+  assert.equal(second.translations[0].cached, true)
+  assert.equal(seen.length, before, 'a stored Chinese copy is reused, not re-translated')
+})
+
+test('earningsCall: translation is off by default even with a translator available', async () => {
+  const config = loadConfig({ home: tempHome() })
+  const { fetch } = fetcher()
+  let calls = 0
+  const translator = async (text) => {
+    calls++
+    return '〔中译〕'
+  }
+  const result = await buildEarningsCall(config, 'TCOM', {
+    periods: '2026Q3',
+    list: listingOf(['2026Q3']),
+    fetch,
+    translator
+  })
+  assert.equal(result.success, true, 'the transcript is still fetched')
+  assert.equal(result.built.length, 1)
+  assert.deepEqual(result.translations, [], 'no Chinese copy is produced')
+  assert.equal(calls, 0, 'the translator is never invoked')
+  assert.match(result.translationNote, /translate=true/)
+})
+
+test('earningsCall: build without an explicit period does not translate the whole backlog', async () => {
+  const config = loadConfig({ home: tempHome() })
+  seed(config, 'TCOM', '2026Q3')
+  let calls = 0
+  const translator = async (t) => {
+    calls++
+    return t
+  }
+  const result = await buildEarningsCall(config, 'TCOM', { list: listingOf(['2026Q3']), translator })
+  assert.equal(result.translations.length, 0, 'nothing new was fetched, so nothing is translated')
+  assert.equal(calls, 0)
+})
+
+test('earningsCall: translate=false is reported instead of silently skipped', async () => {
+  const config = loadConfig({ home: tempHome() })
+  seed(config, 'TCOM', '2026Q3')
+  const result = await buildEarningsCall(config, 'TCOM', {
+    periods: '2026Q3',
+    list: listingOf(['2026Q3']),
+    translate: false,
+    translator: async (t) => t
+  })
+  assert.deepEqual(result.translations, [])
+  assert.match(result.translationNote, /translate=true/)
+})
+
+test('earningsCall: getEarningsCall fetches one quarter then serves it from disk', async () => {
+  const config = loadConfig({ home: tempHome() })
+  const { fetch, calls } = fetcher()
+  const seen = []
+  const translator = async (text) => {
+    seen.push(text)
+    return '〔中译〕'
+  }
+
+  const first = await getEarningsCall(config, 'TCOM', '2026Q3', {
+    list: listingOf(['2026Q3']),
+    fetch,
+    translator,
+    translate: true
+  })
+  assert.equal(first.success, true)
+  assert.equal(first.fetched, true)
+  assert.equal(first.period, '2026Q3')
+  assert.equal(first.translated, true)
+  assert.equal(first.translation.cached, false)
+  assert.equal(calls.length, 1)
+
+  const second = await getEarningsCall(config, 'TCOM', '2026Q3', {
+    list: listingOf(['2026Q3']),
+    fetch,
+    translator,
+    translate: true
+  })
+  assert.equal(second.fetched, false, 'the stored quarter is not re-fetched')
+  assert.equal(calls.length, 1)
+  assert.equal(second.translation.cached, true)
+  assert.equal(seen.length, 1, 'the stored Chinese copy is reused')
 })

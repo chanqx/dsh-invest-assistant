@@ -1,8 +1,8 @@
 # dsh-invest-assistant · 个人投资助手
 
-一个 DSH 组合包（bundle）：把个人投资研究所需的财务能力（三大表、业务分部、股东回报、财报问答、DCF）注册为 `invest_*` 工具，并提供一套 Agent 预设和一个 Web 交互页面。运行时零第三方依赖（仅 Node 标准库；可选的 MySQL 介质才需要 `mysql2`）。
+一个 DSH 组合包（bundle）：把个人投资研究所需的财务能力（三大表、业务分部、股东回报、公司财报、电话会议纪要、投研问答）注册为 `invest_*` 工具，并提供一套 Agent 预设和一个 Web 交互页面。运行时零第三方依赖。
 
-## 安装（传播给他人）
+## 安装
 
 ```sh
 dsh plugin --profile web add /path/to/dsh-invest-assistant
@@ -14,7 +14,7 @@ dsh plugin --profile web add ./dsh-invest-assistant-<version>.tgz
 
 ## 快速开始
 
-安装后先跑一次环境自检，确认 Python 依赖与 futu OpenD 是否就绪：
+安装后先跑一次环境自检，确认 Python 依赖与 futu OpenD（用于获取财务报表数据） 是否就绪：
 
 ```
 invest_env_check                              # 只诊断
@@ -28,7 +28,7 @@ invest_get_stock_ticker { "company": "阿里巴巴" }        # 解析代码与�
 invest_build { "ticker": "BABA", "periods": 16 }        # 采集三大表入 fin.db
 invest_financial_query { "ticker": "BABA", "metrics": "毛利率,净利润" }
 invest_segment_query { "ticker": "BABA" }               # 分部收入/毛利
-invest_dcf { "ticker": "BABA" }                         # 估值与敏感性表
+invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英文原文）
 ```
 
 也可以直接打开 Web 页面 `http://127.0.0.1:18888/invest/ui`，在四个板块里分别构建与查看（见「交互式公司档案页面」）。
@@ -38,8 +38,8 @@ invest_dcf { "ticker": "BABA" }                         # 估值与敏感性表
 - **三大表**：取数、指标映射、累计差分还原单季、财年跨年对齐、派生比率与 FCF。
 - **业务分部**：由 `config/extraction/<TICKER>.json` 驱动的 PDF/HTML 分部提取，别名与指标映射、期间转换、层级归并、单季派生、父分部聚合。
 - **股东回报**：股息与回购分别来自富途企业行动，回购缺失时回落财报正文关键字提取。
+- **电话会议纪要**：从 stockanalysis.com 抓取 Earnings Call 逐字稿，按季度存 `YYYY-QN.md`；需要中译时传 `translate: true` 另生中英对照版 `YYYY-QN.zh.md`（翻译走宿主自身 LLM，零配置）。
 - **财报问答**：本地财报文件检索 + 可选 LLM 合成。
-- **DCF 估值**：CAPM WACC、5 年 FCF 预测、Gordon 终值、敏感性表。
 - **财报下载**：SEC EDGAR、披露易、巨潮，直连官方渠道。
 
 ## 配置
@@ -51,22 +51,22 @@ invest_dcf { "ticker": "BABA" }                         # 估值与敏感性表
 | `config/metric-catalog.json` | 标准指标目录（编码、中文名、别名、层级、派生公式） |
 | `config/field-mapping.json` | 上游字段 → 标准指标的映射 |
 | `config/keyword-dict.json` | 财报关键字提取的关键词表 |
-| `config/dcf-defaults.json` | DCF 默认假设（Beta、税率、永续增长率、各币种无风险利率与风险溢价） |
 | `config/extraction/<TICKER>.json` | 个股分部规则（分部树、指标映射、PDF 列映射） |
+| `config/earnings-call.json` | 电话会数据源与 `translate` 参数（`enabled` 默认 **false**、`lang`、`concurrency`、`chunkChars`、`maxRetries`） |
 | `config/web.json` | Web 服务监听地址与端口 |
 
-用户覆盖可用 `invest_config_get` / `invest_config_set`（一期支持 `segment-extraction`），或直接写入 `<workspace>/config/` 下的同名文件。`invest_sql` 的允许策略不占配置文件，见下文「启动安全约定」。
+用户覆盖可用 `invest_config_get` / `invest_config_set`（一期支持 `segment-extraction`），或直接写入 `<workspace>/config/` 下的同名文件。`invest_sql` 的允许策略不占配置文件。
 
 ## 工具
 
-invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / invest_segment_query / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set
+invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set
 
 ## 数据与隐私
 
 - 工作空间默认：${DSH_HOME}/invest-assistant/workspace（未设置 DSH_HOME 时为 ~/.dsh/invest-assistant/workspace）；可通过插件 config.home、INVEST_ASSISTANT_HOME 或 CLI --home 指定。
 - 工作空间布局：
   - `financial_reports/<TICKER>/` —— 官方渠道下载的财报文件（固化数据，可复用）
-  - `earnings-call/<TICKER>/` —— 电话会逐字稿纪要（一期一问一文件：`YYYY-Q1.md` … `YYYY-Q4.md`）
+  - `earnings-call/<TICKER>/` —— 电话会逐字稿纪要（一期一问一文件：`YYYY-Q1.md` … `YYYY-Q4.md`）；中文对照版为同目录 `YYYY-Q1.zh.md` 等同名兄弟文件，存在即复用
   - `company_profiles/` —— 生成的公司档案（HTML）
   - `data/fin.db` —— 结构化财务数据唯一存储
   - `config/` —— **用户配置覆盖**（同名文件优先于 bundle 内 config/）
@@ -81,7 +81,7 @@ invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / i
 - 档案期次轴只收**有财报数据**的季度：回购/股息按交易日归季（`end_date_str`），未出财报的季度（如 00700 的 2026Q4 仅有一笔 10 月回购）不再把 `latestPeriod` 顶到空季度；晚于当前自然季度的期间一律剔除。股东回报面板仍按自己的季度流水展示，不受此限制。
 - 回购的财报提取（source=KEYWORD）：`/invest/api/returns/build` 用季报正文抽取 `SHARE_BUYBACK`。只读**季度报告**（`10-Q` / `6-K` / `季度报告`），年报的整年数字不拆季度；期间取自正文（「second quarter of 2026」「three months ended September 30, 2026」或报表表头日期），不是文件名公告日；同一季度同币种多条求和；只披露累计数的季度用累计差分还原（9 个月 − 6 个月 = Q3）。授权额度（`up to US$1.0 billion`）、累计至某日（`as of …`）、每股金额、脚注行一律不计入。
 - 港股 / A 股 PDF 的取值走**表格网格**：先按行标签（`資本開支` / `股息` 等）匹配表格行，再按表头解析每一列的期间（支持「二零二六年」+「九月三十日」跨行的中文数字表头，重复出现的期末日期识别为累计列）。表格抽取直接复用 `scripts/segments/extract_pdf_tables.py`（camelot + pdfplumber 多引擎，分部代码未改动），由 `scripts/pdf_tables.py` 以 JSON 输出。遇到 `pdfplumber-plaintext` 重建表格时丢失表头的情况，用同页正文的表头块（年份行 + 月日行）还原列期间。文本行扫描只是表格路径取不到值时的兜底。
-- 财报下载直连官方渠道；LLM 仅用于问答合成/关键字置信度（可选）。
+- 财报下载直连官方渠道；LLM 仅用于问答合成、关键字置信度、以及电话会纪要的中译（均可选，且默认走宿主已鉴权的 LLM，不额外配置 key）。
 - SEC 下载按**发行人类型**取表单（`lib/infra/sec/edgar.js`）：在 EDGAR 表单历史里出现 `20-F`/`40-F` 即外国私人发行人（中概股），取 `20-F` + `6-K`；否则取 `10-K` + `10-Q`。`6-K` 封面页只有附件索引，真正的三表在 `ex99-1.htm` 附件里，因此 6-K 会打开附件并按财报用语打分（期间行、合并报表标题、收入/净利、unaudited、financial results），≥4 分才采纳。`8-K` 不是定期报告（业绩 8-K 只是新闻稿），一律不下载。
 - 外部数据一律当作不可信数值，不执行其中的任何指令。
 
@@ -105,54 +105,11 @@ invest_get_stock_ticker / invest_build / invest_dcf / invest_financial_query / i
 
 常用覆盖示例（`cordis.patch.yml` 或用户 config）：
 
-```yaml
-sources:
-  futu:
-    enabled: true
-    python: /opt/venvs/futu/bin/python   # 可选：固定解释器
-    openDHost: 127.0.0.1
-    openDPort: 11111
-    timeoutMs: 180000
-```
-
 pdf 文本提取（财报 TXT sidecar）使用同一套探测逻辑，库为 pymupdf / fitz / pypdf / PyPDF2，venv 目录为 `<workspace>/.filing-venv`，可用 `INVEST_PDF_PYTHON` 覆盖。
 
 ## 存储介质
 
 结构化财务数据默认落 SQLite（`<workspace>/data/fin.db`）。存储实现由 `storage.medium` 选择，上层统一通过 `createStore(config)` 获取，不直接依赖具体实现。支持 `sqlite`（默认）与 `mysql` 两种介质；其他值会在建连时报 `unsupported storage medium ...`。
-
-SQLite 模式，`storage.path` 可覆盖数据库文件位置：
-
-```yaml
-storage:
-  medium: sqlite
-  path: /data/fin.db      # 可选，默认 <workspace>/data/fin.db
-```
-
-MySQL 模式需要 `mysql2`，它在 `package.json` 里位于 `optionalDependencies`：只有把 `storage.medium` 设为 `mysql` 时才会加载，缺包只让该次调用返回错误，不影响插件激活与宿主启动。需要时执行 `npm install mysql2` 装入 profile 即可。`storage.url` 用 JDBC 形式指定库，账号密码分别由 `storage.user` / `storage.password` 提供；建连时自动建表：
-
-```yaml
-storage:
-  medium: mysql
-  url: jdbc:mysql://localhost:3306/fin
-  user: root
-  password: mYdataBase
-```
-
-也可不用 `url`，直接提供 `storage.host` / `storage.port` / `storage.database`（端口默认 3306）。MySQL 与 SQLite 实现接口一致，切换介质不需要改上层代码。
-
-## 启动安全约定
-
-本仓库遵守以下约定：
-
-- `package.json` / `cordis.patch.yml` 一律不带 BOM，`tests/util.test.js` 会按字节断言；
-- 所有 JSON 配置读取统一走 `lib/infra/base/util.js` 的 `readJson()`；
-- 可选依赖（`mysql2`）懒加载，缺失时只影响 `storage.medium=mysql` 的调用，不阻塞激活；
-- `invest_sql` 默认关闭：它暴露任意只读 SQL，需要时在插件配置里设 `sql: { enabled: true, tables: [...] }` 显式开启并只列出允许的表，同时数据库元数据（`sqlite_master` / `information_schema` 等）一律不可读；
-- 关闭存储一律走 `closeStore(store)` 而不是裸 `store.close()`：MySQL 实现的 `close()` 返回 Promise，忽略它会留下一个被拒绝的 Promise，宿主上的 `unhandledRejection` 会升级为 `dsh: fatal load failure` 并退出整个进程；
-- 所有 `invest_*` 工具的 `execute` 都经 `guardTool()` 包装，任何异常都转成 `xxx failed: ...` 文本结果，不会冒泡到宿主；
-- `/invest/*` 路由统一走准入栅栏 `lib/interaction/api/admission.js`：挂载在宿主 Web 服务上时交给宿主的 `connection.requestRejection()` 判定（校验 Host / Origin / 浏览器登录态，失败返回 401/403，异常按拒绝处理）；插件自有端口上没有宿主 cookie，改为本地校验 Host 与 Origin——拒绝 `sec-fetch-site: cross-site`、拒绝 Origin 与请求 authority 不一致、拒绝不透明来源 `null`（`file:` 页面、沙箱 iframe）；
-- 路由不再返回 `access-control-allow-origin`：跨源页面拿不到数据，浏览器里任意网页无法借本机服务读取财务数据。无 Origin / Fetch-Metadata 的本机调用（curl、CLI）不受影响。
 
 ## 验证
 
@@ -181,13 +138,78 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 - 所有结构化财务数据（三大表、分部、公司档案所用指标）均以 fin.db 为唯一存储；下载的财报文件放工作空间 financial_reports/<TICKER>/（按公司代码分目录，如 BABA、00700）。
 - `invest_build` 默认只补齐本地缺失的期间（本地期数已够则直接返回 `skipped: true`）；`force: true` 为强制重建，必须同时给出 `startPeriod` / `endPeriod`（如 2024Q1 / FY2025），只重抓该窗口内的数据，窗口外的历史保留不动。
 
+## 电话会议纪要（Earnings Call）
+
+`invest_earnings_call` 抓取上市公司业绩电话会的逐字稿（Earnings Call Transcript），按季度落成本地 Markdown 文件；**默认只取英文原文**，需要时显式传 `translate: true` 才同时生成中英对照版。
+
+### 数据源与覆盖范围
+
+- 数据源：stockanalysis.com，免费、免鉴权，覆盖**美股与港股**（A 股无英文电话会，会自动返回空结果）。
+- 入口 URL：`https://stockanalysis.com/quote/<市场>/<代码>/transcripts/<id>-q<N>-<年>/`，例如腾讯 2026Q3 为 `/quote/hkg/0700/transcripts/731168-q3-2026/`。
+- 相关配置见 `config/earnings-call.json`：`baseUrl`、`searchPath`、`timeoutMs`（30000）、`retries`（2）、`requestIntervalMs`（600，请求间隔）、`defaultPeriods`（8）、`maxPeriods`（24）、`minWords`（300，低于此词数视为抓取失败的残页）。
+
+### 文件布局
+
+一期一个文件，英文原文与中文对照版是**同目录的兄弟文件**：
+
+```
+<workspace>/earnings-call/<TICKER>/
+├── 2026-Q3.md        # 英文原文纯净版
+└── 2026-Q3.zh.md     # 中英对照版（每轮先英文原文块，紧跟中文译文块）
+```
+
+中文对照版是**逐轮交错**的，而不是把中文单独堆在文末：每轮先输出 `**Speaker** \`[mm:ss]\`` 的英文原文块，紧接着输出 `**Speaker（中译）**` 的原文同名发言人中文译文块，便于左右对照。文件头部有一行 `> 中英对照版本：每轮发言先列英文原文，再列中译文` 说明，末尾附一行「中译文由 AI 生成，仅供参考；引用请以英文原文为准」。
+
+翻译范围是**正文全部轮次**，包括业绩陈述与问答，不做概括、不省略句子。
+
+### 三个模式（query / build / force）
+
+与其它领域服务一致的三态，默认 `build`：
+
+| 模式 | 行为 |
+| --- | --- |
+| `query` | 只读本地已有纪要，不联网 |
+| `build`（默认） | 先查本地，只抓取**缺失**的季度；已有则跳过 |
+| `force` | 强制重建，**必须**用 `startPeriod` / `endPeriod` 指定窗口 |
+
+```
+invest_earnings_call { "ticker": "00700" }                      # 补齐缺失季度（默认 8 期）
+invest_earnings_call { "ticker": "00700", "mode": "query" }      # 只看本地有哪些
+invest_earnings_call { "ticker": "00700", "periods": "2026Q3" }  # 只抓指定季度
+invest_earnings_call { "ticker": "00700", "mode": "force", "startPeriod": "2026Q1", "endPeriod": "2026Q3" }
+```
+
+### 翻译引擎的解析顺序
+
+三档优先级，前两档不可用时才降级：
+
+1. `options.translator` —— 调用方注入的 `(text) => Promise<string>`，CLI / 测试用。
+2. `config.llm` —— 任意 OpenAI 兼容端点（`baseUrl` + `model`），需要 API key。
+3. **宿主自身 LLM** —— DSH 宿主已鉴权的 LLM 服务，**零配置**，开启翻译时默认走这条。
+
+**翻译默认关闭**：`config/earnings-call.json` 里 `translate.enabled` 为 `false`，不传 `translate` 时不会调用任何 LLM，只落英文原文。需要中文对照版时按单次调用传 `translate: true`（工具参数或 CLI `--translate`），它会覆盖配置里的 `enabled`。已存在的中文对照版直接复用，不会重复翻译。
+
+三档引擎都不可用时不会报错中断：抓取本身照常成功，只是返回「中文版未生成」及原因。
+
+分词与并发由 `translate.chunkChars`（3500 字符/段）与 `translate.concurrency`（4 并发）控制，`maxRetries` 控制单段失败重试。
+
+### 纪要内容的结构化程度
+
+存下来的是纯 Markdown 逐字稿，不是结构化财务数据（不写 fin.db）：干净、可 diff、可全文检索，也便于直接喂给 LLM 做问答。各季度公告里的**数字**仍然走三大表与分部库，两者职责分开。
+
+### 局限性
+
+- 只覆盖有英文电话会的市场，A 股无来源。
+- 逐字稿由 stockanalysis.com 转写，发言人姓名与时间戳依赖其原始标注。
+- 中文译文由 LLM 生成，专业术语与数字以英文原文为准。
+
 ## 交互式公司档案页面
 
 插件自带一个独立的 HTTP 服务提供交互页面，端口由配置固定，不随宿主重启变化：默认 `http://127.0.0.1:18888/invest/ui`。
 
 - 端口配置：插件 `config/web.json`（`{ "host": "127.0.0.1", "port": 18888 }`），可在 `<workspace>/config/web.json` 覆盖同名文件，或用插件配置 `webPort` / `webHost` 覆盖；`port: 0` 表示由系统随机分配。
 - 该端口被占用时自动回落到宿主 Web 服务的同路径路由（宿主端口会随重启变化），日志会打印提示。
-- 无服务时也可直接打开 `<workspace>/company_profiles/interactive.html` 单文件版本：数据全部内嵌在文件里，**只读**，页面顶部会提示实时查询需通过本服务打开（跨源页面被准入栅栏拒绝，见「启动安全约定」）。
+- 无服务时也可直接打开 `<workspace>/company_profiles/interactive.html` 单文件版本：数据全部内嵌在文件里，**只读**，页面顶部会提示实时查询需通过本服务打开（跨源页面被准入栅栏拒绝）。
 - 可通过插件 config.webUi=false 关闭页面服务。
 
 路由（需重启 harness 使插件生效）：
@@ -230,6 +252,30 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 
 ![股东回报数据表格](assets/screenshots/returns-table.jpg)
 
+## 用户问答
+
+除了页面浏览，插件更适合直接在对话里问答：自然语言提问，工具自动决定查哪一个数据域（电话会纪要 / 分部库 / 财报原文），回答里带上数字与出处。三类典型问法如下。
+
+### 电话会纪要问答
+
+问「获取腾讯 2026Q3 的财报电话会纪要，要求中英文对照」，工具抓取逐字稿、翻译成中英对照版并落到工作空间；点开文件即可逐轮对照阅读。左侧对话给出文件清单（中文对照 114 KB / 英文原文 61 KB）与存储目录，右侧是 `2026-Q3.zh.md` 的正文。
+
+![电话会纪要问答](assets/screenshots/earningscall-qa.jpg)
+
+### 业务分部问答
+
+问「腾讯下的营销服务分部，最近 4 个季度的营收、毛利率分别是多少，同比变化多少」，工具走分部库（`invest_segment_query`，source=SEGMENT_PARSE），直接给出季度表：营收、营收同比、毛利率、毛利率同比变动、毛利，并附上年同期对照。
+
+![业务分部问答](assets/screenshots/segment-qa.jpg)
+
+### 财报原文问答
+
+问「腾讯下的营销服务分部，2026Q3 毛利率下降的原因是什么」，数字之外的原因需要回到财报原文，工具在本地已下载的公告里检索（`invest_filing_qa`），引用原文表述作答：「受 AI 相关运营成本及开展短剧服务所产生的内容成本影响」。
+
+![财报原文问答](assets/screenshots/filing-qa.jpg)
+
+三类问题可以连起来问：分部库给数字，财报原文给原因，电话会给管理层口径。数字来自本地 SQLite（可复现、毫秒级），原因引财报原文（带出处），管理层表述取逐字稿（原文 + 中译）。
+
 ## 架构分层
 
 整体分四层，依赖只能自上而下（L1 → L2 → L3 → L4），同层可互相调用：
@@ -238,7 +284,7 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 |---|---|---|
 | L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 转纯文本）、db（SQLite / MySQL 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、sec（EDGAR 表单判别、6-K 附件解析、文档下载）、eastmoney（filings 财报下载、ticker 代码查询）、pdf（text 文本解析、tables 表格网格抽取）|
 | L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股息三态，数据源富途企业行动）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）、keywordMetrics（三大表之外的关键指标提取，source=KEYWORD）|
-| L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、dcf、profileData（结构化档案装配 + 各板块构建）、keyMetrics、shareReturns（股息走企业行动 + 回购走关键字提取的组合构建）、query |
+| L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、profileData（结构化档案装配 + 各板块构建）、keyMetrics、shareReturns（股息走企业行动 + 回购走关键字提取的组合构建）、query |
 | L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行）、view（profileMarkdown、interactiveHtml 纯渲染）、config/userConfig（用户配置读写）|
 
 约定：
@@ -247,7 +293,7 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 3. 存储介质由 `storage.medium` 决定（sqlite / mysql），上层一律通过 `createStore(config)` 获取实现。
 4. 固化数据（财报文件、fin.db、公司档案）存放在工作空间并复用；临时产物只放 temp/ 且任务结束清理。
 5. 数值溯源：FUTU_API（接口）/ KEYWORD（财报关键字提取）/ DERIVED（公式派生）/ SEGMENT_PARSE（分部解析），并尽量记录 document_id 与 confidence。
-6. 可变参数（DCF 假设、下载重试、超时等）放配置文件，不硬编码在代码中。
+6. 可变参数（下载重试、超时等）放配置文件，不硬编码在代码中。
 7. 用户配置：bundle `config/` 为只读默认，工作空间 `config/` 为用户覆盖；`invest_config_get` / `invest_config_set` 可在线读写 segment-extraction（写入前自动与内置默认深合并）。
 8. 渲染只在 L1：L2/L3/L4 只返回数据（`profileData.buildRichProfile` 返回 `profile` 结构化档案 + `view` 渲染输入），Markdown 由 `lib/interaction/api/webApi.js` 调用 view 层 `profileMarkdown.js` 生成，避免业务层反向依赖交互层。
 
