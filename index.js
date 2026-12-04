@@ -33,6 +33,12 @@ import {
   set as setUserConfig,
   summary as userConfigSummary
 } from './lib/interaction/config/userConfig.js'
+import { STRATEGY_TOOL_SPECS } from './lib/strategy/facade/tools.js'
+import {
+  renderCatalog as renderStrategyCatalog,
+  renderQuery as renderStrategyQuery,
+  renderRun as renderStrategyRun
+} from './lib/interaction/view/backtestMarkdown.js'
 
 export const name = 'dsh-invest-assistant'
 export const inject = ['tools', 'webServer']
@@ -43,6 +49,7 @@ export const Config = Schema.object({
   query: Schema.object({}).description('Query defaults'),
   download: Schema.object({}).description('Filing download settings'),
   storage: Schema.object({}).description('Storage medium settings: {medium: "sqlite", path}'),
+  strategy: Schema.object({}).description('Trading-strategy settings (config/strategy.json): kline/backtest/strategies'),
   sql: Schema.object({}).description('Read-only SQL policy for invest_sql: {enabled, tables} (off by default)'),
   llm: Schema.object({}).description('Optional OpenAI-compatible LLM settings'),
   registerTools: Schema.boolean().default(true).description('Register the invest-assistant tools'),
@@ -68,6 +75,7 @@ export function apply(ctx, config) {
     query: config.query,
     download: config.download,
     storage: config.storage,
+    strategy: config.strategy,
     sql: config.sql,
     llm: config.llm,
     web: { host: config.webHost, port: config.webPort }
@@ -604,12 +612,37 @@ export function apply(ctx, config) {
         }
         return renderEarningsCallBuild(await buildEarningsCall(cfg(), args.ticker, options))
       }
-    })
+    }),
+    // Trading-strategy facade: specs live in lib/strategy/facade/tools.js so the
+    // domain owns its flags; the host only wraps them with defineTool + renderer.
+    ...STRATEGY_TOOL_SPECS.map((spec) =>
+      defineTool({
+        name: spec.name,
+        description: spec.description,
+        parameters: spec.parameters,
+        output: textOutput(spec.output),
+        async execute(args) {
+          return renderStrategyPayload(spec.name, await spec.run(cfg(), args))
+        }
+      })
+    )
   ]
 
   for (const def of toolDefs) {
     ctx.tools.register(guardTool(def))
   }
+}
+
+/**
+ * Pick the Markdown renderer for a trading-strategy tool payload.
+ * @param {string} toolName
+ * @param {any} payload facade payload
+ */
+function renderStrategyPayload(toolName, payload) {
+  if (toolName === 'invest_strategy_list') return renderStrategyCatalog(payload)
+  if (toolName === 'invest_strategy_detail') return renderStrategyCatalog({ strategies: [payload.strategy] })
+  if (toolName === 'invest_strategy_run') return renderStrategyRun(payload.run)
+  return renderStrategyQuery(payload)
 }
 
 /**

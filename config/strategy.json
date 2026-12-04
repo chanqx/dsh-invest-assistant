@@ -1,0 +1,90 @@
+{
+  "kline": {
+    "ktype": "K_DAY",
+    "autype": "QFQ",
+    "maxCount": 1000,
+    "pageDelayMs": 350,
+    "maxAgeDays": 7,
+    "timeoutMs": 180000
+  },
+  "backtest": {
+    "defaultCapital": 1000000,
+    "maxWindowYears": 20,
+    "fillModel": "next_open",
+    "commissionBps": 3,
+    "minCommission": 0,
+    "slippageBps": 2,
+    "stampDutyBps": {
+      "CN": 5,
+      "HK": 0,
+      "US": 0
+    },
+    "riskFreeRatePct": 2,
+    "tradingDaysPerYear": 252,
+    "lotSize": {
+      "US": 1,
+      "HK": 100,
+      "CN": 100
+    },
+    "benchmark": "buy_and_hold"
+  },
+  "strategies": {
+    "turtle": {
+      "enabled": true,
+      "params": {
+        "entryPeriod": 20,
+        "exitPeriod": 10,
+        "atrPeriod": 20,
+        "atrMethod": "wilder",
+        "stopAtrMultiple": 2,
+        "riskPerUnitPct": 1,
+        "maxUnits": 4,
+        "addOnAtrMultiple": 0.5,
+        "stopMode": "last_entry",
+        "entryTrigger": "close",
+        "exitTrigger": "touch",
+        "volumeConfirm": true,
+        "volumePeriod": 20,
+        "volumeMultiple": 1,
+        "allowShort": false,
+        "system2": {
+          "enabled": false,
+          "entryPeriod": 55,
+          "exitPeriod": 20
+        }
+      }
+    },
+    "vsa": {
+      "enabled": true,
+      "params": {
+        "atrPeriod": 20,
+        "atrMethod": "wilder",
+        "spreadPeriod": 20,
+        "volumePeriod": 20,
+        "closeLookback": 20,
+        "trendPeriod": 50,
+        "entries": "either",
+        "narrowSpreadRatio": 0.8,
+        "wideSpreadMultiple": 1.5,
+        "noSupplyVolumeRatio": 0.7,
+        "ultraVolumeMultiple": 2,
+        "closeUpperFraction": 0.6,
+        "closeLowerFraction": 0.4,
+        "testTolerancePct": 0.5,
+        "requireSupportTouch": false,
+        "requireTrend": true,
+        "stopAtrMultiple": 2,
+        "stopBufferAtr": 0.25,
+        "riskCapAtrMultiple": 3,
+        "riskPerUnitPct": 1,
+        "maxPositionPct": 25,
+        "exitAtrMultiple": 3,
+        "exitOnNoDemand": true,
+        "exitOnUpthrust": true,
+        "upthrustVolumeRatio": 1.5,
+        "exitOnClimax": true,
+        "minHoldBars": 3
+      }
+    }
+  }
+}

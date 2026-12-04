@@ -13,6 +13,16 @@ const LAYER_LABEL = {
   application: 'L2 application',
   interaction: 'L1 interaction'
 }
+// The trading-strategy domain is a vertical slice: lib/strategy/<layer>/ maps to
+// the same four ranks, so its internal direction is checked by the same rule.
+const STRATEGY_RANK = { infra: 4, engine: 3, experiment: 2, facade: 1 }
+const STRATEGY_LABEL = {
+  infra: 'strategy L4 infra',
+  engine: 'strategy L3 engine',
+  experiment: 'strategy L2 experiment',
+  facade: 'strategy L1 facade'
+}
+const STRATEGY_TOP_LEVELS = ['application', 'domain', 'infra', 'interaction', 'strategy']
 
 function jsFiles(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -45,32 +55,48 @@ function layerOf(target) {
   return RANK[top] ? top : null
 }
 
+/** Layer rank of a lib-relative path, including the strategy slice; null when outside. */
+function rankOf(target) {
+  const rel = path.relative(LIB, target)
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return null
+  const parts = rel.split(path.sep)
+  if (parts[0] === 'strategy') return STRATEGY_RANK[parts[1]] ?? null
+  return RANK[parts[0]] ?? null
+}
+
+/** Human label for a path inside lib/ (used in violation messages). */
+function labelOf(target) {
+  const rel = path.relative(LIB, target)
+  const parts = rel.split(path.sep)
+  if (parts[0] === 'strategy') return STRATEGY_LABEL[parts[1]] ?? 'strategy'
+  return LAYER_LABEL[parts[0]] ?? parts[0]
+}
+
 test('architecture: modules only depend downwards through the four layers', () => {
   const violations = []
   for (const file of jsFiles(LIB)) {
-    const own = layerOf(file)
+    const own = rankOf(file)
+    if (own == null) continue
     for (const spec of specifiers(fs.readFileSync(file, 'utf8'))) {
       if (!spec.startsWith('.')) continue
       const target = path.resolve(path.dirname(file), spec)
-      const other = layerOf(target)
-      if (!other) continue
-      if (RANK[other] < RANK[own]) {
-        violations.push(
-          `${path.relative(LIB, file)} (${LAYER_LABEL[own]}) -> ${path.relative(LIB, target)} (${LAYER_LABEL[other]})`
-        )
+      const other = rankOf(target)
+      if (other == null) continue
+      if (other < own) {
+        violations.push(`${path.relative(LIB, file)} (${labelOf(file)}) -> ${path.relative(LIB, target)} (${labelOf(target)})`)
       }
     }
   }
   assert.deepEqual(violations, [], 'upward layer imports:\n' + violations.join('\n'))
 })
 
-test('architecture: lib only contains the four layers', () => {
+test('architecture: lib only contains the four layers plus the strategy slice', () => {
   const dirs = fs
     .readdirSync(LIB, { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
     .sort()
-  assert.deepEqual(dirs, ['application', 'domain', 'infra', 'interaction'])
+  assert.deepEqual(dirs, [...STRATEGY_TOP_LEVELS].sort())
 })
 
 /**
@@ -151,4 +177,29 @@ test('architecture: storage implementation is reachable only through createStore
   assert.deepEqual(offenders, [])
   const { createStore } = await import('../lib/infra/db/store.js')
   assert.equal(typeof createStore, 'function')
+})
+
+/**
+ * The strategy slice has one extra rule the rank check cannot express: the engine
+ * is pure computation and may only import its own files (node built-ins aside),
+ * so it can never reach storage, network or rendering. The experiment layer, not
+ * the engine, owns the stored-run lifecycle.
+ */
+test('architecture: strategy engine stays pure and experiment owns the lifecycle', async () => {
+  const engineDir = path.join(LIB, 'strategy', 'engine')
+  const offenders = []
+  for (const file of jsFiles(engineDir)) {
+    for (const spec of specifiers(fs.readFileSync(file, 'utf8'))) {
+      if (!spec.startsWith('.')) continue
+      const target = path.resolve(path.dirname(file), spec)
+      if (path.relative(engineDir, target).startsWith('..')) {
+        offenders.push(path.relative(LIB, file) + ' -> ' + spec)
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], 'engine imports outside lib/strategy/engine:\n' + offenders.join('\n'))
+  const mod = await import('../lib/strategy/experiment/backtest.js')
+  for (const role of ['build', 'query', 'forceBuild']) {
+    assert.equal(typeof mod[role], 'function', 'experiment must export ' + role)
+  }
 })

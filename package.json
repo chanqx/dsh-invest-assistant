@@ -1,6 +1,6 @@
 {
   "name": "dsh-invest-assistant",
-  "version": "0.8.3",
+  "version": "0.9.0",
   "description": "Personal invest assistant: local-first financial statements, segments, filing QA for DSH",
   "type": "module",
   "main": "index.js",
@@ -14,6 +14,8 @@
     "index.js",
     "icon.svg",
     "scripts",
+    "!scripts/**/__pycache__",
+    "!**/*.pyc",
     "lib",
     "config",
     "skills",

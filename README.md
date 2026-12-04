@@ -41,6 +41,7 @@ invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英�
 - **电话会议纪要**：从 stockanalysis.com 抓取 Earnings Call 逐字稿，按季度存 `YYYY-QN.md`；需要中译时传 `translate: true` 另生中英对照版 `YYYY-QN.zh.md`（翻译走宿主自身 LLM，零配置）。
 - **财报问答**：本地财报文件检索 + 可选 LLM 合成。
 - **财报下载**：SEC EDGAR、披露易、巨潮，直连官方渠道。
+- **交易策略回测**：以 futu OpenD 日线回放策略，首期海龟交易法（唐奇安通道突破 + ATR 头寸 + 2N 止损 + 金字塔加仓），参数全部可配；结果落库、按参数与数据哈希复用。见下文「交易策略回测」。
 
 ## 配置
 
@@ -54,13 +55,14 @@ invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英�
 | `config/extraction/<TICKER>.json` | 个股分部规则（分部树、指标映射、PDF 列映射） |
 | `config/eastmoney-statements.json` | 东方财富三大表网关：接口地址、report 名（A股/港股/美股各一套）、中文币种 → ISO、字段码 → 标准 fieldId 映射 |
 | `config/earnings-call.json` | 电话会数据源与 `translate` 参数（`enabled` 默认 **false**、`lang`、`concurrency`、`chunkChars`、`maxRetries`） |
+| `config/strategy.json` | 交易策略：K 线取数（`ktype`/`autype`/分页/缓存天数）、回测成本（佣金、滑点、印花税、无风险利率、每手股数）、海龟参数默认值 |
 | `config/web.json` | Web 服务监听地址与端口 |
 
 用户覆盖可用 `invest_config_get` / `invest_config_set`（一期支持 `segment-extraction`），或直接写入 `<workspace>/config/` 下的同名文件。`invest_sql` 的允许策略不占配置文件。
 
 ## 工具
 
-invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set
+invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set / invest_strategy_list / invest_strategy_detail / invest_strategy_run / invest_strategy_query
 
 ## 数据与隐私
 
@@ -242,6 +244,77 @@ invest_earnings_call { "ticker": "00700", "mode": "force", "startPeriod": "2026Q
 - 逐字稿由 stockanalysis.com 转写，发言人姓名与时间戳依赖其原始标注。
 - 中文译文由 LLM 生成，专业术语与数字以英文原文为准。
 
+## 交易策略回测（Turtle / VSA）
+
+交易策略领域自带一套分层，与主仓四层一一对应，依赖只能自上而下：
+
+| 层 | 目录 | 职责 |
+| --- | --- | --- |
+| 基建 | `lib/strategy/infra/kline.js` | 从 futu OpenD 取日线（`scripts/fetch_kline_json.py`，`request_history_kline` 分页），写入 `fin_kline`；窗口已被缓存覆盖且 7 天内更新过时直接复用 |
+| 策略引擎 | `lib/strategy/engine/` | 纯计算：指标、海龟/VSA 信号、撮合、收益指标；不读写数据库、不发网络请求 |
+| 实验 | `lib/strategy/experiment/backtest.js` | 标的 + 区间 + 资金 + 参数 → 收益；`query` / `build` / `forceBuild` 三态，按参数哈希 + 数据哈希复用 `fin_backtest_run` |
+| 门面 | `lib/strategy/facade/` | 工具、CLI、Web JSON 路由共用一套参数组装与返回信封 |
+
+已注册两个策略：`turtle`（海龟交易法）与 `vsa`（VSA 量价分析）。新增策略只需在 `lib/strategy/engine/registry.js` 加一条注册项与参数表，门面无需改动。
+
+海龟交易法（首期仅多头、系统 1，系统 2 与做空只留配置位）：
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `entryPeriod` | 20 | 唐奇安通道入场周期（突破前 N 日最高价） |
+| `exitPeriod` | 10 | 唐奇安通道离场周期（跌破前 N 日最低价） |
+| `atrPeriod` / `atrMethod` | 20 / `wilder` | ATR 周期与算法 |
+| `stopAtrMultiple` | 2 | 止损 = 入场价 − 2N（`stopMode=last_entry` 按最近一次加仓价，`first_entry` 按首次入场价） |
+| `riskPerUnitPct` | 1 | 每单位风险占权益百分比；头寸 = 风险预算 ÷（止损倍数 × N），按每手股数向下取整 |
+| `maxUnits` / `addOnAtrMultiple` | 4 / 0.5 | 最多 4 单位，每上涨 0.5N 加一单位 |
+| `entryTrigger` / `exitTrigger` | `close` / `touch` | 收盘价确认入场；离场按盘中触及 |
+| `volumeConfirm` | `true` | 要求突破放量：突破当根量 ≥ 前 `volumePeriod` 日均量 × `volumeMultiple`，不满足则视为假突破不入场 |
+| `volumePeriod` / `volumeMultiple` | 20 / 1 | 量能均线周期与放量下限（量比口径，基准**不含**当根；1.0× 表示不缩量即可） |
+| `allowShort` | `false` | 首期不支持做空（传 true 会显式报错） |
+
+VSA 量价分析（Wyckoff 的量化版本，逐根判定价差 / 收盘位置 / 量比，仅多头、单单位）：
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `atrPeriod` / `atrMethod` | 20 / `wilder` | ATR 周期与算法 |
+| `spreadPeriod` / `volumePeriod` | 20 / 20 | 均幅与均量周期，相对度量都以它们为分母 |
+| `closeLookback` | 20 | 前 N 日高低点回看，用于判定新低 / 新高 |
+| `trendPeriod` | 50 | 趋势过滤均线周期 |
+| `entries` | `either` | 入场信号：`test`（No Supply：下跌 + 窄幅 + 缩量 + 收盘偏强，可要求回测前低）/ `stopping`（放量止跌）/ `either` |
+| `narrowSpreadRatio` / `wideSpreadMultiple` | 0.8 / 1.5 | 窄幅与宽幅判定（相对均幅的倍数） |
+| `noSupplyVolumeRatio` / `ultraVolumeMultiple` | 0.7 / 2 | 缩量与超量判定（相对均量的倍数） |
+| `closeUpperFraction` / `closeLowerFraction` | 0.6 / 0.4 | 收盘强势线与弱势线（在当根价差中的位置） |
+| `testTolerancePct` | 0.5 | 回测前低的容差（%） |
+| `requireSupportTouch` | `false` | 是否要求入场同时回测前低（默认关闭：与窄幅缩量叠加后信号过稀） |
+| `requireTrend` | `true` | 入场要求收盘价在趋势均线之上 |
+| `stopAtrMultiple` / `stopBufferAtr` / `riskCapAtrMultiple` | 2 / 0.25 / 3 | 止损备用位；信号根低点下方缓冲；风险距离上限 |
+| `riskPerUnitPct` / `maxPositionPct` | 1 / 25 | 风险预算与单标的最大仓位占比 |
+| `exitAtrMultiple` | 3 | 自入场后最高收盘价回撤 N 倍 ATR 离场 |
+| `exitOnNoDemand` / `exitOnUpthrust` / `exitOnClimax` | true / true / true | 无量上涨、上冲回落、买入高潮离场 |
+| `upthrustVolumeRatio` | 1.5 | 上冲回落的放量下限（量比）：突破前高必须伴随放量才算供给出现 |
+| `minHoldBars` | 3 | VSA 类离场的最短持有日数（追踪止损不受此限制） |
+
+用法：
+
+```sh
+# CLI
+node lib/interaction/api/cli.js strategy-list
+node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2022-01-01 --end 2024-12-31 --capital 100000
+node lib/interaction/api/cli.js strategy-run --ticker 00700 --start 2022-01-01 --end 2024-12-31 --params '{"entryPeriod":55}'
+node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2022-01-01 --end 2026-06-30 --strategy vsa
+node lib/interaction/api/cli.js strategy-query --ticker AAPL --limit 5
+node lib/interaction/api/cli.js strategy-query --runId bt_0123456789abcdef
+```
+
+- 工具：`invest_strategy_list` / `invest_strategy_detail` / `invest_strategy_run` / `invest_strategy_query`。
+- Web：`GET /invest/api/strategy/list`、`/invest/api/strategy/run?ticker=...&start=...&end=...[&capital][&strategy][&params][&force]`、`/invest/api/strategy/runs?ticker=...|runId=...`；`params` 为 URL 编码的 JSON。
+
+成本与口径：默认资本 1,000,000（币种随标的市场），佣金 3bps、滑点 2bps、A 股卖出印花税 5bps，信号次日开盘成交；止损/加仓按盘中触发价与开盘价孰差成交。指标含总收益、CAGR、年化波动、夏普、最大回撤、卡玛、胜率、盈亏比、仓位暴露、买入持有基准与 alpha。局限：仅日线、仅多头、无分红再投资与融资成本，停牌日按缺失处理；结果用于策略研究，不构成投资建议。
+
+VSA 是低频策略：2021-01 至 2026-06 的日线上，AAPL 3 笔、00700 7 笔，仓位暴露约 3%–5%，同期收益 +4.11% / +0.48%（买入持有 +130.12% / −15.59%）。它衡量的是“少数几次供需转折”的质量，不适合与高暴露趋势策略直接比收益；要看资金效率应同时看暴露度与 alpha。样本量仅 3–7 笔，参数微调会显著改变结果，调参结论不具统计意义，默认参数即为推荐值。
+
+海龟的量能确认默认开启，下限为 1.0×（量比 = 突破当根量 ÷ 前 20 日均量，基准不含当根），即只要求“突破时不缩量”，不要求额外放量。同一区间的对照（AAPL，2021-01 至 2026-06）：无过滤 +107.92%（22 笔、暴露 39.0%、夏普 1.04）→ 1.0× +102.39%（20 笔、暴露 37.2%、夏普 1.02）→ 1.2× +85.21% → 1.5× +33.78%（12 笔、暴露 16.4%、夏普 0.43）→ 2.0× +16.31%。可见阈值越严收益越低，但暴露同步下降；1.0× 几乎不损收益而保留缩量过滤，故设为默认。想要裸通道突破传 `volumeConfirm: false`，追求更强过滤把 `volumeMultiple` 调到 1.5–2.0（代价见上表：收益显著下降）。
+
 ## 交互式公司档案页面
 
 插件自带一个独立的 HTTP 服务提供交互页面，端口由配置固定，不随宿主重启变化：默认 `http://127.0.0.1:18888/invest/ui`。
@@ -325,6 +398,8 @@ invest_earnings_call { "ticker": "00700", "mode": "force", "startPeriod": "2026Q
 | L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股息三态，数据源默认东财，配置 futu 时取富途企业行动）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）、keywordMetrics（三大表之外的关键指标提取，source=KEYWORD）|
 | L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、profileData（结构化档案装配 + 各板块构建）、keyMetrics、shareholderReturns（股息走企业行动 + 回购走关键字提取的组合构建）、query |
 | L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行）、view（profileMarkdown、interactiveHtml 纯渲染）、config/userConfig（用户配置读写）|
+
+交易策略是一个纵切片 `lib/strategy/`，内部同样分四层：`facade`（L1）/ `experiment`（L2）/ `engine`（L3）/ `infra`（L4）；`engine` 只允许引用自身文件，`tests/architecture-layers.test.js` 一并校验这两条规则。
 
 约定：
 1. 查询与视图**不得**直接调用领域服务的 build，一律经 L2 orchestrator。

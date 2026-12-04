@@ -1,0 +1,740 @@
+# 交易策略领域设计方案与执行计划
+
+- 版本：v0.51（P0–P4 已实施，P5 待真机验证）
+- 日期：2026-12-04
+- 目标仓库：`dsh-invest-assistant`（实施前 0.8.3，已升 0.9.0）
+- 状态：P0 配置/存储、P1 K 线侧车、P2 引擎、P3 实验层、P4 门面（工具/CLI/Web/文档/架构测试）已完成并通过相关测试；P5 真实行情冒烟受本机会话沙箱限制未执行（见第 10 节）。
+
+### 确认记录（2026-12-04）
+
+| 决策 | 结论 |
+| --- | --- |
+| 分层落位 | 新建独立 `lib/strategy/`，内部按 `infra / engine / experiment / facade` 四层子目录，各自对应 RANK 4/3/2/1 |
+| 成交与成本 | 信号收盘产生、次日开盘成交；佣金 3bps、滑点 2bps、A 股卖出印花税 5bps |
+| 首期范围 | 仅多头 + 海龟系统 1（20/10/2N/0.5N/4 单位）；系统 2 与做空只留配置位 |
+| 门面范围 | 工具 + CLI + Web JSON API（不做新 UI 页面/图表） |
+| 验证环境 | 本机 futu OpenD 可用，P5 用真实标的端到端验证 |
+
+---
+
+## 1. 目标与范围
+
+### 1.1 目标
+
+在插件内新增「交易策略」领域，按用户定义的 4 层组织，且四层在物理目录上一一对应：
+
+| 用户定义的层 | 职责 | 落位（RANK） |
+| --- | --- | --- |
+| 基建层 infra | 从 futu OpenD 获取历史 K 线（指标原料），归一化入库 | `lib/strategy/infra/`（4） |
+| 策略引擎层 engine | 策略规则与信号：海龟交易法（首期），参数可配置 | `lib/strategy/engine/`（3） |
+| 实验层 | 入参（资金量/标的/起止时间/策略参数）→ 应用策略的收益结果 | `lib/strategy/experiment/`（2） |
+| 门面层 | 路由、参数组装、结果渲染 | `lib/strategy/facade/`（1）+ 注册到 `index.js` / `webApi.js` / `cli.js` |
+
+### 1.2 本期范围（Phase 1）
+
+1. 日线 K 线（`K_DAY`）获取与本地缓存，支持前复权（`QFQ`，默认）与不复权（`NONE`）。
+2. 海龟交易法单标的**多头**回测（系统 1：20 日突破 / 10 日退出 / 2N 止损 / 0.5N 加仓 / 最多 4 单位），全部可变指标走配置。
+3. 回测运行记录持久化，同参数可复用、可复现；策略/实验/查询三组门面能力（工具 + CLI + Web JSON API）。
+4. 与现有约定一致：仅 Node 标准库、无新增运行时依赖、SQLite 单库、三层配置覆盖。
+
+### 1.3 非目标（本期不做）
+
+- 不接实盘、不下单、不做组合/多标的资金分配。
+- 不实现布林带均值回归、网格（预留注册表接口，后续按同一契约接入）。
+- 不做参数寻优/网格搜索。
+- 不做 Web 图表页面（Web 只提供 JSON API；Markdown 报告在工具/CLI 输出）。
+- 不做分钟级/实时行情，不做融资融券、做空与杠杆。
+- 不引入第三方运行时依赖或构建步骤。
+
+---
+
+## 2. 总体设计
+
+### 2.1 目录结构与层级
+
+`lib/strategy/` 是自包含的策略限界上下文，内部四层与用户模型一一对应：
+
+```
+lib/strategy/
+├── infra/                      RANK 4（基建层）
+│   └── kline.js                OpenD K 线适配：复用 lib/infra/futu 的解释器/环境/子进程桥 + lib/infra/db
+├── engine/                     RANK 3（策略引擎层，纯函数，无 IO）
+│   ├── indicators.js           TR / ATR(Wilder|SMA) / Donchian
+│   ├── turtle.js               海龟规则：入场/退出/止损/加仓/仓位
+│   ├── simulator.js            撮合、现金账户、费用、权益曲线
+│   ├── metrics.js              绩效指标（累计/年化/波动/Sharpe/回撤/胜率/盈亏比/暴露度）
+│   └── registry.js             策略注册表与参数校验
+├── experiment/                 RANK 2（实验层，编排 + 生命周期）
+│   └── backtest.js             query / build / forceBuild：取数 → 引擎 → 指标 → 复用/落库
+└── facade/                     RANK 1（门面层，参数组装与路由）
+    ├── tools.js                listStrategies / runStrategy / queryRuns（供 index.js 注册）
+    ├── routes.js               Web 路由处理（供 webApi.js 挂载）
+    └── cli.js                  CLI 命令处理（供 cli.js 挂载）
+
+lib/interaction/view/backtestMarkdown.js   Markdown 渲染（沿用仓库「渲染只在 interaction」的约定）
+```
+
+共享能力继续复用：`lib/infra/futu/{env,client}.js`（解释器探测、OpenD 环境、子进程桥）、`lib/infra/db/`（存储）、`lib/infra/base/{config,util}.js`（配置、代码归一化）、`lib/interaction/`（工具/路由/CLI 挂载与渲染）。
+
+### 2.2 依赖规则（架构测试扩展）
+
+现有规则：`lib/` 顶层只允许 `application/domain/infra/interaction`，依赖只能向下。本期新增：
+
+- `lib/` 顶层允许目录追加 `strategy`。
+- `lib/strategy/` 内按第二段路径判定 RANK：`facade=1`、`experiment=2`、`engine=3`、`infra=4`；跨目录 import 仍要求 `rank(target) >= rank(source)`（同层或更深层）。
+- `lib/strategy/**` 只允许 import `node:*`、`lib/strategy/**`、`lib/infra/**`（不依赖 `lib/application`、`lib/domain`、`lib/interaction`，避免反向耦合）。
+- `lib/strategy/engine/**` 进一步收紧：只允许 `node:*` 与 `lib/strategy/engine/**`（保持纯函数、可单测）。
+- `lib/strategy/experiment/backtest.js` 必须导出 `query` / `build` / `forceBuild` 三角色（与现有领域生命周期一致）。
+- 这是**有意的架构扩展**，不是绕过：测试同时断言子层 rank、白名单与生命周期导出，约束强度不降。
+
+### 2.3 调用链（一次回测）
+
+```
+invest_strategy_run(ticker, startDate, endDate, capital, params, ...)
+  └─ L1 index.js: Schema 参数 → facade.runStrategy(config, args)
+       └─ lib/strategy/facade/tools.js
+            └─ lib/strategy/experiment/backtest.js#build(config, req, {store, klineProvider})
+                 ├─ createStore(config)（自有则 finally closeStore）
+                 ├─ engine/registry.getStrategy('turtle') → 合并参数 + validate
+                 ├─ infra/kline.js: 缓存命中？→ store.listKlines
+                 │      └─ 未命中/过期/refreshData → scripts/fetch_kline_json.py → store.upsertKlines
+                 ├─ engine/simulator.js: bars + strategy + capital + costs → trades/equity
+                 ├─ engine/metrics.js: equity → 绩效（策略 vs 买入持有）
+                 └─ 计算 paramsHash/dataHash → 复用或写 fin_backtest_run → 返回结构化结果（无 Markdown）
+  └─ L1 index.js: lib/interaction/view/backtestMarkdown.js#renderReport(result) → markdown
+```
+
+关键约束：引擎不取数、不落库、不渲染；实验层是唯一编排点；门面层只做参数组装与路由。
+
+### 2.4 新增与修改文件
+
+新增：
+
+```
+config/strategy.json
+scripts/fetch_kline_json.py
+lib/strategy/infra/kline.js
+lib/strategy/engine/{indicators,turtle,simulator,metrics,registry}.js
+lib/strategy/experiment/backtest.js
+lib/strategy/facade/{tools,routes,cli}.js
+lib/interaction/view/backtestMarkdown.js
+docs/trading-strategy-design.md
+tests/{strategy-indicators,strategy-turtle,strategy-simulator,strategy-metrics}.test.js
+tests/{strategy-store,strategy-backtest,kline,strategy-facade}.test.js
+tests/python/test_fetch_kline_py.py
+```
+
+修改：
+
+```
+index.js                                  # 注册 3 个 invest_strategy_* 工具
+lib/infra/base/config.js                  # DEFAULTS.strategy + 读取 config/strategy.json + configSource
+lib/infra/db/schema.js                    # fin_kline / fin_backtest_run
+lib/infra/db/sqlite.js、mysql.js、store.js # 新表读写方法（两方言 + typedef）
+lib/interaction/api/webApi.js             # 挂载 4 条 strategy 路由
+lib/interaction/api/cli.js                # strategy-list / strategy-run / strategy-query
+tests/architecture-layers.test.js         # 允许 lib/strategy、子层 RANK、白名单、生命周期导出
+README.md、skills/invest-assistant/SKILL.md # 工具表与工作流
+package.json                              # 版本 0.9.0
+```
+
+### 2.5 新增能力的落位对照（CLAUDE.md 7.2）
+
+| 要加的东西 | 本期落位 |
+| --- | --- |
+| 新工具 | `index.js` toolDefs（实现委托 `lib/strategy/facade/tools.js`） |
+| 新领域能力 | `lib/strategy/experiment/backtest.js`（query/build/forceBuild）+ 架构测试断言 |
+| 新数据源 | `lib/strategy/infra/kline.js`（复用 `lib/infra/futu` 共享基建） |
+| 新可调参数 | `config/strategy.json` + `lib/infra/base/config.js` 的 `DEFAULTS.strategy` |
+| 新表 | `lib/infra/db/schema.js`（单一声明，两方言） |
+| 新视图 | `lib/interaction/view/backtestMarkdown.js` |
+
+---
+
+## 3. 基建层设计（infra：行情/指标获取）
+
+### 3.1 数据来源
+
+唯一实时来源：futu OpenD `request_history_kline`。
+
+```python
+request_history_kline(code, start='2015-01-01', end='2025-01-01',
+                      ktype=KLType.K_DAY, autype=AuType.QFQ,
+                      fields=[KL_FIELD.ALL], max_count=1000, page_req_key=None)
+# 返回 (ret, data: DataFrame | err, page_req_key)
+```
+
+- `code` 复用 `lib/infra/base/util.js` 的 `toDataSourceCode()`：`US.AAPL` / `HK.00700` / `SH.600519` / `SZ.000001`。
+- 字段：`time_key, open, close, high, low, volume, turnover, change_rate, last_close`。
+- 分页：首请求 `page_req_key=None`，后续带上页返回的 key，直到为 `None`；`max_count=1000`。
+- 限频：富途历史 K 线约 30 次/30 秒，页间 sleep（默认 350ms，可配）。
+- 复权：默认 `QFQ`；提供 `NONE` 用于核对原始价格。
+
+### 3.2 Python 侧车契约：`scripts/fetch_kline_json.py`
+
+与 `fetch_statements_json.py` 同形状（便于复用 `runFutuScript` / `readScriptOutput`）：
+
+```
+用法：
+  python scripts/fetch_kline_json.py US.AAPL --start 2015-01-01 --end 2025-01-01 \
+      [--ktype K_DAY] [--autype QFQ] [--max-count 1000] [--page-delay-ms 350] [--output PATH]
+```
+
+- `start` / `end` **必填**（按显式窗口取数，不启用接口的隐式 365 天行为）。
+- 数据文件原子写（tmp + rename），默认 `<workspace>/temp/kline/<code>_<start>_<end>.json`。
+- stdout **最后一行**输出单个 JSON：
+
+```json
+{"status":"ok","code":"US.AAPL","market":"US","ktype":"K_DAY","autype":"QFQ",
+ "start":"2015-01-01","end":"2025-01-01","count":2516,"pages":3,
+ "output":"<abs path>","errors":[]}
+```
+
+- 数据文件结构：
+
+```json
+{"code":"US.AAPL","market":"US","ktype":"K_DAY","autype":"QFQ",
+ "start":"2015-01-01","end":"2025-01-01","fetchedAt":"2026-12-04T12:00:00Z",
+ "bars":[{"time_key":"2015-01-02 00:00:00","open":109.33,"close":109.33,
+          "high":111.44,"low":108.23,"volume":53204600,"turnover":0,
+          "change_rate":0.0,"last_close":109.33}]}
+```
+
+- 退出码：`0` 全部成功；`1` 部分页失败但有数据（`status=partial`）；`2` 失败（OpenD 未连接/鉴权/参数错误），带中文 `hint` 指向 `invest_env_check`。
+- `import futu` 放在 `main()` 内，保证纯辅助函数可被 unittest 直接导入（与 statements 脚本一致）。
+
+### 3.3 JS 适配器：`lib/strategy/infra/kline.js`
+
+```js
+export const KLINE_SCRIPT = path.join(PACKAGE_ROOT, 'scripts', 'fetch_kline_json.py')
+
+/**
+ * @param {{ticker:string, start:string, end:string, ktype?:string,
+ *          autype?:string, config:object, timeoutMs?:number}} input
+ * @returns {Promise<{bars:Array, meta:{code,market,ktype,autype,start,end,count,pages,fetchedAt,errors}}>}
+ */
+export async function fetchKline({ ticker, start, end, ktype, autype, config, timeoutMs })
+```
+
+- 复用 `lib/infra/futu/env.js` 的 `resolveFutuInterpreter` + `futuChildEnv`，以及 `lib/infra/futu/client.js` 的 `runFutuScript`（超时/maxBuffer/部分输出处理）；不重复实现环境探测。
+- 本地先校验（日期、`start < end`、`autype ∈ {QFQ,NONE}`、窗口 ≤ `backtest.maxWindowYears`），再起子进程。
+- 失败抛 `Error`，`err.code ∈ {kline_unavailable, kline_invalid_range, kline_empty, futu_unavailable}`；上层转中文提示，不抛裸 traceback。
+
+### 3.4 落库：`fin_kline`
+
+- 唯一键 `(ticker, ktype, autype, time_key)`；sqlite/mysql 各自 `ON CONFLICT DO UPDATE` 实现。
+- 索引 `(ticker, trade_date)` 支撑窗口查询。
+- 存储方法（两方言都要实现）：
+  - `upsertKlines(ticker, market, ktype, autype, bars)` → `{inserted, updated}`
+  - `listKlines(ticker, { start, end, ktype, autype })` → 升序 bars
+  - `countKlines(ticker, { start, end, ktype, autype })`
+- 读出的 bar 归一化为 `{date, time, open, high, low, close, volume, turnover, changeRate, lastClose}`（原始价格，非百万）。
+
+### 3.5 缓存、幂等与复权
+
+- 缓存命中：本地覆盖 `[start, end]` 且 `updated_at` 距今 ≤ `kline.maxAgeDays`（默认 7 天）。
+- 缺口/过期：重新拉取整个窗口并 upsert（不做逐页补洞）。
+- `refreshData/force`：强制重拉（除权后 QFQ 历史值会整体变化）。
+- 每次运行把实际 bars 的摘要哈希写入 `fin_backtest_run.data_hash`；本地数据变化 → hash 变化 → 自动重算而非复用旧结果。
+
+---
+
+## 4. 策略引擎层设计（engine）
+
+### 4.1 抽象
+
+```js
+/** @typedef {Object} Bar
+ *  @property {string} date 'YYYY-MM-DD'
+ *  @property {number} open/high/low/close/volume */
+
+/** @typedef {Object} Signal
+ *  @property {'enter'|'add'|'exit'|'none'} type
+ *  @property {string} reason   例：'breakout_20' / 'exit_10' / 'stop_2n'
+ *  @property {number} [atr]    信号当根 bar 的 ATR，供撮合层计算止损 */
+
+/** @typedef {Object} Strategy
+ *  @property {string} id
+ *  @property {number} warmupBars
+ *  @property {(params:object)=>void} validate
+ *  @property {(ctx:{i:number, bars:Bar[], position:Position, params:object})=>Signal} evaluate
+ */
+```
+
+- `evaluate(i)` **只能读 `bars[0..i]`**；撮合在 `i+1` 开盘执行 → 结构上杜绝未来函数。
+- 引擎不感知资金、成本、手数；仓位计算与撮合在 `simulator.js`，策略只表达意图。
+
+### 4.2 指标库 `engine/indicators.js`
+
+- `trueRange(bar, prevClose)`：`max(high-low, |high-prevClose|, |low-prevClose|)`
+- `atr(bars, period, method='wilder')`：Wilder 平滑（首值取前 `period` 根 TR 的 SMA），`method='sma'` 可切换。
+- `donchian(bars, period)`：`upper[i]=max(high[i-period..i-1])`、`lower[i]=min(low[i-period..i-1])`，**不含当根**。
+- 返回与 `bars` 等长数组，预热期 `null`；纯函数、无 IO。
+
+### 4.3 海龟交易法规则（精确定义）
+
+参数（全部可配置，默认值来自 `config/strategy.json`）：
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `entryPeriod` | 20 | 系统 1 入场通道（日） |
+| `exitPeriod` | 10 | 系统 1 退出通道（日） |
+| `atrPeriod` | 20 | N 值（ATR）周期 |
+| `atrMethod` | `wilder` | `wilder` / `sma` |
+| `stopAtrMultiple` | 2 | 止损距离 = 2N |
+| `riskPerUnitPct` | 1 | 每单位在 1N 波动上的风险占权益 % |
+| `maxUnits` | 4 | 最大单位数 |
+| `addOnAtrMultiple` | 0.5 | 加仓间隔 = 0.5N |
+| `stopMode` | `last_entry` | 全仓止损锚定最近一次加仓价 / 每单位独立 |
+| `entryTrigger` | `close` | `close`（收盘突破，次日开盘成交）/ `touch`（盘中触及） |
+| `exitTrigger` | `touch` | `touch`（最低价触及 10 日低点）/ `close`（收盘跌破） |
+| `volumeConfirm` | true | 要求突破放量（见下方量能规则） |
+| `volumePeriod` | 20 | 量能基准均线周期（日） |
+| `volumeMultiple` | 1 | 突破放量下限（量比；1.0 表示不缩量即可） |
+| `allowShort` | false | 本期固定 false（参数校验拒绝 true） |
+| `system2.enabled` | false | 系统 2（55/20）预留，可开启但只做多头、同仓位规则 |
+| `system2.entryPeriod/exitPeriod` | 55 / 20 | 系统 2 参数 |
+
+规则（`i` 为评估当根，成交在 `i+1` 开盘）：
+
+1. **入场（系统 1）**：空仓且 `close[i] > upper(20)[i]` → `enter`，止损价 `fill - 2N[i]`。
+2. **入场（系统 2，可选）**：空仓且 `close[i] > upper(55)[i]` → `enter`（与系统 1 同仓时不重复开仓）。
+3. **量能确认**（`volumeConfirm=true` 时对 1、2 追加）：设 `baseline[i] = mean(volume[i-period .. i-1])`，即**前 period 根**、不含当根；要求 `volume[i] >= volumeMultiple * baseline[i]`，否则该突破视为假突破、不入场。基准不含当根是刻意的：若把当根计入均线，放量会把分母抬高，量比自我稀释，阈值在大成交下几乎不可能成立；这也与 A 股「量比」的通行口径一致。`baseline[i]` 为 `null`（预热不足）或 `volume` 非有限数时一律不放行——缺数据不等于满足条件。
+4. **退出**：持多仓且 `low[i] < lower(10)[i]`（`exitTrigger=touch`）或 `close[i] < lower(10)[i]`（`close`）→ `exit` 全部单位。退出通道**不**加量能确认：离场条件越敏感越好，加上量能会把止损拖后。
+5. **止损**：持多仓且 `low[i] <= stopPrice` → 全部单位止损。成交价：`open[i+1] <= stopPrice ? open[i+1] : stopPrice`（跳空按开盘）。
+6. **加仓**：持多仓、`units < maxUnits`、`close[i] >= lastFill + 0.5N[i]` → `add` 1 单位，新止损 `fill - 2N[i]`；`stopMode=last_entry` 时全仓止损上移。加仓同样不受量能确认约束（原版海龟也不对加仓做量能过滤）。
+7. **单位规模**：`shares = floor(equity * riskPerUnitPct/100 / N[i] / lotSize) * lotSize`；受可用现金约束（不加杠杆），不足 1 手则跳过并记 `warnings`。
+8. **优先级**（同一根 bar）：止损 > 退出 > 加仓 > 入场。
+9. **预热**：`warmup = max(entryPeriod, exitPeriod, atrPeriod [, volumePeriod]) + 1`，开启量能确认时把 `volumePeriod` 并入。
+
+简化声明（写入报告风险提示）：日线近似、盘中路径未知；成交按次日开盘 + 滑点；不建模涨跌停/停牌撮合失败（缺 bar 直接跳过，持仓按最近收盘估值）。
+
+### 4.3b VSA 量价分析规则（精确定义）
+
+VSA（Volume Spread Analysis，Tom Williams）是威科夫方法的量化实现：不做区间状态机，而是对**每一根 bar** 计算三个相对度量，再用它们组合判定供需。
+
+```
+spread   = high − low                       （当根价差）
+closePos = (close − low) / spread           （收盘在当根区间中的位置，0=最低、1=最高）
+relSpread = spread / 均幅(N=spreadPeriod)   （相对价差）
+volRatio  = volume / 均量(N=volumePeriod)   （相对成交量）
+```
+
+关键设计选择：**所有判定都是相对当根自身的度量**，不存在“滚动支撑/阻力”这类会在持仓期间悄悄刷新的锚点。这正是威科夫版本失败的原因所在（见下方“设计取舍”），VSA 从规则形态上消除了它。
+
+参数（全部可配置，默认值来自 `config/strategy.json` 的 `strategies.vsa`）：
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `atrPeriod` / `atrMethod` | 20 / `wilder` | ATR 周期与算法，用于止损与追踪止盈 |
+| `spreadPeriod` | 20 | 均幅周期（相对价差的分母） |
+| `volumePeriod` | 20 | 均量周期（相对成交量的分母） |
+| `closeLookback` | 20 | 前 N 根的高低点，用于判定“新低/新高” |
+| `trendPeriod` | 50 | 趋势过滤均线周期 |
+| `entries` | `either` | `test`（No Supply：下跌 + 窄幅 + 缩量 + 收盘偏强）/ `stopping`（放量止跌）/ `either` |
+| `narrowSpreadRatio` | 0.8 | 窄幅判定：`relSpread ≤ 该值` |
+| `wideSpreadMultiple` | 1.5 | 宽幅判定：`relSpread ≥ 该值` |
+| `noSupplyVolumeRatio` | 0.7 | 缩量判定：`volRatio ≤ 该值` |
+| `ultraVolumeMultiple` | 2 | 超量判定：`volRatio ≥ 该值` |
+| `closeUpperFraction` | 0.6 | 收盘强势线：`closePos ≥ 该值` |
+| `closeLowerFraction` | 0.4 | 收盘弱势线：`closePos ≤ 该值` |
+| `testTolerancePct` | 0.5 | 回测前低的容差（%），仅在 `requireSupportTouch` 为真时生效 |
+| `requireSupportTouch` | false | 是否要求入场同时回测前低（实测与窄幅缩量叠加后信号过稀，故默认关闭） |
+| `requireTrend` | true | 入场要求 `close > 趋势均线` |
+| `stopAtrMultiple` | 2 | 无信号低点时的备用止损 = 入场价 − 2N |
+| `stopBufferAtr` | 0.25 | 信号根低点下方缓冲（N 的倍数） |
+| `riskCapAtrMultiple` | 3 | 风险距离上限：止损不高于入场价 − 3N |
+| `riskPerUnitPct` | 1 | 风险预算占权益 % |
+| `maxPositionPct` | 25 | 单标的仓位上限（占权益 %） |
+| `exitAtrMultiple` | 3 | 自入场后最高收盘价回撤 N 倍 ATR 离场 |
+| `exitOnNoDemand` | true | 无量上涨离场 |
+| `exitOnUpthrust` | true | 上冲回落离场 |
+| `upthrustVolumeRatio` | 1.5 | 上冲回落的放量下限（量比）：只突破前高但无量不算供给出现 |
+| `exitOnClimax` | true | 买入高潮离场 |
+| `minHoldBars` | 3 | VSA 类离场的最短持有日数（追踪止损不受此限制） |
+
+规则（`i` 为评估当根，成交在 `i+1` 开盘）：
+
+1. **入场 · Test**（`entries` 含 `test`）：当根为阴线、最低价触及 `priorLow × (1+容差)` 但收盘仍在 `priorLow` 之上，且 `窄幅 && 缩量 && closePos ≥ closeUpperFraction`。语义：价格回到前低，供给没有出现。
+2. **入场 · Stopping Volume**（`entries` 含 `stopping`）：当根**创新低**（`low < priorLow`），且 `宽幅 && 超量 && closePos ≥ closeUpperFraction`。语义：卖方砸出新低但被买方吸收。
+3. **趋势过滤**：`requireTrend` 为真时，入场还要求 `close > trend`（`trendPeriod` 均线）。
+4. **止损**：信号根 `low − stopBufferAtr × N`，并以 `entry − riskCapAtrMultiple × N` 为下限。
+5. **仓位**：`min(风险预算 ÷ 每股风险, maxPositionPct × 权益 ÷ 价格, 现金 ÷ 价格)`，按每手向下取整；VSA 不做金字塔加仓（`addLevel` 返回 `Infinity`）。
+6. **离场优先级**：追踪止损（最高收盘 − `exitAtrMultiple` N）> 最短持有期 > 无量上涨 > 上冲回落 > 买入高潮。
+   - **No Demand**：阳线 + 窄幅 + 缩量 + `closePos ≤ closeLowerFraction`（上涨没有专业买盘配合）
+   - **Upthrust**：`high > priorHigh` 但 `closePos ≤ closeLowerFraction`（突破被供给压回）
+   - **Buying Climax**：阳线 + 宽幅 + 超量但 `closePos < closeUpperFraction`（巨量推不动收盘）
+
+设计取舍（承接威科夫版本的教训）：
+
+- 初版威科夫引擎用**滚动**区间支撑判定“跌破支撑”。该条件在实践中永不触发（例：00700 在 260 元时，滚动 40 日支撑仍是 173），而滚动阻力始终是最新 40 日新高，导致“入场次日即上冲回落”的 1 日翻转。
+- 曾用“锁定入场区间 + `minHoldBars`”修补，但根因是**规则形态依赖了会在持仓期间漂移的锚点**。VSA 改为逐根相对度量后，所有判定只依赖当根与固定窗口的历史（`priorLow/priorHigh/均幅/均量`），不存在“区间被刷新”的失效模式，`minHoldBars` 因此从 5 降到 3，只作为噪声缓冲而非补丁。
+- 代价是 VSA 更“碎”：它给出的是逐根供需读数，而不是“处于吸筹/派发阶段”的宏观判断。这是可回测性的必要代价。
+
+已知局限：VSA 信号稀疏且高度依赖成交量质量，日线级别的 `volume` 无法区分盘中主动买卖；`entries` 单选时样本量可能低到十几笔，收益指标置信区间宽；不应把该策略的收益与满仓趋势策略直接对比，需同时看暴露度与 alpha。
+
+### 4.4 撮合与成本 `engine/simulator.js`
+
+```js
+export function simulate({ bars, strategy, params, capital, costs, lotSize, allowShort })
+// → { trades, equity, units, warnings, exposureBars }
+```
+
+- 成交价：买入 `open*(1+slippageBps/1e4)`，卖出 `open*(1-slippageBps/1e4)`。
+- 费用：佣金 `max(minCommission, notional*commissionBps/1e4)` 双边；印花税 `notional*stampDutyBps/1e4` 仅卖出（默认 CN 5bps，HK/US 0）。
+- 现金账户、无杠杆；每日收盘按 close 计权益 → `equity[] = {date, equity, drawdownPct}`。
+- 交易按「回合」聚合：开仓日/均价、加仓列表、平仓日/价、数量、盈亏（含费用）、平仓原因、持仓天数。
+- 恒等式（单测断言，容差 1e-6）：`Σ已平仓盈亏 + 末笔浮盈 = equity[last] - capital`。
+
+### 4.5 绩效指标 `engine/metrics.js`
+
+```js
+export function performance(equity, trades, { riskFreeRatePct, tradingDaysPerYear, capital })
+// → { totalReturnPct, cagrPct, annualVolPct, sharpe, maxDrawdownPct,
+//     maxDrawdownFrom, maxDrawdownTo, longestDrawdownBars,
+//     winRatePct, profitFactor, tradeCount, avgHoldingDays, exposurePct }
+```
+
+公式（报告明示）：
+
+- 累计收益 `E_n/E_0 - 1`；年化 `(E_n/E_0)^(252/n) - 1`
+- 年化波动 `std(日收益)*sqrt(252)`；Sharpe `(mean(日收益 - rf/252)/std(日收益))*sqrt(252)`
+- 最大回撤 `max(1 - E_t / cummax(E))`，记录起止日期与最长回撤 bar 数
+- 胜率 = 盈利回合 / 已平仓回合；盈亏比 = 总盈利 / |总亏损|
+- 暴露度 = 持仓 bar 数 / 总 bar 数
+- 基准：同标的买入持有（首个可交易 bar 开盘买入、期末收盘卖出、同费率），同口径指标与超额收益。
+
+### 4.6 注册表 `engine/registry.js`
+
+```js
+export function listStrategies()   // [{id,name,description,defaults,paramSchema}]
+export function getStrategy(id)    // {id,name,defaults,validate,create}
+```
+
+- 已注册 `turtle` 与 `vsa`；后续布林带均值回归、网格等按同一 `Strategy` 契约追加，门面无需改动。
+- `validate(params)` 做范围与互斥校验（`entryPeriod > exitPeriod`、`maxUnits >= 1`、`allowShort` 必须 false 等），错误信息中文。
+- 注册表不读配置；默认值来自 `config/strategy.json`，由实验层合并后传入。
+
+---
+
+## 5. 实验层设计（experiment/backtest.js）
+
+### 5.1 输入
+
+| 参数 | 必填 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `ticker` | 是 | — | 裸代码，`normalizeTicker()` 识别市场 |
+| `strategy` | 否 | `turtle` | 注册表 id |
+| `startDate` | 是 | — | `YYYY-MM-DD` / `YYYYMMDD` |
+| `endDate` | 是 | — | 同上，须晚于 start |
+| `capital` | 否 | `1000000` | 初始资金（原币种） |
+| `params` | 否 | `{}` | 策略参数深合并到配置默认值 |
+| `refreshData` | 否 | false | 强制重拉 K 线 |
+| `force` | 否 | false | 强制重算并覆盖同 hash 运行 |
+
+### 5.2 生命周期接口（与现有领域一致）
+
+```js
+export async function query(config, { ticker, runId, limit }, options = {})
+export async function build(config, req, options = {})       // 回测主流程
+export async function forceBuild(config, req, options = {})  // build + force
+```
+
+流程：
+
+1. 参数组装与校验（日期、资金 > 0、窗口 ≤ 20 年）。
+2. `options.store ?? createStore(config)`（自有则 finally `closeStore`，沿用 `orchestrator.js` 模式）。
+3. 解析策略 + 合并参数 + `validate`；得到 `warmupBars`。
+4. 取数：窗口 `[startDate - 预热缓冲, endDate]`；缓存命中则读库，否则 `fetchKline` 后 `upsertKlines`。
+5. 引擎回测（bars 全量参与指标计算，权益从 `startDate` 起算）。
+6. 指标计算（策略 + 基准）。
+7. `paramsHash` / `dataHash` → 查 `fin_backtest_run`：命中且 `data_hash` 一致 → `{reused:true}`；否则写入（`force` 覆盖）。
+8. 返回结构化结果（不含 Markdown）。
+
+### 5.3 输出结构
+
+```json
+{
+  "runId": "bt_1f3c9a...",
+  "reused": false,
+  "ticker": "AAPL", "market": "US",
+  "strategy": "turtle", "strategyName": "海龟交易法",
+  "effectiveParams": { "...": "..." },
+  "capital": 1000000,
+  "startDate": "2015-01-01", "endDate": "2025-01-01",
+  "dataRange": { "first": "2014-10-01", "last": "2024-12-31", "bars": 2516, "autype": "QFQ" },
+  "metrics": { "...": "..." },
+  "benchmark": { "...": "..." },
+  "trades": [ { "...": "..." } ],
+  "equity": [ { "date": "...", "equity": 0, "drawdownPct": 0 } ],
+  "warnings": [],
+  "configSource": { "strategy": "bundle|user", "params": "merged" }
+}
+```
+
+- `equity` 全量返回给 Web/CLI；Markdown 只渲染摘要 + 最近 20 笔交易。
+
+### 5.4 复用与可复现
+
+- `paramsHash = sha256(canonicalJson({ticker, strategy, effectiveParams, capital, startDate, endDate, ktype, autype, costs, engineVersion}))`
+- `runId = 'bt_' + paramsHash.slice(0, 16)`
+- `dataHash = sha256(bars.map(b => `${b.date}|${b.open}|${b.high}|${b.low}|${b.close}|${b.volume}`).join('\n'))`
+- `STRATEGY_ENGINE_VERSION = 1` 纳入 hash：规则变更自动让旧结果失效。
+- 命中条件：`run_id` 存在 且 `params_hash` 一致 且 `data_hash` 与当前 bars 一致；`force` 跳过命中。
+- 结果返回 `reused` 与 `dataRange`，用户能判断是否用了缓存。
+
+### 5.5 预热窗口
+
+- `warmupBars = max(entryPeriod, exitPeriod, atrPeriod) + 10` 根缓冲。
+- 拉取起点：`startDate` 往前推 `warmupBars * 1.6` 个自然日；数据不足 → 显式 `insufficient_history`，提示后移 `startDate`，不静默用零值。
+- 权益曲线只从 `startDate` 起；之前仅用于指标预热。
+
+---
+
+## 6. 门面层设计（facade）
+
+### 6.1 工具（`index.js` toolDefs）
+
+| 工具 | 参数 | 返回 |
+| --- | --- | --- |
+| `invest_strategy_list` | 无 | 可用策略 + 参数表（默认值/范围/含义）+ 配置来源 |
+| `invest_strategy_run` | `ticker, strategy?, startDate, endDate, capital?, params?, refreshData?, force?` | Markdown 报告 + `runId` + 指标摘要 |
+| `invest_strategy_query` | `ticker?, runId?, limit?` | 运行列表或单次详情（Markdown 表格） |
+
+- 与现有工具一致：`defineTool` + `Schema.object(...)` + `guardTool`；失败返回 `invest_strategy_run failed: ...`。
+- 描述里写明「仅多头、日线、未计分红、不构成投资建议」。
+
+### 6.2 CLI（`lib/interaction/api/cli.js`）
+
+```
+node lib/interaction/api/cli.js strategy-list
+node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2015-01-01 --end 2025-01-01 \
+     --capital 1000000 --params '{"entryPeriod":20,"exitPeriod":10}'
+node lib/interaction/api/cli.js strategy-query --ticker AAPL --limit 10
+node lib/interaction/api/cli.js strategy-query --run-id bt_1f3c9a...
+```
+
+- 加入 `commands` 表与 `--help` usage；输出单 JSON；退出码 0/1/2 沿用现有约定。
+
+### 6.3 Web API（`lib/interaction/api/webApi.js`）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/invest/api/strategy/list` | 策略目录 + 默认参数 |
+| POST | `/invest/api/strategy/run` | body 同 `invest_strategy_run`，返回结果 JSON |
+| GET | `/invest/api/strategy/runs?ticker=&limit=` | 运行列表 |
+| GET | `/invest/api/strategy/run?runId=` | 单次结果详情 |
+
+- 复用现有 `json()` / `options()` / 预检；参数错误 400，无数据 404，不吞异常。
+- 本期不做新 UI 页面；后续图表在 `lib/interaction/view/ui/` 下扩展，不改本层契约。
+
+### 6.4 渲染（`lib/interaction/view/backtestMarkdown.js`）
+
+```js
+export function renderReport(result)   // 单次报告
+export function renderRunList(runs)    // 运行列表
+```
+
+报告结构：
+
+```
+## 海龟交易法回测 · AAPL（US）
+区间 2015-01-01 ~ 2025-01-01 · 初始资金 1,000,000 USD · 2,516 根日线（QFQ）· 运行 bt_1f3c…
+
+### 核心指标（策略 vs 买入持有）
+| 指标 | 策略 | 基准 |
+| 累计收益 / 年化收益 / 年化波动 / Sharpe / 最大回撤 / 胜率 / 盈亏比 / 交易次数 / 平均持仓 | … | … |
+
+### 关键参数
+入场 20 日 / 退出 10 日 / ATR 20 / 止损 2N / 每单位风险 1% / 最多 4 单位
+
+### 最近交易（最多 20 笔）
+| 方向 | 开仓日 | 开仓价 | 平仓日 | 平仓价 | 数量 | 盈亏 | 原因 |
+
+### 风险提示
+日线近似、次日开盘成交、未计分红、单标的多头、不构成投资建议。
+```
+
+- `renderReport` 纯函数，不读文件/不查库；数字格式统一（金额千分位、百分比两位小数）。
+
+---
+
+## 7. 配置设计
+
+新增 `config/strategy.json`（bundle 只读默认），可被 `<workspace>/config/strategy.json` 覆盖，调用参数优先级最高：
+
+```json
+{
+  "kline": {
+    "ktype": "K_DAY",
+    "autype": "QFQ",
+    "maxCount": 1000,
+    "pageDelayMs": 350,
+    "maxAgeDays": 7,
+    "timeoutMs": 180000
+  },
+  "backtest": {
+    "defaultCapital": 1000000,
+    "maxWindowYears": 20,
+    "fillModel": "next_open",
+    "commissionBps": 3,
+    "minCommission": 0,
+    "slippageBps": 2,
+    "stampDutyBps": { "CN": 5, "HK": 0, "US": 0 },
+    "riskFreeRatePct": 2,
+    "tradingDaysPerYear": 252,
+    "lotSize": { "US": 1, "HK": 100, "CN": 100 },
+    "benchmark": "buy_and_hold"
+  },
+  "strategies": {
+    "turtle": {
+      "enabled": true,
+      "params": {
+        "entryPeriod": 20,
+        "exitPeriod": 10,
+        "atrPeriod": 20,
+        "atrMethod": "wilder",
+        "stopAtrMultiple": 2,
+        "riskPerUnitPct": 1,
+        "maxUnits": 4,
+        "addOnAtrMultiple": 0.5,
+        "stopMode": "last_entry",
+        "entryTrigger": "close",
+        "exitTrigger": "touch",
+        "allowShort": false,
+        "system2": { "enabled": false, "entryPeriod": 55, "exitPeriod": 20 }
+      }
+    }
+  }
+}
+```
+
+- `lib/infra/base/config.js`：`DEFAULTS.strategy` 增加同结构；`loadConfig()` 读取 `<workspace>/config/strategy.json` 优先于 bundle，写入 `configSource.strategy`。
+- 合并顺序：`DEFAULTS.strategy` → bundle/user `config/strategy.json` → 工具 `params`；结果返回 `effectiveParams` 与 `configSource`。
+- 禁止硬编码：佣金/滑点/限频/窗口/预热/手数全部来自配置（CLAUDE.md 5.2）。
+
+---
+
+## 8. 数据表设计（草案）
+
+在 `lib/infra/db/schema.js` 的 `TABLES` 单一声明（同时生成 sqlite/mysql DDL）。
+
+### 8.1 `fin_kline`
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `ticker` | code | 裸代码 |
+| `market` | market | US/HK/CN |
+| `ktype` | text | `K_DAY` |
+| `autype` | text | `QFQ` / `NONE` |
+| `time_key` | text | `YYYY-MM-DD HH:MM:SS` |
+| `trade_date` | text | `YYYY-MM-DD`（窗口查询用） |
+| `open/high/low/close` | real | 原始价格 |
+| `volume` | real | 成交量 |
+| `turnover` | real | 成交额（可空） |
+| `change_rate` | real | 涨跌幅（可空） |
+| `last_close` | real | 前收（可空） |
+| `source` | source | `futu` |
+| `updated_at` | ts | 采集时间 |
+
+唯一键 `(ticker, ktype, autype, time_key)`；索引 `(ticker, trade_date)`。
+
+### 8.2 `fin_backtest_run`
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `run_id` | text（唯一） | `bt_` + paramsHash 前 16 位 |
+| `ticker` / `market` | code / market | 标的 |
+| `strategy` | text | `turtle` |
+| `ktype` / `autype` | text | 数据口径 |
+| `start_date` / `end_date` | text | 回测区间 |
+| `capital` | real | 初始资金 |
+| `params_json` | text | 生效参数 |
+| `params_hash` | text | 参数指纹 |
+| `data_hash` | text | 实际 bars 指纹 |
+| `engine_version` | int | 规则版本 |
+| `status` | status | `ok` / `error` |
+| `metrics_json` / `equity_json` / `trades_json` / `warnings_json` | text | 结果 |
+| `created_at` | ts | 运行时间 |
+
+索引 `(ticker, created_at)`；`run_id` 唯一；MySQL 用 `LONGTEXT`（沿用 schema 的 `text` 映射）。
+
+---
+
+## 9. 测试计划
+
+| 测试文件 | 覆盖点 |
+| --- | --- |
+| `tests/strategy-indicators.test.js` | TR/ATR（Wilder 与 SMA）、Donchian 不含当根、预热 null、长度对齐 |
+| `tests/strategy-turtle.test.js` | 突破入场、10 日退出、2N 止损、0.5N 加仓、最大单位、两种 `stopMode`、参数校验 |
+| `tests/strategy-simulator.test.js` | 次日开盘成交（无未来函数）、跳空止损价、整手取整、现金不足、费用/滑点、权益恒等式 |
+| `tests/strategy-metrics.test.js` | 累计/年化/波动/Sharpe/最大回撤/胜率/盈亏比/暴露度，小样本手算断言 |
+| `tests/strategy-store.test.js` | 建表幂等、upsert 冲突更新、时间窗查询、run 读写与唯一键 |
+| `tests/strategy-backtest.test.js` | 实验层：fake kline provider + 内存 store；复用/改参/改数据/force 四种路径 |
+| `tests/kline.test.js` | 子进程参数拼装、stdout JSON 解析、错误码映射（stub `runFutuScript`） |
+| `tests/strategy-facade.test.js` | 工具参数校验、CLI 分发、Web 路由 200/400、Markdown 渲染结构 |
+| `tests/python/test_fetch_kline_py.py` | 参数校验、分页合并、bar 归一化（纯函数，不 import futu） |
+
+- 修改 `tests/architecture-layers.test.js`：允许 `strategy` 顶层目录；新增 `STRATEGY_SERVICE` 断言（`lib/strategy/experiment/backtest.js` 导出 query/build/forceBuild）；新增子层 rank 与白名单断言。仅新增约束，不削弱现有断言。
+- 全部用例 `node --test`；不引入 mock 库，用 stub 对象/临时 home + sqlite。
+- 真实 OpenD 端到端不作为 CI 用例，P5 手工验证。
+
+---
+
+## 10. 执行计划
+
+| 阶段 | 内容 | 主要文件 | 验收标准 |
+| --- | --- | --- | --- |
+| P0 配置与存储 | `config/strategy.json`、`DEFAULTS.strategy`、两张表、store 方法（sqlite+mysql） | `config/strategy.json`、`lib/infra/base/config.js`、`lib/infra/db/{schema,sqlite,mysql,store}.js` | 建表幂等；两方言字段一致；`strategy-store.test.js` 绿 |
+| P1 行情基建 | K 线侧车 + 适配器 + 单测 | `scripts/fetch_kline_json.py`、`lib/strategy/infra/kline.js`、`tests/strategy-kline.test.js`、`tests/python/test_fetch_kline_json.py` | 无 OpenD 时中文报错且 exit 2；有 OpenD 时分页拉满窗口；解析/错误映射用例绿 |
+| P2 策略引擎 | 指标、海龟规则、撮合、绩效、注册表、单测 | `lib/strategy/engine/*.js`、`tests/strategy-engine.test.js` | 突破/退出/止损/加仓/整手/无未来函数用例绿；纯函数无 IO |
+| P3 实验层 | 生命周期、取数编排、复用语义、单测 | `lib/strategy/experiment/backtest.js`、`tests/strategy-experiment.test.js` | 同参复用同一 runId；改参/改数据重算；force 覆盖 |
+| P4 门面层 | 4 工具、4 CLI、3 路由、Markdown、架构测试、文档 | `index.js`、`lib/strategy/facade/**`、`lib/interaction/**`、`README.md`、`SKILL.md` | 工具可调用；CLI 输出单 JSON；路由 200/400；架构测试绿 |
+| P5 验收 | 真实标的端到端 + 包体检查 + 版本号 | 无新增代码（`package.json` 0.9.0） | 1 美股 + 1 港股各跑 10 年，人工核对 3 笔交易与指标；`npm pack --dry-run` 含 `scripts/`、`config/`、`lib/` |
+
+实施状态（2026-12-04）：P0–P4 完成，相关测试全绿（store 4、kline 4、engine 12、experiment 5、facade 4、db-schema 9、architecture 7、python 12）；`npm pack --dry-run` 已含新文件且排除 `__pycache__`（151 files，0.9.0）。P5 的包体检查与版本号已完成；真实行情冒烟未能在本机会话内执行——沙箱禁止 Node 以管道方式拉起 Python（`spawn EPERM`），且可信解释器（Anaconda 3.14 自带 futu）运行时 OpenD 客户端需写 `%APPDATA%\\com.futunn.FutuOpenD\\Log`，被 workspace-write 拒绝。需在非沙箱会话或用户本机执行：`node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2015-01-01 --end 2024-12-31`。
+实施状态补充（VSA，2026-12-04）：`lib/strategy/engine/vsa.js` + 注册表/配置/文档/测试已落地，`tests/strategy-vsa.test.js` 13 用例绿、注册表 27 个可调参数。该策略替换了此前的威科夫区间状态机实现：威科夫版本在真实日线上暴露了两个结构性问题——滚动支撑永不触发、滚动阻力导致入场次日翻转——修补后仍只有 5 年 4–5 笔交易。VSA 改为逐根相对度量（价差/收盘位置/量比）后，规则不再依赖会在持仓期间漂移的锚点。
+
+真实数据校准（2021-01-01 至 2026-06-30，OpenD 前复权日线，AAPL 1378 根 / 00700 1347 根）：首版 VSA 在 AAPL 上**零成交**，漏斗探针显示 1378 根里“同时回测前低 + 窄幅 + 缩量”出现 0 次——把两个独立的 VSA 概念错误地合并成了一个条件。修正一：新增 `requireSupportTouch`（默认 false），No Supply 判据本身不要求触碰前低。修正后策略开始成交，但每笔只持有 1–2 周；逐根归因显示离场由 upthrust 规则触发，而该规则当时**没有量能条件**（只要突破前高且收盘偏弱即成立，AAPL 有 66 根这样的 bar）。修正二：新增 `upthrustVolumeRatio`（默认 1.5），上冲回落必须伴随放量才认定为供给出现。修正后 AAPL 3 笔（+4.11%，暴露 5.37%）、00700 7 笔（+0.48%，暴露 2.97%）；入场与离场各做了 8 组参数扫描，无一组在 3–7 笔样本上给出稳健改善，故默认参数保持不变。
+
+- 每阶段结束跑该阶段相关测试；P4 结束跑一次 `npm test`；P5 按用户要求决定是否构建/打包。
+- 步数预估 35~45 个工具步；按 AGENTS.md 在 30/50 步节点主动汇报。
+
+实施状态补充（海龟量能确认，2026-12-04）：`lib/strategy/engine/turtle.js` 新增 `volumeConfirm` / `volumePeriod` / `volumeMultiple`（默认 true / 20 / 1），`lib/strategy/engine/indicators.js` 新增 `priorSma`（前 N 根均值，不含当根）。五处默认值（`TURTLE_DEFAULTS`、`normalizeTurtleParams`、`registry.js` 的 `TURTLE_PARAM_SPECS`、`lib/infra/base/config.js`、`config/strategy.json`）已对齐。测试：`tests/strategy-engine.test.js` 14 → 17（新增量能放行 / 量能拒绝 + 缺量能做空判 / 基准不含当根 / 预热延后各一条），全部绿灯；`strategy-experiment` 的 fixture 补了放量 bar（原为全平量，新规则下永不触发）。
+
+实测取舍（2021-01-01..2026-06-30，OpenD 前复权日线，同一份数据、同一成本口径）：
+
+| 标的 | 口径 | 收益 | 笔数 | 胜率 | 回撤 | 夏普 | 暴露 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| AAPL | 无量能 | +107.92% | 22 | 55% | 8.76% | 1.04 | 39.0% |
+| AAPL | 1.0× | +102.39% | 20 | 55% | 8.84% | 1.02 | 37.2% |
+| AAPL | 1.2× | +85.21% | 15 | 53% | 9.36% | 0.94 | 29.5% |
+| AAPL | **1.0×（默认）** | **+102.39%** | 20 | 55% | 8.84% | 1.02 | 37.2% |
+| AAPL | 1.2× | +85.21% | 15 | 53% | 9.36% | 0.94 | 29.5% |
+| AAPL | 1.5× | +33.78% | 12 | 42% | 10.74% | 0.43 | 16.4% |
+| AAPL | 2.0× | +16.31% | 7 | 29% | 12.10% | 0.14 | 10.9% |
+| 00700 | 无量能 | +16.14% | 24 | 25% | 13.43% | 0.13 | 19.7% |
+| 00700 | **1.0×（默认）** | **+9.02%** | 23 | 26% | 13.86% | 0.00 | 18.8% |
+| 00700 | 1.5× | +10.20% | 17 | 29% | 16.22% | 0.01 | 14.3% |
+
+结论：AAPL 上量能确认随阈值提高**单调降低收益**（+107.92% → +102.39% → +85.21% → +33.78% → +16.31%），回撤反而略增，换来的是暴露度下降（39.0% → 37.2% → 29.5% → 16.4% → 10.9%）。00700 上并非单调（1.0× 9.02% < 1.2× 9.55% < 1.5× 10.20%），说明该标的样本内噪声大于阈值效应，不宜据单点结论调参。综合来看 1.0× 是“几乎不损收益 + 保留缩量过滤”的稳健选择，故设为默认；追求更强过滤需接受收益显著下降。突破漏斗（AAPL 136 次原始突破）：≥1.0× 78 次、≥1.2× 43 次、≥1.5× 19 次、≥2.0× 9 次——1.0× 已滤掉 43%，1.5× 滤掉 86%。
+
+---
+
+## 11. 风险与待确认决策
+
+### 11.1 已知风险
+
+| 风险 | 影响 | 应对 |
+| --- | --- | --- |
+| OpenD 连接不稳定/限频 | 拉取失败或变慢 | 分页 sleep 350ms；失败显式中文化；`refreshData` 重试 |
+| QFQ 复权因子随除权变化 | 缓存历史与最新口径不一致 | `maxAgeDays=7` 过期重取 + `data_hash` 追踪 + `force` 刷新 |
+| 日线近似（盘中路径未知、涨跌停/停牌） | 成交价与真实有偏差 | 报告明确「近似回测」；次日开盘 + 滑点；缺 bar 跳过并记 warnings |
+| 未计分红再投资 | 高股息标的收益被低估 | 报告风险提示；Phase 2 接企业行动做分红调整 |
+| 港股每手股数 / A 股 T+1 | 仓位与可卖约束偏差 | 手数可配；日线次日成交天然满足 T+1 卖出；不建模融资 |
+| 单标的多头 | 无法评估组合风险 | 明确范围；后续扩展多标的与做空 |
+| 架构测试扩展 | 五个顶层目录偏离原四层约定 | 子层 rank + 白名单 + 生命周期断言补齐约束；文档记录决策 |
+
+### 11.2 已确认决策
+
+见文首「确认记录」表。无剩余待确认项。
