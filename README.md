@@ -118,6 +118,25 @@ pdf 文本提取（财报 TXT sidecar）使用同一套探测逻辑，库为 pym
 
 结构化财务数据默认落 SQLite（`<workspace>/data/fin.db`）。存储实现由 `storage.medium` 选择，上层统一通过 `createStore(config)` 获取，不直接依赖具体实现。支持 `sqlite`（默认）与 `mysql` 两种介质；其他值会在建连时报 `unsupported storage medium ...`。
 
+两种介质对上层是**同一套同步 API**。MySQL 驱动 `mysql2` 只有异步接口，所以它跑在独立 worker 线程里，主线程用 `Atomics.wait` 等应答，L2/L3 的 65 处 `store.xxx()` 调用无需 `await`（与 SQLite 完全一致）。代价是每次查询多一次线程往返（约 0.8ms），连接断开或超时会抛 `mysql connect failed` / `mysql statement timed out`。
+
+切换到 MySQL：在 `<workspace>/config/storage.json` 写入连接信息即可，优先级为「内置默认 < `storage.json` < 插件 config（`cordis.patch.yml`）」：
+
+```json
+{
+  "medium": "mysql",
+  "url": "jdbc:mysql://localhost:3306/",
+  "database": "invest",
+  "user": "root",
+  "password": "******"
+}
+```
+
+- `url` 用 JDBC 形式；库名可写在 URL 路径里，也可单列 `database`（后者优先），所以 `jdbc:mysql://localhost:3306/` + `database: "invest"` 是合法写法。
+- 首次连接会按 `lib/infra/db/schema.js` 生成 MySQL DDL 建表（`CREATE TABLE IF NOT EXISTS`，InnoDB + utf8mb4），已有表不受影响。
+- 会话时区固定为 `+00:00`，`datetime` 列按 UTC 读写，和 SQLite 的 `datetime('now')` 语义一致。
+- `mysql2` 是可选依赖（`optionalDependencies`）：未安装时只有切到 `mysql` 才会报错，SQLite 路径不受影响。
+
 ## 验证
 
 ```sh

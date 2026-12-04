@@ -1,0 +1,9 @@
+{
+  "medium": "sqlite",
+  "url": "",
+  "user": "root",
+  "password": "",
+  "host": "",
+  "port": 3306,
+  "database": ""
+}
