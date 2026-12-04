@@ -1,0 +1,4 @@
+{
+  "statements": { "provider": "eastmoney", "fallback": false },
+  "shareholderReturns": { "provider": "eastmoney", "fallback": false }
+}

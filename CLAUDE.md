@@ -45,7 +45,7 @@ dsh-invest-assistant/
 │   │   ├── pdf/                 #   PDF 文本/表格解析 + PDF 环境检查（env.js）
 │   │   └── segment/             #   分部解析引擎
 │   ├── domain/                  # L3 领域：statement / shareholderReturn / filing / filingQa / keywordMetrics / segment
-│   ├── application/             # L2 业务：orchestrator / profileData / keyMetrics / shareReturns / query
+│   ├── application/             # L2 业务：orchestrator / profileData / keyMetrics / shareholderReturns / query
 │   └── interaction/             # L1 交互：api(webApi/cli) / view(profileMarkdown/interactiveHtml) / config(userConfig)
 ├── scripts/                 # 随包发布的 Python 侧车（非 JS 依赖）
 ├── skills/invest-assistant/SKILL.md # Agent 技能说明（工具表 + 标准工作流 + 回答规范）

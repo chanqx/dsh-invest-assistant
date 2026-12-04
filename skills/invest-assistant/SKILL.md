@@ -17,7 +17,7 @@
 | invest_metrics | 指标目录 |
 | invest_sql | 只读 SQL 验收 |
 | invest_fx_rate | 实时汇率（1 交易币种 = X 报表币种） |
-| invest_env_check | 检查/修复 Python 环境：futu OpenD（.futu-venv + futu-api）与财报 PDF 解析（.filing-venv + pdfplumber/pypdf/beautifulsoup4/lxml）；install: true 自动安装 |
+| invest_env_check | 检查/修复 Python 环境：财报 PDF 解析（.filing-venv + pdfplumber/pypdf/beautifulsoup4/lxml）默认必查；futu OpenD（.futu-venv + futu-api）只在把 sources.statements/shareholderReturns 的 provider 设为 futu 时才检查。install: true 自动安装 |
 | invest_config_get / invest_config_set | 读写工作区用户配置（一期：segment-extraction 分部提取） |
 
 ## 标准工作流
@@ -28,15 +28,15 @@
 4. 用户问财报细节（回购/分红/口径） → invest_download → invest_filing_qa。
 5. 用户问电话会/业绩会说了什么 → invest_earnings_call（默认 build：先查本地纪要、只补缺失季度，默认只取英文原文；用户明确要中译时传 translate=true）；要把已存季度重新抓一遍时才用 mode=force + startPeriod/endPeriod。
 6. 用户要求导出或核对原始数值 → invest_sql。
-7. 实时三大表取数失败、关键指标（资本开支/回购/股息）提示"未定位到数值"、或用户问"为什么取不到数据/装不上依赖" → 先跑 invest_env_check，把诊断结论反馈给用户；需要自动安装时再传 install: true（会创建 <workspace>/.futu-venv 与 <workspace>/.filing-venv）。提示"PDF 解析依赖缺失"时，说明是缺 pdfplumber/pypdf 而不是财报里没这个词；业务分部构建报 `No module named 'bs4'` 或提示 `HTML_DEPS_MISSING` 同理，缺的是 beautifulsoup4 + lxml（分部引擎导入期就要加载 HTML 解析器），补装后重建即可。
+7. 实时三大表取数失败、关键指标（资本开支/回购/股息）提示"未定位到数值"、或用户问"为什么取不到数据/装不上依赖" → 先跑 invest_env_check，把诊断结论反馈给用户；需要自动安装时再传 install: true（会创建 <workspace>/.futu-venv 与 <workspace>/.filing-venv）。默认数据源是东方财富，此时 futu 不是必需项，不要因为没装 OpenD 就判定环境异常。提示"PDF 解析依赖缺失"时，说明是缺 pdfplumber/pypdf 而不是财报里没这个词；业务分部构建报 `No module named 'bs4'` 或提示 `HTML_DEPS_MISSING` 同理，缺的是 beautifulsoup4 + lxml（分部引擎导入期就要加载 HTML 解析器），补装后重建即可。
 
 ## 回答规范
 
 - 每个数值带期间标签（2025Q1 / FY2025）和口径（单季/累计/年报）。
 - 金额单位：百万原币种；比率：%；缺失用 —，不要推测。
 - 财报问答要标注 [Cn] 引用（文件名 + 行号）。
-- 三大表与股东回报（股息/回购）都**优先来自富途 OpenD**，连不上 OpenD 时自动降级到东方财富 datacenter（免费、免鉴权，覆盖港股/A股/美股）。富途路径需要本地 Python + futu-api SDK + 已登录的 OpenD 客户端，脚本随包发布在插件 scripts/ 目录，无需外部 skills 路径；东财路径无任何依赖。
-- 数据源可用 `sources.statements.provider` / `sources.shareholderReturns.provider` 覆盖（默认 `futu`；设为 `eastmoney` 可强制走免费源），对应的 `fallback`（默认 `true`）控制主源失败时是否降级。降级会在构建结果的 `warnings` 与 `message` 里标注（`message` 末尾有「数据源 ...」），回答时若本次是降级取数应说明数据源。
+- 三大表与股东回报（股息/回购）**默认来自东方财富 datacenter**（免费、免鉴权，覆盖港股/A股/美股），无任何依赖；把 `provider` 设为 `futu` 时才走富途 OpenD，需要本地 Python + futu-api SDK + 已登录的 OpenD 客户端（脚本随包发布在插件 scripts/ 目录，无需外部 skills 路径）。
+- 数据源可用 `sources.statements.provider` / `sources.shareholderReturns.provider` 覆盖（默认 `eastmoney`；设为 `futu` 才需要 OpenD 与 futu-api），对应的 `fallback`（默认 `false`）控制主源失败时是否降级到另一个源。降级会在构建结果的 `warnings` 与 `message` 里标注（`message` 末尾有「数据源 ...」），回答时若本次是降级取数应说明数据源。
 - 东财股东回报的口径：A 股按已实施分红方案（每 10 股派现 × 方案股本）折算；港股/美股取自现金流量表的已付股息与回购股份，是**报告期口径**（如港股中报只披露半年累计），A 股现金流无回购字段，因此 A 股回购需靠关键字提取。跨源比较时注意这一差别。
 - 两个源的数值口径存在已知差异（例如现金流量表的净利润起点、资本开支符号），比较跨源数据时先说明用的是哪个源。
 - 财报文件下载（东方财富/披露易/巨潮）不依赖 futu SDK；下载后可用 invest_filing_qa 检索、invest_build 采集三大表、invest_segment_query 提取分部。

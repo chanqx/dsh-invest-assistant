@@ -11,7 +11,7 @@ import {
   queryShareReturns,
   shareReturns,
   SHARE_RETURN_CODES
-} from '../lib/application/shareReturns.js'
+} from '../lib/application/shareholderReturns.js'
 
 function tempStore() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'shr-app-'))
@@ -71,7 +71,12 @@ test('shareReturns: dividends build through corporate actions and leaves stored 
   const { config, store } = tempStore()
   try {
     seedBuyback(store)
-    const out = await buildShareReturns(config, '00700', { store, fetcher: async () => dividendPayload() })
+    const out = await buildShareReturns(config, '00700', {
+      store,
+      // The dispatcher wraps a provider payload with its provider name; a stub
+      // fetcher must do the same, otherwise the rows are tagged eastmoney.
+      fetcher: async () => ({ data: dividendPayload(), provider: 'futu', warnings: [] })
+    })
     assert.equal(out.success, true)
     // Dividends had no rows: built. Buy-backs had one row: skipped.
     assert.equal(out.parts.dividends.skipped, false)
@@ -115,9 +120,11 @@ test('shareReturns: buy-backs fall back to filing keywords only when corporate a
     const out = await buildShareReturns(config, '00700', {
       store,
       download: false,
+      // Stub fetchers wrap their payload the way the provider dispatcher does.
       fetcher: async () => ({
-        ...dividendPayload(),
-        buybacks: [{ buy_back_money: 3_000_000_000, end_date_str: '2025/06/15' }]
+        data: { ...dividendPayload(), buybacks: [{ buy_back_money: 3_000_000_000, end_date_str: '2025/06/15' }] },
+        provider: 'futu',
+        warnings: []
       })
     })
     assert.equal(out.parts.buybacks.success, true)
@@ -186,6 +193,45 @@ test('shareReturns: both halves skipped when stored and not forced', async () =>
     assert.equal(out.skipped, true)
     assert.equal(called, false)
     assert.equal(out.rows.length, 1)
+  } finally {
+    store.close()
+  }
+})
+
+test('shareReturns: a provider that returns no dividends does not claim the stale rows', async () => {
+  const { config, store } = tempStore()
+  try {
+    // Rows left behind by the other provider (East Money) for a company that
+    // pays no dividend, e.g. 03690 before switching to futu.
+    store.upsertMetricValue('00700', {
+      fiscal_period: '2024Q4',
+      period_type: 'SINGLE_Q',
+      metric_code: 'DIVIDENDS_PAID',
+      value: 3.19,
+      source: 'EASTMONEY',
+      unit: 'million'
+    })
+    const out = await forceBuildShareReturns(config, '00700', {
+      store,
+      codes: ['DIVIDENDS_PAID'],
+      // Futu answers, but has no dividend announcement for this company.
+      fetcher: async () => ({
+        data: { issuedShares: 10_000_000_000, dividends: [], buybacks: [] },
+        provider: 'futu',
+        warnings: []
+      })
+    })
+    assert.equal(out.parts.dividends.skipped, false)
+    assert.equal(
+      out.parts.dividends.message.includes('0 个股息指标值'),
+      false,
+      'no row of this provider was written, so it must not be counted'
+    )
+    assert.match(out.parts.dividends.message, /未返回股息记录/)
+    // The stale East Money rows are preserved (never delete on an empty fetch).
+    const rows = store.listMetricValues('00700', { metricCodes: ['DIVIDENDS_PAID'] })
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].source, 'EASTMONEY')
   } finally {
     store.close()
   }

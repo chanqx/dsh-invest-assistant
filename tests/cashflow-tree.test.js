@@ -56,7 +56,7 @@ test('CAPEX children sit under CAPEX so the sign convention is shared', () => {
 test('legacy dividend and buyback codes survive for the shareholder-return pipeline', () => {
   for (const code of ['DIVIDENDS_PAID', 'SHARE_BUYBACK']) {
     const def = cfg.catalog.get(code)
-    assert.ok(def, `${code} is referenced by derivePersist/shareReturns and must stay catalogued`)
+    assert.ok(def, `${code} is referenced by derivePersist/shareholderReturns and must stay catalogued`)
     assert.equal(def.statement, 'cashflow')
   }
 })

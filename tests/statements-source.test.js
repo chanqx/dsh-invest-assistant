@@ -39,18 +39,32 @@ test('statements source: unknown provider names fail loudly', async () => {
   )
 })
 
-test('statements source: futu is preferred by default', async () => {
+test('statements source: East Money answers by default, with no futu dependency', async () => {
   const home = tempHome()
   const config = loadConfig({ home })
-  assert.equal(config.sources.statements.provider, 'futu', 'OpenD is asked first')
-  assert.equal(config.sources.statements.fallback, true, 'and degrades when it cannot answer')
+  assert.equal(config.sources.statements.provider, 'eastmoney', 'the free datacenter answers first')
+  assert.equal(config.sources.statements.fallback, false, 'and OpenD is never probed behind it')
   fs.rmSync(home, { recursive: true, force: true })
 })
 
-test('statements source: a missing OpenD degrades to East Money with a reason', async () => {
+test('statements source: the default build never probes futu', async () => {
+  const home = tempHome()
+  const config = loadConfig({ home })
+  const restore = stubFetch()
+  try {
+    const res = await fetchStatements({ ticker: '00700', periods: 4, config })
+    assert.equal(res.provider, 'eastmoney')
+    assert.equal(res.warnings, undefined, 'the primary answered, so nothing fell back')
+  } finally {
+    restore()
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('statements source: futu can be opted into, and a missing OpenD degrades to East Money with a reason', async () => {
   const home = tempHome()
   // Futu is unreachable here (no SDK / OpenD), so the free datacenter must answer.
-  const config = loadConfig({ home })
+  const config = loadConfig({ home, raw: { sources: { statements: { provider: 'futu', fallback: true } } } })
   const restore = stubFetch()
   try {
     const res = await fetchStatements({ ticker: '00700', periods: 4, config })
@@ -88,6 +102,30 @@ test('statements source: an explicit eastmoney provider never probes futu', asyn
     assert.equal(res.warnings, undefined, 'the primary answered, so nothing fell back')
   } finally {
     restore()
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('statements source: <workspace>/config/sources.json overrides the default', () => {
+  const home = tempHome()
+  try {
+    const first = loadConfig({ home })
+    assert.equal(first.configSource.sources, 'bundle')
+    fs.mkdirSync(first.paths.userConfig, { recursive: true })
+    fs.writeFileSync(
+      path.join(first.paths.userConfig, 'sources.json'),
+      JSON.stringify({ statements: { provider: 'futu', fallback: false } })
+    )
+    const second = loadConfig({ home })
+    assert.equal(second.configSource.sources, 'user')
+    assert.equal(second.sources.statements.provider, 'futu')
+    // A key the user file does not name keeps its default.
+    assert.equal(second.sources.shareholderReturns.provider, 'eastmoney')
+    // Plugin config arguments still win over the workspace file.
+    const third = loadConfig({ home, raw: { sources: { statements: { fallback: true } } } })
+    assert.equal(third.sources.statements.provider, 'futu', 'provider comes from the user file')
+    assert.equal(third.sources.statements.fallback, true, 'the argument only overrides what it names')
+  } finally {
     fs.rmSync(home, { recursive: true, force: true })
   }
 })

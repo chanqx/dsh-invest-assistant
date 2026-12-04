@@ -6,6 +6,7 @@ import { renderInteractivePage } from '../lib/interaction/view/interactiveHtml.j
 import { loadConfig } from '../lib/infra/base/config.js'
 import { buildRichProfile, compositionTree } from '../lib/application/profileData.js'
 import { deriveMissingFirstQuarter } from '../lib/domain/segment/segmentDerive.js'
+import { createStore } from '../lib/infra/db/store.js'
 import { requireDataHome, tempHome } from './helpers/workspace.js'
 
 /** Period order helper (same rule as the page's pkey). */
@@ -375,4 +376,54 @@ test('section controls expose quarter ranges and force builds', () => {
   ]) {
     assert.ok(html.includes(token), token + ' missing from the page')
   }
+})
+
+test('profile query never builds shareholder returns (read-only 查询 button)', async () => {
+  const home = tempHome('profile-readonly-')
+  const config = loadConfig({ home })
+  const seed = createStore(config)
+  seed.upsertCompany({ ticker: '00700', market: 'HK', currency: 'HKD', fy_end_month: 12 })
+  seed.upsertMetricValue('00700', {
+    fiscal_period: '2025Q2',
+    period_type: 'SINGLE_Q',
+    metric_code: 'REVENUE',
+    value: 100,
+    currency: 'HKD',
+    unit: 'million',
+    source: 'EASTMONEY'
+  })
+  // Dividends stored, buy-backs absent: a build() would go to the network here.
+  seed.upsertMetricValue('00700', {
+    fiscal_period: '2025Q1',
+    period_type: 'SINGLE_Q',
+    metric_code: 'DIVIDENDS_PAID',
+    value: 3,
+    currency: 'HKD',
+    unit: 'million',
+    source: 'EASTMONEY'
+  })
+  seed.close?.()
+
+  const realFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async () => {
+    calls += 1
+    return { ok: false, status: 500, statusText: 'stub', text: async () => 'stubbed' }
+  }
+  let rich
+  try {
+    rich = await buildRichProfile(config, '00700', { quarters: 8, force: false, emptyOnMissing: true })
+  } finally {
+    globalThis.fetch = realFetch
+  }
+  assert.equal(calls, 0, 'a plain query must never reach the network')
+
+  const after = createStore(config)
+  const stored = after.listMetricValues('00700', { metricCodes: ['DIVIDENDS_PAID', 'SHARE_BUYBACK'] })
+  after.close?.()
+  assert.equal(stored.length, 1, 'and must never write rows (no buy-back row appeared)')
+  assert.equal(stored[0].metric_code, 'DIVIDENDS_PAID')
+  // Provenance still rides along, sourced from the stored rows.
+  assert.equal(rich.returns.find((s) => s.code === 'dividend').series.length, 1)
+  fs.rmSync(home, { recursive: true, force: true })
 })

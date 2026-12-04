@@ -31,11 +31,11 @@ test('shareholder returns: A-share plans are reduced to per-share text', () => {
   assert.equal(planStatement('不分配不转增'), null)
 })
 
-test('shareholder returns: futu is preferred by default', () => {
+test('shareholder returns: East Money answers by default, with no futu dependency', () => {
   const home = tempHome()
   const config = loadConfig({ home })
-  assert.equal(config.sources.shareholderReturns.provider, 'futu', 'OpenD is asked first')
-  assert.equal(config.sources.shareholderReturns.fallback, true, 'and degrades when it cannot answer')
+  assert.equal(config.sources.shareholderReturns.provider, 'eastmoney', 'the free datacenter answers first')
+  assert.equal(config.sources.shareholderReturns.fallback, false, 'and OpenD is never probed behind it')
   fs.rmSync(home, { recursive: true, force: true })
 })
 
@@ -50,9 +50,9 @@ test('shareholder returns: unknown provider names fail loudly', async () => {
   )
 })
 
-test('shareholder returns: a missing OpenD degrades to East Money with a reason', async () => {
+test('shareholder returns: an opted-in futu degrades to East Money with a reason', async () => {
   const home = tempHome()
-  const config = loadConfig({ home })
+  const config = loadConfig({ home, raw: { sources: { shareholderReturns: { provider: 'futu', fallback: true } } } })
   const restore = stubFetch({
     RPT_HKF10_FN_CASHFLOW_PC: [
       {
@@ -78,10 +78,9 @@ test('shareholder returns: a missing OpenD degrades to East Money with a reason'
   }
 })
 
-test('shareholder returns: fallback:false keeps the futu failure', async () => {
+test('shareholder returns: fallback:false keeps an opted-in futu failure', async () => {
   const home = tempHome()
-  const config = loadConfig({ home })
-  config.sources.shareholderReturns.fallback = false
+  const config = loadConfig({ home, raw: { sources: { shareholderReturns: { provider: 'futu', fallback: false } } } })
   await assert.rejects(() => fetchShareholderReturns({ ticker: '00700', config }), /no shareholder-returns provider succeeded/)
   fs.rmSync(home, { recursive: true, force: true })
 })

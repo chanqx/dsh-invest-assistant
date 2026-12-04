@@ -66,10 +66,34 @@ test('shareholderReturn: several actions in one quarter accumulate into one valu
   assert.equal(q3.buyback, null)
 })
 
+test('shareholderReturn: a March fiscal-year end still labels quarters in natural years', () => {
+  // BABA closes its fiscal year in March: an action on 2026-09-30 must land in
+  // 2026Q3, never in the fiscal 2027Q2 (a quarter that has not happened yet).
+  const { rows } = rowsFromCorporateActions(
+    {
+      issuedShares: 1_000_000_000,
+      dividends: [{ statement: '每股派 0.5 元', ex_date: '2026/09/30' }],
+      buybacks: [{ buy_back_money: 2598_000_000, end_date_str: '2026/09/30' }]
+    },
+    { fyEndMonth: 3, currency: 'CNY' }
+  )
+  assert.deepEqual(
+    rows.map((r) => r.period),
+    ['2026Q3']
+  )
+  assert.equal(rows[0].dividend, 500)
+  assert.equal(rows[0].buyback, 2598)
+})
+
 test('shareholderReturn: build writes quarterly FUTU_API rows and skips when stored', async () => {
   const { config, store, close } = tempConfig()
   try {
-    const first = await build(config, '00700', { store, fetcher: async () => payload() })
+    const first = await build(config, '00700', {
+      store,
+      // The dispatcher wraps a provider payload with its provider name; a stub
+      // fetcher must do the same to keep the rows tagged FUTU_API.
+      fetcher: async () => ({ data: payload(), provider: 'futu', warnings: [] })
+    })
     assert.equal(first.success, true)
     assert.equal(first.skipped, false)
     assert.match(first.message, /富途企业行动/)
@@ -102,10 +126,14 @@ test('shareholderReturn: an empty buy-back half never takes the dividends down',
     const out = await build(config, '00700', {
       store,
       fetcher: async () => ({
-        issuedShares: 10_000_000_000,
-        dividends: payload().dividends,
-        buybacks: [],
-        path: '/tmp/ca.json'
+        data: {
+          issuedShares: 10_000_000_000,
+          dividends: payload().dividends,
+          buybacks: [],
+          path: '/tmp/ca.json'
+        },
+        provider: 'futu',
+        warnings: []
       })
     })
     assert.equal(out.parts.dividends.success, true)

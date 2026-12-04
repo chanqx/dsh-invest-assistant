@@ -90,6 +90,30 @@ test('futuEnv: an explicit command is used verbatim without probing', async () =
   assert.equal(resolved.report, null, 'explicit commands must not trigger interpreter probing')
 })
 
+test('futuEnv: futu is only required when a source explicitly opts into it', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'futu-req-'))
+  const defaults = loadConfig({ home })
+  assert.deepEqual(futuEnv.futuRequired(defaults), {
+    statements: false,
+    shareholderReturns: false,
+    needed: false
+  })
+  const statements = loadConfig({ home, raw: { sources: { statements: { provider: 'futu' } } } })
+  assert.equal(futuEnv.futuRequired(statements).needed, true)
+  const returns = loadConfig({ home, raw: { sources: { shareholderReturns: { provider: 'futu' } } } })
+  assert.deepEqual(futuEnv.futuRequired(returns), {
+    statements: false,
+    shareholderReturns: true,
+    needed: true
+  })
+  // The optional-note names the current providers and the way back to futu.
+  const note = futuEnv.futuOptionalText(defaults)
+  assert.match(note, /东方财富/)
+  assert.match(note, /无需安装/)
+  assert.match(note, /sources\.statements\.provider/)
+  fs.rmSync(home, { recursive: true, force: true })
+})
+
 test('futuEnv: futuStatusText explains each failure mode', () => {
   const missing = futuEnv.futuStatusText({
     ok: false,

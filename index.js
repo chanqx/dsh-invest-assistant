@@ -18,7 +18,14 @@ import { createStore, closeStore } from './lib/infra/db/store.js'
 import { checkReadOnlySql } from './lib/infra/db/readonlySql.js'
 import { registerWebApi } from './lib/interaction/api/webApi.js'
 import { startWebServer } from './lib/interaction/api/webServer.js'
-import { checkFutuEnv, ensureFutuEnv, futuStatusText } from './lib/infra/futu/env.js'
+import {
+  checkFutuEnv,
+  ensureFutuEnv,
+  futuOptionalText,
+  futuRequired,
+  futuRequiredText,
+  futuStatusText
+} from './lib/infra/futu/env.js'
 import { ensurePdfEnv, pdfStatusText } from './lib/infra/pdf/env.js'
 import {
   get as getUserConfig,
@@ -101,11 +108,18 @@ export function apply(ctx, config) {
   // Auto-check the optional Python sidecar on activation. This never blocks
   // startup and never throws: a missing interpreter / futu SDK / OpenD client is
   // reported once in the log, and the user can run invest_env_check to fix it.
+  // The probe only runs when a configured source still asks for futu; with the
+  // default East Money sources it would spawn a Python child for nothing.
   ctx.effect(() => {
     let cancelled = false
     void (async () => {
       try {
-        const report = await checkFutuEnv({ config: cfg() })
+        const current = cfg()
+        if (!futuRequired(current).needed) {
+          ctx.logger?.debug?.('invest-assistant: ' + futuOptionalText(current))
+          return
+        }
+        const report = await checkFutuEnv({ config: current })
         if (cancelled) return
         if (report.ok) ctx.logger?.info?.('invest-assistant: ' + futuStatusText(report))
         else ctx.logger?.warn?.('invest-assistant: ' + futuStatusText(report))
@@ -334,12 +348,12 @@ export function apply(ctx, config) {
     defineTool({
       name: 'invest_env_check',
       description:
-        '检查/修复插件的外部 Python 依赖：Python 解释器、futu SDK、富途 OpenD 客户端连通性，以及财报 PDF 解析库（pdfplumber/pypdf）。默认只做诊断；install: true 时会在工作区自动创建私有 venv 并安装 futu-api 与 PDF 依赖。安装插件后建议先运行一次。',
+        '检查/修复插件的外部 Python 依赖：Python 解释器、futu SDK、富途 OpenD 客户端连通性，以及财报 PDF 解析库（pdfplumber/pypdf）。默认只做诊断；install: true 时会在工作区自动创建私有 venv 并安装 PDF 依赖（futu-api 仅在配置为富途取数时安装）。三大表与股东回报默认走东方财富，只有把 sources.statements.provider / sources.shareholderReturns.provider 设为 futu 时才需要 OpenD 与 futu-api，届时才会检查这两项。',
       parameters: {
         install: {
           type: 'boolean',
           description:
-            'Auto-create <workspace>/.futu-venv (futu-api) and <workspace>/.filing-venv (pdfplumber + pypdf) when missing (default false)'
+            'Auto-create <workspace>/.filing-venv (pdfplumber + pypdf), plus <workspace>/.futu-venv (futu-api) when a source uses the futu provider (default false)'
         },
         refresh: { type: 'boolean', description: 'Ignore the 60s probe cache and re-check now (default true)' }
       },
@@ -347,10 +361,15 @@ export function apply(ctx, config) {
       async execute(args) {
         try {
           const install = args.install === true
-          const report = await ensureFutuEnv({ config: cfg(), install })
-          const pdf = await ensurePdfEnv({ config: cfg(), install })
-          const lines = [futuStatusText(report)]
-          if (report.python) {
+          const current = cfg()
+          // OpenD + futu-api are only dependencies of the futu provider. With the
+          // default East Money sources nothing needs them, so skip the probe
+          // entirely instead of spawning Python to report a missing optional tool.
+          const need = futuRequired(current)
+          const report = need.needed ? await ensureFutuEnv({ config: current, install }) : null
+          const pdf = await ensurePdfEnv({ config: current, install })
+          const lines = [report ? futuStatusText(report) : futuOptionalText(current)]
+          if (report?.python) {
             lines.push('', '- 解释器: `' + report.python + '`' + (report.source ? '（' + report.source + '）' : ''))
             if (report.pythonVersion) lines.push('- Python: ' + report.pythonVersion)
             lines.push('- futu SDK: ' + (report.sdkVersion ? report.sdkVersion : '未安装'))
@@ -365,7 +384,7 @@ export function apply(ctx, config) {
               )
             lines.push('- 内置脚本: `' + report.script + '`')
           }
-          const failed = (report.attempts ?? []).filter((a) => !a.ok)
+          const failed = (report?.attempts ?? []).filter((a) => !a.ok)
           if (failed.length) {
             lines.push('', '**已尝试的解释器**')
             for (const a of failed)
@@ -379,15 +398,15 @@ export function apply(ctx, config) {
                   (a.error ? ' — ' + String(a.error).slice(0, 160) : '')
               )
           }
-          if (Array.isArray(report.actions) && report.actions.length) {
+          if (Array.isArray(report?.actions) && report.actions.length) {
             lines.push('', '**本次自动修复**')
             for (const action of report.actions) lines.push('- ' + action)
           }
-          if (!report.ok) {
-            lines.push(
-              '',
-              '提示：三大表与股东回报（股息/回购）都优先走富途 OpenD，连不上 OpenD 时会自动降级到东方财富（免费、免鉴权）；此处环境不可用只会让这两块降级取数，不再直接失败。'
-            )
+          if (report && !report.ok) {
+            lines.push('', '提示：' + futuRequiredText(current))
+          } else if (!report) {
+            // East Money sources: OpenD is not a dependency at all.
+            lines.push('', '提示：' + futuOptionalText(current))
           }
           // PDF tooling is a separate sidecar: without it the downloaded filings
           // yield no text or table grid, so keyword metrics come back empty.
