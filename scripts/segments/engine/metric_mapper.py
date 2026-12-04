@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""指标映射器：从 config/extraction/metric_dict.json 加载指标字典，
+"""指标映射器：从 config/extraction_metric_dict.json 加载指标字典，
 用于将原始文本中的指标名映射到标准 metricCode。
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ from .model import MetricDict
 logger = logging.getLogger(__name__)
 
 DEFAULT_DICT_PATH = (
-    Path(__file__).resolve().parents[3] / "config" / "extraction" / "metric_dict.json"
+    Path(__file__).resolve().parents[3] / "config" / "extraction_metric_dict.json"
 )
 
 

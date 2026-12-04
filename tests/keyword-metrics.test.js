@@ -131,3 +131,27 @@ test('tableHits: a header dropped by the extractor is rebuilt from the page text
     .sort()
   assert.deepEqual(single, ['2022Q3=2377', '2023Q2=3953', '2023Q3=8005'])
 })
+
+test('a line with no period wording borrows the report end date, never the filing date', async () => {
+  // A 6-K released 2026-11-19 reports the quarter ended 2026-09-30. The cash-flow
+  // row that carries the capex figure sits under no period caption at all, so the
+  // fallback has to be the period the document itself discloses — using the filing
+  // date would file it as 2026Q4, a quarter not reported yet.
+  const config = workspace()
+  writeFiling(
+    config,
+    'BABA',
+    'BABA_2026-11-19_6-K.html',
+    'During the quarter ended September 30, 2026, capital expenditures were RMB50,477 million (US$7,529 million).'
+  )
+  writeFiling(
+    config,
+    'BABA',
+    'BABA_2026-11-19_10-Q.html',
+    'Less: Purchase of property and equipment | | | (31,428) | | | | (50,463) | | | | (7,527) |'
+  )
+  const result = await build(config, 'BABA', { codes: ['ICS_CAPEX'], download: false })
+  const usd = result.rows.filter((row) => row.metric_code === 'ICS_CAPEX' && row.currency === 'USD')
+  assert.deepEqual(usd.map((row) => row.fiscal_period), ['2026Q3'])
+  assert.ok(!result.rows.some((row) => row.fiscal_period === '2026Q4'))
+})

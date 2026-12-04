@@ -12,7 +12,7 @@
 - `model.py` — Segment / SegmentMetric / FinancialTable / TableRow / TableCell /
   CompanyConfig / SegmentConfig / MetricDict / PdfColumnMapping / Layout / RowDescriptor
 - `config_loader.py` — 从 `../../config/extraction/` 加载 `<TICKER>.json` 公司配置
-- `metric_mapper.py` — 加载 `metric_dict.json`（指标名映射表）
+- `metric_mapper.py` — 加载 `config/extraction_metric_dict.json`（指标名映射表）
 - `file_filter.py` — 遍历 `workspace/portfolio/<TICKER>/filings/`；US → 主 HTML 文档，HK/CN → PDF
   （仅在调用方未显式传 `--files` 时使用，见上）
 - `filing_context.py` — 从父目录名解析报告期（FY/H1/H2/Q1..Q4）；

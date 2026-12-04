@@ -343,4 +343,5 @@ invest_earnings_call { "ticker": "00700", "mode": "force", "startPeriod": "2026Q
   - 退出码 2 表示「财报里没有分部表」，按无数据处理而不报错。
   - **HTML 与 PDF 财报都交给该引擎**：HTML 需要 colspan 展开、多行表头合并与期间分组（引擎用 BeautifulSoup 实现），进程内正则解析器做不到，曾导致季报分部行被静默丢弃。解释器校验依赖时按「导入期就需要」处理：PDF 需 pdfplumber，并且 `bs4` + `lxml` 对两种文档族都是必需（引擎导入期即构造 parser 注册表），必须有单个解释器同时具备全部模块，缺依赖时给出 `分部引擎依赖缺失` 警告而不是静默失败；`html_parser.py` 对 bs4 做了惰性降级，纯 PDF 场景不会因缺 bs4 在导入期崩溃。
   - 采集后按参考规则派生单季（Q2=QTD6−Q1、Q3=QTD9−QTD6、Q4=FY−QTD9，source=DERIVED/confidence=60），父分部无直接数据时从子分部聚合，再按 includePeriodTypes 过滤。
+  - 无 Q3 单季披露的发行人（如 AAPL：Q1–Q3 明细只出现在 Q4 的 10-K 里，该表被引擎标为 FY）再补一条年报夹逼规则 **Q3 = FY(当年) − Q4(上年) − Q1(当年) − Q2(当年)**，同样 source=DERIVED/confidence=60；只填空缺的 Q3，已披露的 Q3 优先，仅当 Q3 与全年值完全相同（同一张表被记了两种期间标签）时用派生值替换并记 `duplicateOfFY`；替换不出来（上年 Q4 不在库内，例如最早下载的 10-Q 早于它）则丢弃这条脏行，不保留全年值冒充单季。
   - 映射与勾稽结果写入 fin.db（fin_segment / fin_segment_value），持久化复用。
