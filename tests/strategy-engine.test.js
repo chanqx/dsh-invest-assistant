@@ -42,7 +42,7 @@ test('turtle defaults normalize and reject unsupported settings', () => {
 test('strategy catalog exposes metadata and stable parameter hashes', () => {
   const strategies = listStrategies()
   const ids = strategies.map((entry) => entry.id).sort()
-  assert.deepEqual(ids, ['turtle', 'vsa'])
+  assert.deepEqual(ids, ['meanrev', 'trend', 'turtle', 'vsa'])
   const turtle = strategies.find((entry) => entry.id === 'turtle')
   assert.ok(turtle.paramSpecs.length >= 10)
   assert.equal(getStrategy('turtle').name, '海龟交易法')

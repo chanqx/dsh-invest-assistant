@@ -33,6 +33,7 @@ Environment:
 """
 
 import argparse
+import contextlib
 import json
 import math
 import os
@@ -95,9 +96,16 @@ def _probe_opend(host, port, timeout=3.0):
 
 
 def _import_futu():
-    """Import futu without exiting: the --check probe needs a soft failure."""
+    """Import futu without exiting: the --check probe needs a soft failure.
+
+    The SDK writes its own connection log to stdout while importing and while
+    opening the quote context, which would push the JSON summary off the last
+    stdout line. Import under a redirect so every SDK line lands on stderr; the
+    context itself is opened under the same redirect by ``fetch`` (see main).
+    """
     try:
-        import futu  # noqa: F401  (imported for the caller)
+        with contextlib.redirect_stdout(sys.stderr):
+            import futu  # noqa: F401  (imported for the caller)
     except ImportError as exc:
         return None, "FUTU_SDK_MISSING", "futu-api is not installed: %s" % exc
     except Exception as exc:  # noqa: BLE001 - a broken install must stay reportable
@@ -299,32 +307,40 @@ def main():
         _fail(error_code, error, hint="Run invest_env_check with install: true, then start OpenD.", code=code)
 
     try:
-        ctx = futu.OpenQuoteContext(host=host, port=port)
+        # OpenQuoteContext logs its handshake to stdout; keep stdout JSON-only.
+        with contextlib.redirect_stdout(sys.stderr):
+            ctx = futu.OpenQuoteContext(host=host, port=port)
     except Exception as exc:  # noqa: BLE001
         _fail("FUTU_OPEND_UNREACHABLE", "OpenQuoteContext failed: %s" % exc, code=code)
 
+    failure = None
+    bars, errors, pages = [], [], 0
     try:
-        bars, errors, pages = fetch_bars(
-            ctx,
-            futu,
-            code,
-            start_text,
-            end_text,
-            args.ktype,
-            args.autype,
-            max(1, int(args.max_count or 1000)),
-            max(0.0, float(args.page_delay or 0.0)),
-            max(1, int(args.max_pages or DEFAULT_MAX_PAGES)),
-        )
+        with contextlib.redirect_stdout(sys.stderr):
+            try:
+                bars, errors, pages = fetch_bars(
+                    ctx,
+                    futu,
+                    code,
+                    start_text,
+                    end_text,
+                    args.ktype,
+                    args.autype,
+                    max(1, int(args.max_count or 1000)),
+                    max(0.0, float(args.page_delay or 0.0)),
+                    max(1, int(args.max_pages or DEFAULT_MAX_PAGES)),
+                )
+            finally:
+                try:
+                    ctx.close()
+                except Exception:  # noqa: BLE001 - closing must never mask real errors
+                    pass
     except ValueError as exc:
-        _fail("UNSUPPORTED_PARAM", str(exc), code=code)
+        failure = ("UNSUPPORTED_PARAM", str(exc))
     except Exception as exc:  # noqa: BLE001
-        _fail("KLINE_FETCH_FAILED", str(exc), code=code)
-    finally:
-        try:
-            ctx.close()
-        except Exception:  # noqa: BLE001 - closing must never mask real errors
-            pass
+        failure = ("KLINE_FETCH_FAILED", str(exc))
+    if failure:
+        _fail(failure[0], failure[1], code=code)
 
     doc = {
         "ticker": code.split(".")[1] if "." in code else code,

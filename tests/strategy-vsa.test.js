@@ -69,11 +69,11 @@ test('vsa is registered next to turtle with its own parameter specs', () => {
     listStrategies()
       .map((entry) => entry.id)
       .sort(),
-    ['turtle', 'vsa']
+    ['meanrev', 'trend', 'turtle', 'vsa']
   )
   const vsa = getStrategy('vsa')
   assert.equal(vsa.name, 'VSA 量价分析')
-  assert.equal(vsa.paramSpecs.length, 27)
+  assert.equal(vsa.paramSpecs.length, 28)
   assert.ok(vsa.paramSpecs.some((spec) => spec.key === 'narrowSpreadRatio'))
   assert.ok(vsa.paramSpecs.some((spec) => spec.key === 'exitOnUpthrust'))
   assert.notEqual(hashParams(vsa.defaults), hashParams({ ...vsa.defaults, closeLookback: 30 }))

@@ -46,6 +46,8 @@
         "volumeConfirm": true,
         "volumePeriod": 20,
         "volumeMultiple": 1,
+        "volTargetPct": 0,
+        "maxPositionPct": 100,
         "allowShort": false,
         "system2": {
           "enabled": false,
@@ -78,12 +80,48 @@
         "riskCapAtrMultiple": 3,
         "riskPerUnitPct": 1,
         "maxPositionPct": 25,
+        "volTargetPct": 0,
         "exitAtrMultiple": 3,
         "exitOnNoDemand": true,
         "exitOnUpthrust": true,
         "upthrustVolumeRatio": 1.5,
         "exitOnClimax": true,
         "minHoldBars": 3
+      }
+    },
+    "trend": {
+      "enabled": true,
+      "params": {
+        "mode": "dual_ma",
+        "fastPeriod": 50,
+        "slowPeriod": 200,
+        "tsmomPeriod": 252,
+        "atrPeriod": 20,
+        "atrMethod": "wilder",
+        "stopAtrMultiple": 3,
+        "trailingAtrMultiple": 0,
+        "riskPerUnitPct": 2,
+        "maxPositionPct": 100
+      }
+    },
+    "meanrev": {
+      "enabled": true,
+      "params": {
+        "mode": "either",
+        "bandPeriod": 20,
+        "bandMultiple": 2,
+        "rsiPeriod": 2,
+        "rsiEntry": 10,
+        "rsiExit": 70,
+        "exitMode": "middle",
+        "maxHoldBars": 10,
+        "trendPeriod": 200,
+        "requireUptrend": true,
+        "atrPeriod": 20,
+        "atrMethod": "wilder",
+        "stopAtrMultiple": 3,
+        "riskPerUnitPct": 2,
+        "maxPositionPct": 100
       }
     }
   }
