@@ -35,12 +35,12 @@ test('readonlySql: database metadata is unreachable', () => {
 
 test('readonlySql: tables outside the whitelist are rejected', () => {
   assert.equal(checkReadOnlySql('SELECT * FROM fin_segment', POLICY).ok, false)
-  assert.equal(checkReadOnlySql('SELECT * FROM fin_company JOIN fin_ingest_batch USING (ticker)', POLICY).ok, false)
+  assert.equal(checkReadOnlySql('SELECT * FROM fin_company JOIN fin_segment USING (ticker)', POLICY).ok, false)
   assert.equal(checkReadOnlySql('SELECT * FROM fin_company JOIN fin_segment_value USING (ticker)', POLICY).ok, true)
 })
 
 test('readonlySql: an empty whitelist means "any non-metadata table"', () => {
-  assert.equal(checkReadOnlySql('SELECT * FROM fin_ingest_batch', { enabled: true, tables: [] }).ok, true)
+  assert.equal(checkReadOnlySql('SELECT * FROM fin_segment', { enabled: true, tables: [] }).ok, true)
 })
 
 test('db schema: both dialects are generated from one declaration', () => {
@@ -86,8 +86,31 @@ test('db schema: the two media declare the same tables and columns', () => {
     'created_at',
     'updated_at'
   ])
-  assert.deepEqual(tableColumns('fin_ticker_cache'), ['query', 'payload', 'created_at'])
+  assert.deepEqual(tableColumns('fin_company'), [
+    'ticker',
+    'market',
+    'name',
+    'currency',
+    'fy_end_month',
+    'updated_at'
+  ])
   assert.equal(tableColumns('unknown_table').length, 0)
+})
+
+test('db schema: no MySQL column declares a literal default on an unbounded text type', () => {
+  // MySQL rejects `TEXT DEFAULT 'x'` with ER_BLOB_CANT_HAVE_DEFAULT. Because the DDL
+  // runs one statement per table at boot, one such column aborts schema creation for
+  // every later table (fin_kline and fin_backtest_run silently never existed).
+  // Bounded VARCHAR is the only legal home for a literal default.
+  const unbounded = /^(TEXT|TINYTEXT|MEDIUMTEXT|LONGTEXT|BLOB|JSON|GEOMETRY)\b/i
+  for (const sql of mysqlDdl()) {
+    const table = sql.match(/CREATE TABLE IF NOT EXISTS (\w+)/)?.[1]
+    for (const part of sql.split(',')) {
+      if (!/DEFAULT\s+'/.test(part)) continue
+      const type = part.trim().replace(/^\w+\s+/, '').split(/\s+/)[0]
+      assert.ok(!unbounded.test(type), `${table}: "${part.trim()}" declares a default on ${type}`)
+    }
+  }
 })
 
 test('db schema: a real SQLite database accepts the generated DDL', async () => {
