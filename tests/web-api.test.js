@@ -14,6 +14,10 @@ test('webApi: registers health, profile and ui routes', () => {
     '/invest/api/profile',
     '/invest/api/returns/build',
     '/invest/api/segments/build',
+    '/invest/api/strategy/list',
+    '/invest/api/strategy/periods',
+    '/invest/api/strategy/run',
+    '/invest/api/strategy/runs',
     '/invest/ui'
   ])
   dispose()

@@ -19,7 +19,7 @@
 | invest_fx_rate | 实时汇率（1 交易币种 = X 报表币种） |
 | invest_env_check | 检查/修复 Python 环境：财报 PDF 解析（.filing-venv + pdfplumber/pypdf/beautifulsoup4/lxml）默认必查；futu OpenD（.futu-venv + futu-api）只在把 sources.statements/shareholderReturns 的 provider 设为 futu 时才检查。install: true 自动安装 |
 | invest_config_get / invest_config_set | 读写工作区用户配置（一期：segment-extraction 分部提取） |
-| invest_strategy_list / invest_strategy_detail | 列出可回测策略与可调参数（已注册 turtle 海龟交易法、vsa VSA 量价分析） |
+| invest_strategy_list / invest_strategy_detail | 列出可回测策略与可调参数（已注册 turtle 海龟、vsa VSA 量价、trend 趋势跟踪/TSMOM、meanrev 布林带/RSI-2） |
 | invest_strategy_run | 回测交易策略：ticker + start/end + capital + params；输出收益、回撤、夏普、成交明细；同参数同数据自动复用已存结果，force=true 重算 |
 | invest_strategy_query | 查询已保存回测：runId 取单次明细，或 ticker 取最近若干次摘要 |
 
@@ -32,7 +32,7 @@
 5. 用户问电话会/业绩会说了什么 → invest_earnings_call（默认 build：先查本地纪要、只补缺失季度，默认只取英文原文；用户明确要中译时传 translate=true）；要把已存季度重新抓一遍时才用 mode=force + startPeriod/endPeriod。
 6. 用户要求导出或核对原始数值 → invest_sql。
 7. 实时三大表取数失败、关键指标（资本开支/回购/股息）提示"未定位到数值"、或用户问"为什么取不到数据/装不上依赖" → 先跑 invest_env_check，把诊断结论反馈给用户；需要自动安装时再传 install: true（会创建 <workspace>/.futu-venv 与 <workspace>/.filing-venv）。默认数据源是东方财富，此时 futu 不是必需项，不要因为没装 OpenD 就判定环境异常。提示"PDF 解析依赖缺失"时，说明是缺 pdfplumber/pypdf 而不是财报里没这个词；业务分部构建报 `No module named 'bs4'` 或提示 `HTML_DEPS_MISSING` 同理，缺的是 beautifulsoup4 + lxml（分部引擎导入期就要加载 HTML 解析器），补装后重建即可。
-8. 用户问"用海龟/VSA/某策略回测某标的" → 先 invest_strategy_list 确认策略 id 与参数，再 invest_strategy_run（strategy 默认 turtle，VSA 传 strategy=vsa；默认参数与 config/strategy.json 一致）；用户关心已有结果时用 invest_strategy_query。K 线来自本地 futu OpenD 缓存，OpenD 不可用时明确说明并建议 invest_env_check，不要用编造的行情假装回测成功。VSA 是量价确认类策略，信号稀疏、仓位暴露常低于趋势策略，解读时同时给出笔数、暴露度与 alpha，不要把低暴露策略的收益与满仓趋势策略直接对比。海龟默认带量能确认（`volumeConfirm: true`、`volumeMultiple: 1`，量比基准不含当根），即要求突破不缩量；调高 `volumeMultiple`（1.5–2.0）会明显减少笔数与暴露，同时显著降低收益，两种口径的收益不可混谈。用户想要裸通道突破时传 `volumeConfirm: false`。
+8. 用户问"用海龟/VSA/趋势/均值回归/某策略回测某标的" → 先 invest_strategy_list 确认策略 id 与参数，再 invest_strategy_run（strategy 默认 turtle；vsa/trend/meanrev 显式传 strategy=；默认参数与 config/strategy.json 一致）；用户关心已有结果时用 invest_strategy_query。K 线来自本地 futu OpenD 缓存，OpenD 不可用时明确说明并建议 invest_env_check，不要用编造的行情假装回测成功。VSA 是量价确认类策略，信号稀疏、仓位暴露常低于趋势策略，解读时同时给出笔数、暴露度与 alpha，不要把低暴露策略的收益与满仓趋势策略直接对比。海龟默认带量能确认（`volumeConfirm: true`、`volumeMultiple: 1`，量比基准不含当根），即要求突破不缩量；调高 `volumeMultiple`（1.5–2.0）会明显减少笔数与暴露，同时显著降低收益，两种口径的收益不可混谈。用户想要裸通道突破时传 `volumeConfirm: false`。trend 的 `mode` 可选 dual_ma/tsmom/both，meanrev 的 `mode` 可选 bollinger/rsi2/either；turtle 与 vsa 还支持 `volTargetPct`（年化波动率目标，>0 时按目标波动缩放头寸，0 沿用原口径）。同一标的同一窗口下各策略表现差异很大，不要把单一窗口的优劣当作普适结论。
 
 ## 回答规范
 
@@ -48,3 +48,4 @@
 - 中文对照版默认不生成，需显式传 translate=true；它由 LLM 翻译（`config.llm` 的 OpenAI 兼容端点优先，未配置时用宿主模型兜底）；引用数字请以英文原文为准。
 - 用户想改配置（关键字指标规则、分部提取规则）：用 invest_config_get 查看生效值，invest_config_set 写入工作区覆盖（不会改动安装包）。
 - 回测结论必须带区间、初始资金与成本假设（佣金/滑点/印花税）；已注册策略都只做多、只有日线，不把回测收益表述为实盘收益或投资建议。
+- Web 页面 `http://127.0.0.1:18888/invest/ui` 有两个 tab：「财务数据」是公司档案（默认），「交易策略」是回测工作台（策略菜单 + 参数表单 + 分周期结果）。回测 tab 走同一套 `/invest/api/strategy/*` 路由，与 invest_strategy_run 等价；用户要按季度/半年/年度看分周期表现时，网页可直接切换统计周期（不重跑模拟），对话里则用 invest_strategy_query 取 runId 后说明该结果可再切片。

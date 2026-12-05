@@ -373,6 +373,40 @@ volRatio  = volume / 均量(N=volumePeriod)   （相对成交量）
 
 已知局限：VSA 信号稀疏且高度依赖成交量质量，日线级别的 `volume` 无法区分盘中主动买卖；`entries` 单选时样本量可能低到十几笔，收益指标置信区间宽；不应把该策略的收益与满仓趋势策略直接对比，需同时看暴露度与 alpha。
 
+### 4.3c 趋势跟踪规则（`engine/trend.js`）
+
+三种口径由 `mode` 选择，共用同一套风险控制与离场机制：
+
+| mode | 入场 | 离场 |
+| --- | --- | --- |
+| `dual_ma` | 快均线（`fastPeriod`，默认 50）> 慢均线（`slowPeriod`，默认 200） | 快均线 < 慢均线 |
+| `tsmom` | `close > close[index − tsmomPeriod]`（默认 252 ≈ 12 个月） | 该回看收益转负 |
+| `both` | 两者同时成立（显著减少震荡市假信号） | 任一失效 |
+
+- 条件式信号（非事件式）：只要趋势仍在，下一根就会再次给出入场信号，被止损打掉后可在趋势延续时重新进场。
+- 风险控制两段：① `sizeUnit` = min(风险预算 ÷ (`stopAtrMultiple` × N), `maxPositionPct` × 权益 ÷ 价格, 现金 ÷ 价格)，按 lot 取整；② 可选吊灯移动止损 `trailingAtrMultiple`（0 关闭）——离场判定时先用当根收盘更新持仓期最高收盘价，再判断 `close < highestClose − k × N`。
+- 无金字塔加仓（`addLevel` 返回 `Infinity`），`prepare` 预热 `max(slowPeriod, tsmomPeriod, atrPeriod) + 1`。
+- 工程取舍：TSMOM 用**日线单标的符号规则**近似 12 个月动量（Moskowitz/Ooi/Pedersen 的原式为月度截面），因此不等价于论文口径——它保留“趋势为正是多头前提”的内核，但去掉了截面排序与波动率标准化。
+
+### 4.3d 均值回归规则（`engine/meanrev.js`）
+
+| mode | 入场 |
+| --- | --- |
+| `bollinger` | `close < 均线(bandPeriod) − bandMultiple × 总体标准差(bandPeriod)` |
+| `rsi2` | `RSI(rsiPeriod) ≤ rsiEntry`（Connors 口径：RSI(2) < 10） |
+| `either` | 任一成立（布林带优先记账） |
+
+- 趋势过滤：`requireUptrend` 为真（默认）时，入场还要求 `close > sma(trendPeriod)`。这是 Connors 原始结论的前提——只买上升趋势内的急跌，否则会在下跌趋势里持续接刀。
+- 离场三选一由 `exitMode` 决定：`middle`（回到中轨，默认）/ `opposite`（RSI ≥ `rsiExit`）/ `either`；另有 `maxHoldBars` 时间止损（默认 10 根，均值回归若迟迟不回归即视为判断失败）与 `stopAtrMultiple` 灾难止损。
+- 无加仓，`prepare` 预热 `max(bandPeriod, rsiPeriod + 1, trendPeriod, atrPeriod) + 1`。`stddev` 用**总体**标准差（÷N 而非 ÷N−1），与常见布林带实现一致。
+
+### 4.3e 波动率目标化（`engine/volatility.js`，turtle / vsa 可选）
+
+- `annualizedVolPct(atr, price) = atr / price × √252 × 100`：用 ATR 作为日波动代理（比收益率标准差更贴近“每根 K 线的正常振幅”）。
+- `volTargetShares`：`杠杆 = 目标波动 ÷ 已实现波动`，`名义 = min(权益 × 杠杆, 权益 × maxPositionPct/100)`，再与现金上限取小、按 lot 向下取整。
+- 开关：`volTargetPct > 0` 时 `sizeUnit` 短路到 `volTargetShares`，否则沿用各策略原有的 ATR 风险预算口径。默认 0（关闭），保证既有回测结果与缓存命中不受影响。
+- 取舍：这是**仓位层**的改动，不改变任何入场/离场规则，因此可以与任意策略组合；但它只调节名义敞口，不做真实杠杆（上限受 `maxPositionPct` 约束）。
+
 ### 4.4 撮合与成本 `engine/simulator.js`
 
 ```js
@@ -404,6 +438,26 @@ export function performance(equity, trades, { riskFreeRatePct, tradingDaysPerYea
 - 暴露度 = 持仓 bar 数 / 总 bar 数
 - 基准：同标的买入持有（首个可交易 bar 开盘买入、期末收盘卖出、同费率），同口径指标与超额收益。
 
+### 4.5b 分周期切片 `engine/periods.js`
+
+```js
+export const PERIOD_GRAINS = ['quarter', 'half', 'year']
+export function normalizeGrain(grain)            // 'q' | 'H1' | 'FY' … → quarter / half / year，未知值抛错
+export function periodKeyOf(date, grain)         // '2024Q1' / '2024H1' / 'FY2024'
+export function computePeriodMetrics({ equity, roundTrips, capital, grain, riskFreeRatePct, tradingDaysPerYear })
+// → { grain, periods:[{ period, startDate, endDate, tradingDays, returnPct, maxDrawdownPct,
+//                       exposurePct, sharpe, annualVolPct, tradeCount, winRatePct, pnl, endEquity }],
+//     totals:{ returnPct, tradeCount, periodCount }, warnings }
+```
+
+口径（页面「分周期表现」表即此结果）：
+
+- 期间收益以**上一期末权益**为基（首段用初始资金），因此各段收益可串联回总收益；
+- 期间最大回撤只在**该段内部**重算峰值，与整段回测的最大回撤刻意不同；
+- `tradeCount` 统计 `entryDate` 落在该段内的已平仓回合，各段之和等于总笔数（期末未平仓仓位不计入任何一段）；
+- 段内夏普用段内日收益年化后减去无风险利率，样本不足时段内波动为 0、夏普记 0；
+- 切粒度只切片、不重算：`facade/routes.js` 的 `reportPeriods` 读回已存 run 的权益曲线重新分组，`period` 不参与 `paramsHash`。
+
 ### 4.6 注册表 `engine/registry.js`
 
 ```js
@@ -411,7 +465,9 @@ export function listStrategies()   // [{id,name,description,defaults,paramSchema
 export function getStrategy(id)    // {id,name,defaults,validate,create}
 ```
 
-- 已注册 `turtle` 与 `vsa`；后续布林带均值回归、网格等按同一 `Strategy` 契约追加，门面无需改动。
+- 已注册 `turtle`、`vsa`、`trend`、`meanrev`；后续网格交易等按同一 `Strategy` 契约追加，门面无需改动。
+- 每个注册项字段：`{id, name, description, defaults, normalizeParams, create, paramSpecs}`；`paramSpecs` 同时驱动 Web 参数表单与 `invest_strategy_detail`，因此新增可调项只需加一条 spec。
+- 约束：`engine/` 内的相对 import 不得落在 engine 目录外（`tests/architecture-layers.test.js` 断言），共享的指标与仓位逻辑必须放 engine 内（如 `volatility.js`）。
 - `validate(params)` 做范围与互斥校验（`entryPeriod > exitPeriod`、`maxUnits >= 1`、`allowShort` 必须 false 等），错误信息中文。
 - 注册表不读配置；默认值来自 `config/strategy.json`，由实验层合并后传入。
 
@@ -521,12 +577,14 @@ node lib/interaction/api/cli.js strategy-query --run-id bt_1f3c9a...
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/invest/api/strategy/list` | 策略目录 + 默认参数 |
-| POST | `/invest/api/strategy/run` | body 同 `invest_strategy_run`，返回结果 JSON |
-| GET | `/invest/api/strategy/runs?ticker=&limit=` | 运行列表 |
-| GET | `/invest/api/strategy/run?runId=` | 单次结果详情 |
+| GET | `/invest/api/strategy/run?ticker=&start=&end=&capital=&strategy=&period=&params=&force=` | 运行或复用一次回测（参数走 query string，见下） |
+| GET | `/invest/api/strategy/runs?ticker=&limit=` 或 `?runId=` | 运行列表 / 单次结果详情 |
+| GET | `/invest/api/strategy/periods?runId=&period=` | 对已存结果按季度/半年/年度重新切片 |
 
 - 复用现有 `json()` / `options()` / 预检；参数错误 400，无数据 404，不吞异常。
-- 本期不做新 UI 页面；后续图表在 `lib/interaction/view/ui/` 下扩展，不改本层契约。
+- 页面只有 GET 通道（`webServer` 把请求转成 `Request(url, {method, headers})`，没有 body），所以 `params` 是 URL 编码后的 JSON 字符串，`force` 用 `1`。
+- `period` 只影响报表切片，不进入 `paramsHash`：切换粒度不会产生新回测、也不重跑模拟，由 `facade/routes.js` 的 `reportPeriods` 读回该 run 的权益曲线重新分组。
+- 交互入口在 `lib/interaction/view/ui/`：`interactiveStrategyMarkup.js`（tab 外壳 + 表单骨架）与 `interactiveStrategyClient.js`（`STRATEGY_SCRIPT`，拼进主脚本后共享 `api/esc/$/fmt`）。参数网格由 `/strategy/list` 的 `paramSpecs` 动态渲染，不在 markup 里硬编码任何策略旋钮。
 
 ### 6.4 渲染（`lib/interaction/view/backtestMarkdown.js`）
 
@@ -697,7 +755,10 @@ export function renderRunList(runs)    // 运行列表
 
 真实数据校准（2021-01-01 至 2026-06-30，OpenD 前复权日线，AAPL 1378 根 / 00700 1347 根）：首版 VSA 在 AAPL 上**零成交**，漏斗探针显示 1378 根里“同时回测前低 + 窄幅 + 缩量”出现 0 次——把两个独立的 VSA 概念错误地合并成了一个条件。修正一：新增 `requireSupportTouch`（默认 false），No Supply 判据本身不要求触碰前低。修正后策略开始成交，但每笔只持有 1–2 周；逐根归因显示离场由 upthrust 规则触发，而该规则当时**没有量能条件**（只要突破前高且收盘偏弱即成立，AAPL 有 66 根这样的 bar）。修正二：新增 `upthrustVolumeRatio`（默认 1.5），上冲回落必须伴随放量才认定为供给出现。修正后 AAPL 3 笔（+4.11%，暴露 5.37%）、00700 7 笔（+0.48%，暴露 2.97%）；入场与离场各做了 8 组参数扫描，无一组在 3–7 笔样本上给出稳健改善，故默认参数保持不变。
 
-- 每阶段结束跑该阶段相关测试；P4 结束跑一次 `npm test`；P5 按用户要求决定是否构建/打包。
+实施状态补充（趋势跟踪 / 均值回归 / 波动率目标化，2026-12-05）：新增 `lib/strategy/engine/trend.js`（`mode`：dual_ma / tsmom / both）、`lib/strategy/engine/meanrev.js`（`mode`：bollinger / rsi2 / either，含 `requireUptrend` 趋势过滤与 `maxHoldBars` 时间止损）、`lib/strategy/engine/volatility.js`（`annualizedVolPct` / `volTargetShares`）；turtle 与 vsa 各新增 `volTargetPct`（默认 0 = 关闭）与 turtle 的 `maxPositionPct`。注册表扩到 4 个策略，`tests/strategy-trend-meanrev.test.js` 11 用例绿，`strategy-engine` 17、`strategy-vsa` 13、`strategy-experiment` 5、`strategy-facade` 4、`strategy-tab-ui` 7、`strategy-periods` 7、`architecture-layers` 7 全绿。
+
+实测（同窗口 2021-01-01..2026-06-30，默认参数）：AAPL 上 turtle +102.39%（回撤 8.84%、夏普 1.02、20 笔）、trend/dual_ma −3.08%（10 笔）、trend/tsmom +7.08%（18 笔）、meanrev/bollinger +0.95%（15 笔）、meanrev/rsi2 −8.55%（41 笔）、买入持有 +130.12%；00700 上 turtle +9.02%（23 笔）、trend/dual_ma +5.93%（4 笔）、trend/tsmom −3.29%、meanrev/bollinger +3.28%（11 笔）、meanrev/rsi2 +3.86%（30 笔）、买入持有 −15.59%。四条新路径在两标的上均未跑赢各自的 turtle 基线且夏普多为负——属单一标的、单一窗口的样本噪声（趋势跟踪在 2022 年震荡市被反复止损；均值回归在单边新高里吃不到主升段），不能据此判定策略优劣，需换标的与窗口再验。因此四项默认参数均保持教科书口径，未对样本做拟合。
+
 - 步数预估 35~45 个工具步；按 AGENTS.md 在 30/50 步节点主动汇报。
 
 实施状态补充（海龟量能确认，2026-12-04）：`lib/strategy/engine/turtle.js` 新增 `volumeConfirm` / `volumePeriod` / `volumeMultiple`（默认 true / 20 / 1），`lib/strategy/engine/indicators.js` 新增 `priorSma`（前 N 根均值，不含当根）。五处默认值（`TURTLE_DEFAULTS`、`normalizeTurtleParams`、`registry.js` 的 `TURTLE_PARAM_SPECS`、`lib/infra/base/config.js`、`config/strategy.json`）已对齐。测试：`tests/strategy-engine.test.js` 14 → 17（新增量能放行 / 量能拒绝 + 缺量能做空判 / 基准不含当根 / 预热延后各一条），全部绿灯；`strategy-experiment` 的 fixture 补了放量 bar（原为全平量，新规则下永不触发）。
@@ -707,8 +768,6 @@ export function renderRunList(runs)    // 运行列表
 | 标的 | 口径 | 收益 | 笔数 | 胜率 | 回撤 | 夏普 | 暴露 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | AAPL | 无量能 | +107.92% | 22 | 55% | 8.76% | 1.04 | 39.0% |
-| AAPL | 1.0× | +102.39% | 20 | 55% | 8.84% | 1.02 | 37.2% |
-| AAPL | 1.2× | +85.21% | 15 | 53% | 9.36% | 0.94 | 29.5% |
 | AAPL | **1.0×（默认）** | **+102.39%** | 20 | 55% | 8.84% | 1.02 | 37.2% |
 | AAPL | 1.2× | +85.21% | 15 | 53% | 9.36% | 0.94 | 29.5% |
 | AAPL | 1.5× | +33.78% | 12 | 42% | 10.74% | 0.43 | 16.4% |

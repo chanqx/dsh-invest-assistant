@@ -31,7 +31,7 @@ invest_segment_query { "ticker": "BABA" }               # 分部收入/毛利
 invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英文原文）
 ```
 
-也可以直接打开 Web 页面 `http://127.0.0.1:18888/invest/ui`，在四个板块里分别构建与查看（见「交互式公司档案页面」）。
+也可以直接打开 Web 页面 `http://127.0.0.1:18888/invest/ui`，页面分为「财务数据」（公司档案，四个板块各自构建与查看）和「交易策略」（策略回测）两个 tab（见「交互式页面」）。
 
 ## 能力概览
 
@@ -41,7 +41,7 @@ invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英�
 - **电话会议纪要**：从 stockanalysis.com 抓取 Earnings Call 逐字稿，按季度存 `YYYY-QN.md`；需要中译时传 `translate: true` 另生中英对照版 `YYYY-QN.zh.md`（翻译走宿主自身 LLM，零配置）。
 - **财报问答**：本地财报文件检索 + 可选 LLM 合成。
 - **财报下载**：SEC EDGAR、披露易、巨潮，直连官方渠道。
-- **交易策略回测**：以 futu OpenD 日线回放策略，首期海龟交易法（唐奇安通道突破 + ATR 头寸 + 2N 止损 + 金字塔加仓），参数全部可配；结果落库、按参数与数据哈希复用。见下文「交易策略回测」。
+- **交易策略回测**：以 futu OpenD 日线回放策略（海龟交易法、VSA 量价、趋势跟踪/TSMOM、布林带与 RSI-2 均值回归），参数全部可配；结果落库、按参数与数据哈希复用。见下文「交易策略回测」。
 
 ## 配置
 
@@ -244,7 +244,7 @@ invest_earnings_call { "ticker": "00700", "mode": "force", "startPeriod": "2026Q
 - 逐字稿由 stockanalysis.com 转写，发言人姓名与时间戳依赖其原始标注。
 - 中文译文由 LLM 生成，专业术语与数字以英文原文为准。
 
-## 交易策略回测（Turtle / VSA）
+## 交易策略回测（Turtle / VSA / Trend / MeanRev）
 
 交易策略领域自带一套分层，与主仓四层一一对应，依赖只能自上而下：
 
@@ -255,7 +255,7 @@ invest_earnings_call { "ticker": "00700", "mode": "force", "startPeriod": "2026Q
 | 实验 | `lib/strategy/experiment/backtest.js` | 标的 + 区间 + 资金 + 参数 → 收益；`query` / `build` / `forceBuild` 三态，按参数哈希 + 数据哈希复用 `fin_backtest_run` |
 | 门面 | `lib/strategy/facade/` | 工具、CLI、Web JSON 路由共用一套参数组装与返回信封 |
 
-已注册两个策略：`turtle`（海龟交易法）与 `vsa`（VSA 量价分析）。新增策略只需在 `lib/strategy/engine/registry.js` 加一条注册项与参数表，门面无需改动。
+已注册四个策略：`turtle`（海龟交易法）、`vsa`（VSA 量价分析）、`trend`（趋势跟踪：双均线/TSMOM）、`meanrev`（均值回归：布林带/RSI-2）。新增策略只需在 `lib/strategy/engine/registry.js` 加一条注册项与参数表，门面与页面菜单会自动带上（工具文案、CLI usage、Markdown 标题、Web 菜单均从注册表派生）。
 
 海龟交易法（首期仅多头、系统 1，系统 2 与做空只留配置位）：
 
@@ -270,6 +270,8 @@ invest_earnings_call { "ticker": "00700", "mode": "force", "startPeriod": "2026Q
 | `entryTrigger` / `exitTrigger` | `close` / `touch` | 收盘价确认入场；离场按盘中触及 |
 | `volumeConfirm` | `true` | 要求突破放量：突破当根量 ≥ 前 `volumePeriod` 日均量 × `volumeMultiple`，不满足则视为假突破不入场 |
 | `volumePeriod` / `volumeMultiple` | 20 / 1 | 量能均线周期与放量下限（量比口径，基准**不含**当根；1.0× 表示不缩量即可） |
+| `volTargetPct` | 0 | 年化波动率目标（0 = 关闭，沿用 ATR 风险预算）。>0 时头寸改按「目标波动 ÷ 已实现波动」缩放，已实现波动 = N ÷ 价格 × √252 |
+| `maxPositionPct` | 100 | 单标的最大仓位占净值（波动率目标化与风险预算共用的上限） |
 | `allowShort` | `false` | 首期不支持做空（传 true 会显式报错） |
 
 VSA 量价分析（Wyckoff 的量化版本，逐根判定价差 / 收盘位置 / 量比，仅多头、单单位）：
@@ -293,6 +295,33 @@ VSA 量价分析（Wyckoff 的量化版本，逐根判定价差 / 收盘位置 /
 | `exitOnNoDemand` / `exitOnUpthrust` / `exitOnClimax` | true / true / true | 无量上涨、上冲回落、买入高潮离场 |
 | `upthrustVolumeRatio` | 1.5 | 上冲回落的放量下限（量比）：突破前高必须伴随放量才算供给出现 |
 | `minHoldBars` | 3 | VSA 类离场的最短持有日数（追踪止损不受此限制） |
+| `volTargetPct` | 0 | 年化波动率目标（0 = 关闭，沿用风险预算口径） |
+
+趋势跟踪（`trend`：只在趋势向上时持仓，多头单笔、无加仓）：
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `mode` | `dual_ma` | 趋势判定：`dual_ma`（快均线 > 慢均线）/ `tsmom`（收盘价高于 `tsmomPeriod` 日前收盘）/ `both`（两者同时满足） |
+| `fastPeriod` / `slowPeriod` | 50 / 200 | 快慢均线周期，必须 `fastPeriod < slowPeriod` |
+| `tsmomPeriod` | 252 | 动量回看周期（交易日，252 ≈ 12 个月） |
+| `atrPeriod` / `atrMethod` | 20 / `wilder` | ATR 周期与算法 |
+| `stopAtrMultiple` | 3 | 保护性止损 = 入场价 − N 倍 ATR |
+| `trailingAtrMultiple` | 0 | 吊灯移动止损（自入场后最高收盘价回撤 N 倍 ATR），0 = 关闭 |
+| `riskPerUnitPct` / `maxPositionPct` | 2 / 100 | 单笔风险占净值、单标的最大仓位 |
+
+均值回归（`meanrev`：买超跌、卖回归，多头单笔）：
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `mode` | `either` | 入场：`bollinger`（收盘跌破下轨）/ `rsi2`（RSI(2) ≤ `rsiEntry`）/ `either` |
+| `bandPeriod` / `bandMultiple` | 20 / 2 | 布林带周期与标准差倍数（下轨 = 均线 − k × 总体标准差） |
+| `rsiPeriod` / `rsiEntry` / `rsiExit` | 2 / 10 / 70 | RSI 周期、入场上限、反向出场下限（Connors 口径为 RSI(2) < 10） |
+| `exitMode` | `middle` | 出场：`middle`（回到中轨）/ `opposite`（RSI 回到 `rsiExit`）/ `either` |
+| `maxHoldBars` | 10 | 时间止损（持有超过 N 根未回归即离场，0 = 不限） |
+| `trendPeriod` / `requireUptrend` | 200 / `true` | 趋势过滤均线与开关：只买上行趋势中的回调（Connors 原始结论的前提） |
+| `atrPeriod` / `atrMethod` | 20 / `wilder` | ATR 周期与算法 |
+| `stopAtrMultiple` | 3 | 灾难止损 = 入场价 − N 倍 ATR |
+| `riskPerUnitPct` / `maxPositionPct` | 2 / 100 | 单笔风险占净值、单标的最大仓位 |
 
 用法：
 
@@ -302,6 +331,8 @@ node lib/interaction/api/cli.js strategy-list
 node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2022-01-01 --end 2024-12-31 --capital 100000
 node lib/interaction/api/cli.js strategy-run --ticker 00700 --start 2022-01-01 --end 2024-12-31 --params '{"entryPeriod":55}'
 node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2022-01-01 --end 2026-06-30 --strategy vsa
+node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2022-01-01 --end 2026-06-30 --strategy trend --params '{"mode":"tsmom"}'
+node lib/interaction/api/cli.js strategy-run --ticker 00700 --start 2022-01-01 --end 2026-06-30 --strategy meanrev --params '{"mode":"rsi2"}'
 node lib/interaction/api/cli.js strategy-query --ticker AAPL --limit 5
 node lib/interaction/api/cli.js strategy-query --runId bt_0123456789abcdef
 ```
@@ -315,9 +346,24 @@ VSA 是低频策略：2021-01 至 2026-06 的日线上，AAPL 3 笔、00700 7 �
 
 海龟的量能确认默认开启，下限为 1.0×（量比 = 突破当根量 ÷ 前 20 日均量，基准不含当根），即只要求“突破时不缩量”，不要求额外放量。同一区间的对照（AAPL，2021-01 至 2026-06）：无过滤 +107.92%（22 笔、暴露 39.0%、夏普 1.04）→ 1.0× +102.39%（20 笔、暴露 37.2%、夏普 1.02）→ 1.2× +85.21% → 1.5× +33.78%（12 笔、暴露 16.4%、夏普 0.43）→ 2.0× +16.31%。可见阈值越严收益越低，但暴露同步下降；1.0× 几乎不损收益而保留缩量过滤，故设为默认。想要裸通道突破传 `volumeConfirm: false`，追求更强过滤把 `volumeMultiple` 调到 1.5–2.0（代价见上表：收益显著下降）。
 
-## 交互式公司档案页面
+四个策略在同一窗口（2021-01-01 至 2026-06-30，前复权日线，AAPL 1378 根 / 00700 1347 根，资本 10 万 / 100 万，默认参数）上的实测，供横向参考：
+
+| 策略 | AAPL 收益 / 最大回撤 / 夏普 / 笔数 | 00700 收益 / 最大回撤 / 夏普 / 笔数 |
+| --- | --- | --- |
+| `turtle` | +102.39% / 8.84% / 1.02 / 20 | +9.02% / 13.86% / −0.00 / 23 |
+| `trend`（dual_ma 50/200） | −3.08% / 9.85% / −0.42 / 10 | +5.93% / 9.05% / — / 4 |
+| `trend`（tsmom 252） | +7.08% / 14.91% / −0.05 / 18 | −3.29% / — / — / — |
+| `meanrev`（bollinger 20/2） | +0.95% / 4.15% / −0.76 / 15 | +3.28% / 2.38% / — / 11 |
+| `meanrev`（rsi2） | −8.55% / 10.35% / −1.02 / 41 | +3.86% / 3.53% / — / 30 |
+| 买入持有 | +130.12% | −15.59% |
+
+结论直说：在这两只标的的五年样本上，四条新路径都没跑赢各自标的的海龟基线，夏普也多为负——趋势跟踪被 2022 年的假突破连续止损，均值回归在一路新高（AAPL）或结构反转（00700）里赚不到大波段。这不是实现有 bug，而是样本内“单一标的 + 单一窗口”的典型噪声：均值回归本就更适合 A 股/红利类震荡标的，趋势跟踪更适合长牛指数。**不要据此认定某个策略更优**，换标的、换窗口、做参数扫描再下结论。
+
+## 交互式页面（财务数据 / 交易策略）
 
 插件自带一个独立的 HTTP 服务提供交互页面，端口由配置固定，不随宿主重启变化：默认 `http://127.0.0.1:18888/invest/ui`。
+
+页面是双 tab 结构：**财务数据**（默认，即下面的公司档案视图）与**交易策略**（回测，见下一节）。
 
 - 端口配置：插件 `config/web.json`（`{ "host": "127.0.0.1", "port": 18888 }`），可在 `<workspace>/config/web.json` 覆盖同名文件，或用插件配置 `webPort` / `webHost` 覆盖；`port: 0` 表示由系统随机分配。
 - 该端口被占用时自动回落到宿主 Web 服务的同路径路由（宿主端口会随重启变化），日志会打印提示。
@@ -327,6 +373,7 @@ VSA 是低频策略：2021-01 至 2026-06 的日线上，AAPL 3 笔、00700 7 �
 路由（需重启 harness 使插件生效）：
 
 - `GET /invest/ui`：交互页面；`GET /invest/api/profile?ticker=...&quarters=...`：读取（或按需构建）公司档案数据。
+- 交易策略相关的四个路由：`GET /invest/api/strategy/list`（策略与参数目录）、`GET /invest/api/strategy/run`（运行或复用一次回测）、`GET /invest/api/strategy/runs`（查询已存回测）、`GET /invest/api/strategy/periods`（按季度/半年/年度重新切片）。
 - 顶部只有三个控件：股票代码、季度数、查询。普通查询只读本地 fin.db，不回写、不触发采集。
 - 四大板块各自有独立的构建入口，互不连带：
   - 收入和利润：季度数（数字输入框 + `−`/`+` 步进，1–64）+「构建档案」+「强制构建」→ `GET /invest/api/income/build?ticker=...&quarters=16&force=0|1`（与 `returns/build` 同一契约：`force=0` 已有数据则跳过，`force=1` 强制重采集）。
@@ -341,6 +388,18 @@ VSA 是低频策略：2021-01 至 2026-06 的日线上，AAPL 3 笔、00700 7 �
 - 业务分部构成：**多层结构**展示。每个分部是一行分组（`▼`/`▶` 折叠下级），缩进的指标行属于该分部，下级分部嵌在它下面递归展示（如阿里「Taobao and Tmall Group」→「客户管理 / 中国批发商业 …」）。顶部下拉只切换「全部指标」或「仅看某一指标」，不改变分部层级。
 - 业务分部同时有收入与毛利时派生毛利率，同时有收入与调整后 EBITA 时派生 EBITA 利润率，均为百分数并带 `pt` 同比；派生行标注「派生」并可点开趋势。
 - 「趋势」和「构成」弹窗里的季度数改动会触发**新的数据查询**（`GET /invest/api/profile?ticker=...&quarters=N`），随后只重绘弹窗内的折线图 / 构成表，父页面（仪表盘）不刷新；连续输入有 380ms 防抖，快速切换时旧请求的返回会被丢弃。
+
+### 交易策略 tab
+
+第二个 tab「交易策略」是回测工作台，默认不加载任何数据，点进 tab 才请求策略列表：
+
+- 左侧菜单由 `/invest/api/strategy/list` 生成，一个策略一个入口（当前为海龟交易法、VSA 量价、趋势跟踪、均值回归）；选中后在右侧同一页面内切换，不跳转。
+- 回测参数：股票代码、起止日期（默认近 3 年）、初始资金、统计周期（季度 / 半年 / 年度）。
+- 策略参数区由引擎注册表的 `paramSpecs` 动态渲染，每个可调项带 `min`/`max` 约束；「恢复默认」按注册表默认值重绘。参数改动只影响本次回测，不写回配置文件。
+- 「运行回测」调 `GET /invest/api/strategy/run?ticker=...&start=...&end=...&capital=...&strategy=...&period=...&params={...}`；「强制重算」额外带 `force=1`。相同参数与相同行情的结果直接复用（结果显示「复用已有结果」）。
+- 结果区三段：指标卡（总收益、年化、最大回撤、夏普、风险暴露、胜率、交易笔数、盈亏比、买入持有、期末权益）；分周期表现（周期 / 起止 / 收益 / 最大回撤 / 风险暴露 / 夏普 / 交易笔数 / 胜率 / 期末权益 + 合计行）；交易明细（逐笔开平仓与离场原因）。
+- 分周期表的统计周期可随时切换，切换只调 `GET /invest/api/strategy/periods?runId=...&period=half|year` 对已存结果重新切片，**不重跑模拟**。
+- 首次拉取某标的日线需要本地 futu OpenD 可用；未连通时结果区直接显示服务端返回的原因（如 K 线数量不足、OpenD 未连接），不会静默失败。
 
 ### 界面截图
 

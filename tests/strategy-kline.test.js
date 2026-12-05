@@ -10,6 +10,7 @@ import path from 'node:path'
 import { loadConfig } from '../lib/infra/base/config.js'
 import { createStore, closeStore } from '../lib/infra/db/store.js'
 import { assertWindow, cacheUsable, normalizeBars, loadKline, klineSettings } from '../lib/strategy/infra/kline.js'
+import { readScriptOutput } from '../lib/infra/futu/client.js'
 
 function makeConfig() {
   return loadConfig({ home: fs.mkdtempSync(path.join(os.tmpdir(), 'strategy-kline-')) })
@@ -73,4 +74,23 @@ test('loadKline: a fresh stored window is served from the database without OpenD
     ['2025-01-02', '2025-01-03', '2025-01-06']
   )
   assert.equal(result.fetched, 0)
+})
+
+test('script output: SDK log noise on stdout does not break the summary parse', () => {
+  // The futu SDK prints its handshake log on stdout; the JSON summary stays on
+  // the last line, and that summary points at the document the script wrote.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kline-out-'))
+  const doc = path.join(dir, 'bars.json')
+  fs.writeFileSync(doc, JSON.stringify({ bars: [{ timeKey: '2025-01-02 00:00:00' }] }))
+  const summary = { status: 'ok', code: 'HK.00700', output: doc, bars: 1, pages: 1, errors: [] }
+  const noisy = [
+    '2026-12-05 16:10:16,144 | 19348 | 5388 | [open_context_base.py:411] New connect ready',
+    '2026-12-05 16:10:16,288 | 19348 | 20380 | [open_context_base.py:522] on_disconnect',
+    JSON.stringify(summary)
+  ].join('\n')
+  const parsed = readScriptOutput(noisy, '')
+  assert.equal(parsed.path, doc, 'output path is resolved and read back')
+  assert.equal(parsed.data.bars.length, 1)
+  assert.equal(readScriptOutput('   ', ''), null, 'empty stdout is a caller-side error, not a parse crash')
+  assert.throws(() => readScriptOutput('no json here', ''), /produced no JSON/)
 })
