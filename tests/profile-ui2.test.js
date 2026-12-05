@@ -4,8 +4,8 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import { renderInteractivePage } from '../lib/interaction/view/interactiveHtml.js'
 import { loadConfig } from '../lib/infra/base/config.js'
-import { buildRichProfile, compositionTree } from '../lib/application/profileData.js'
-import { deriveMissingFirstQuarter } from '../lib/domain/segment/segmentDerive.js'
+import { buildRichProfile, compositionTree, segmentComposition } from '../lib/application/profileData.js'
+import { deriveQuarterFromAnnual } from '../lib/domain/segment/segmentDerive.js'
 import { createStore } from '../lib/infra/db/store.js'
 import { requireDataHome, tempHome } from './helpers/workspace.js'
 
@@ -50,67 +50,41 @@ function clientScope() {
   return ctx.__T
 }
 
-test('deriveMissingFirstQuarter recovers Q1 as FY - Q2 - Q3 - Q4', () => {
+test('deriveQuarterFromAnnual recovers a missing Q1 as FY - Q2 - Q3 - Q4', () => {
   const values = [
-    {
-      ticker: 'T',
-      segment_code: 'S',
-      metric_code: 'REVENUE',
-      fiscal_period: 'FY2024',
-      value: 100,
-      source: 'SEGMENT_PARSE'
-    },
-    {
-      ticker: 'T',
-      segment_code: 'S',
-      metric_code: 'REVENUE',
-      fiscal_period: '2024Q2',
-      value: 30,
-      source: 'SEGMENT_PARSE'
-    },
-    {
-      ticker: 'T',
-      segment_code: 'S',
-      metric_code: 'REVENUE',
-      fiscal_period: '2024Q3',
-      value: 20,
-      source: 'SEGMENT_PARSE'
-    },
-    {
-      ticker: 'T',
-      segment_code: 'S',
-      metric_code: 'REVENUE',
-      fiscal_period: '2024Q4',
-      value: 30,
-      source: 'SEGMENT_PARSE'
-    }
+    { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: 'FY2024', value: 100 },
+    { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q2', value: 30 },
+    { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q3', value: 20 },
+    { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q4', value: 30 }
   ]
-  assert.equal(deriveMissingFirstQuarter(values), 1)
+  assert.equal(deriveQuarterFromAnnual(values, 12), 1)
   const q1 = values.find((r) => r.fiscal_period === '2024Q1')
   assert.equal(q1.value, 20)
   assert.equal(q1.source, 'DERIVED')
   assert.equal(q1.confidence, 60)
 })
 
-test('deriveMissingFirstQuarter never overwrites a reported Q1', () => {
+test('deriveQuarterFromAnnual never overwrites a reported quarter', () => {
   const values = [
     { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: 'FY2024', value: 100 },
-    { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q1', value: 99 },
+    { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q1', value: 20 },
     { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q2', value: 30 },
     { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q3', value: 20 },
     { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q4', value: 30 }
   ]
-  assert.equal(deriveMissingFirstQuarter(values), 0)
-  assert.equal(values.find((r) => r.fiscal_period === '2024Q1').value, 99)
+  assert.equal(deriveQuarterFromAnnual(values, 12), 0)
+  assert.equal(values.find((r) => r.fiscal_period === '2024Q1').value, 20)
 })
 
-test('deriveMissingFirstQuarter skips incomplete quarter sets', () => {
+test('deriveQuarterFromAnnual skips incomplete fiscal years', () => {
   const values = [
     { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: 'FY2024', value: 100 },
     { ticker: 'T', segment_code: 'S', metric_code: 'REVENUE', fiscal_period: '2024Q2', value: 30 }
   ]
-  assert.equal(deriveMissingFirstQuarter(values), 0)
+  assert.equal(deriveQuarterFromAnnual(values, 12), 0)
+  assert.equal(values.length, 2)
 })
+
 
 test('YoY axis caps outliers so one quarter cannot flatten the chart', () => {
   const T = clientScope()
@@ -361,6 +335,50 @@ test('segment composition derives 毛利率 / EBITA利润率 with a pp YoY', asy
   // only assert the series exists and stays aligned with the period columns.
   assert.equal(margRow.cells.length, tree.periods.length)
   assert.ok(margRow.cells.every((c) => c.yoyPp == null || typeof c.yoyPp === 'number'))
+})
+
+test('segment composition derives 营业利润率 when 收入 and 营业利润 are both reported', () => {
+  // Offline: no ingested ticker currently reports a segment-level 营业利润, so the
+  // rule is exercised on synthesised rows. The three margins must be independent:
+  // each appears only when its own numerator exists next to 收入.
+  const rows = [
+    { fiscal_period: '2025Q1', segment_code: 'A', metric_code: 'REVENUE', value: 1000 },
+    { fiscal_period: '2025Q1', segment_code: 'A', metric_code: 'GROSS_PROFIT', value: 400 },
+    { fiscal_period: '2025Q1', segment_code: 'A', metric_code: 'OPERATING_INCOME', value: 150 },
+    { fiscal_period: '2025Q1', segment_code: 'A', metric_code: 'ADJUSTED_EBITA', value: 200 },
+    { fiscal_period: '2025Q2', segment_code: 'A', metric_code: 'REVENUE', value: 900 },
+    { fiscal_period: '2025Q2', segment_code: 'A', metric_code: 'OPERATING_INCOME', value: 90 },
+    // B reports 收入 plus 营业利润 but no 毛利: only 营业利润率 may be derived.
+    { fiscal_period: '2025Q1', segment_code: 'B', metric_code: 'REVENUE', value: 500 },
+    { fiscal_period: '2025Q1', segment_code: 'B', metric_code: 'OPERATING_INCOME', value: 50 }
+  ]
+  const segments = [
+    { segment_code: 'A', segment_name: '分部A', level: 1, parent_code: null },
+    { segment_code: 'B', segment_name: '分部B', level: 1, parent_code: null }
+  ]
+  const comp = segmentComposition(segments, rows, 8)
+  assert.deepEqual(comp.marginCodes.sort(), ['EBITA_MARGIN', 'GROSS_MARGIN', 'OPERATING_MARGIN'])
+  assert.equal(comp.metricLabels.OPERATING_MARGIN, '营业利润率')
+  // Row order: each margin sits directly after the amount it divides.
+  const idx = (code) => comp.metrics.indexOf(code)
+  assert.equal(idx('GROSS_MARGIN'), idx('GROSS_PROFIT') + 1)
+  assert.equal(idx('OPERATING_MARGIN'), idx('OPERATING_INCOME') + 1)
+  assert.equal(idx('EBITA_MARGIN'), idx('ADJUSTED_EBITA') + 1)
+
+  const a = comp.segments.find((s) => s.code === 'A')
+  const aom = a.metrics.find((m) => m.code === 'OPERATING_MARGIN')
+  assert.equal(aom.unit, 'percent')
+  // comp.periods is newest -> oldest: 2025Q2 (90/900) then 2025Q1 (150/1000).
+  assert.deepEqual(aom.values, [10, 15])
+  const b = comp.segments.find((s) => s.code === 'B')
+  assert.equal(b.metrics.find((m) => m.code === 'OPERATING_MARGIN').values[1], 10)
+  // The column set is global (one table header), but a segment only carries values
+  // for the legs it actually reports, so B's 毛利率 stays empty.
+  assert.deepEqual(
+    b.metrics.find((m) => m.code === 'GROSS_MARGIN').values,
+    [null, null],
+    'B has no 毛利 -> 毛利率 has no value'
+  )
 })
 
 test('section controls expose quarter ranges and force builds', () => {

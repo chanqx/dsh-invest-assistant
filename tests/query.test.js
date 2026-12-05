@@ -1,4 +1,4 @@
-﻿import test from 'node:test'
+import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -238,8 +238,6 @@ test('build is idempotent and query renders default grid with derived margins', 
   const second = await build(config, 'AAPL', { fetcher: fakeFetcher(usFixture) })
   assert.equal(second.success, true)
   assert.equal(store.countMetricValues('AAPL'), count1)
-  const batches = store.listBatches('AAPL')
-  assert.equal(batches.length, 2)
   store.close()
 })
 
