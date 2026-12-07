@@ -276,6 +276,98 @@ test('half-year-only issuer adapts to cumulative display', async () => {
   store.close()
 })
 
+/**
+ * A cumulative-only line must never be displayed as a single quarter.
+ *
+ * Real shape (00700 2026Q2): the source discloses H1 capex but no Q1 capex, so
+ * the mapper correctly skips differencing the quarter. The query grid used to
+ * fall back to the cumulative row anyway, printing 107,163 (H1 capex) into a
+ * column whose OCF was a real single quarter; capex then exceeded OCF and the
+ * derived FCF flipped sign. The column must stay empty and say why.
+ */
+function seedCumulativeOnlyCapex(config) {
+  const store = new SqliteStore(config.paths.db)
+  store.upsertCompany({ ticker: 'DIAGX', market: 'US', currency: 'USD', fy_end_month: 12 })
+  // Six periods keeps ensureData from attempting a network build.
+  const periods = ['2025Q1', '2025Q2', '2025Q3', '2025Q4', '2026Q1', '2026Q2']
+  const seed = [
+    ['2026Q2', 'OPERATING_CF', 'SINGLE_Q', 300],
+    ['2026Q1', 'OPERATING_CF', 'SINGLE_Q', 200],
+    // H1 capex: the mapper had no Q1 anchor, so only the cumulative row exists.
+    ['2026Q2', 'CAPEX', 'CUMULATIVE', 107163],
+    ['2026Q2', 'CAPEX_PPE', 'CUMULATIVE', 95615],
+    ['2026Q2', 'CAPEX_INTANGIBLE', 'CUMULATIVE', 11548],
+    ['2025Q4', 'OPERATING_CF', 'SINGLE_Q', 100],
+    ['2025Q4', 'CAPEX', 'SINGLE_Q', 40]
+  ]
+  for (const [period, code, type, value] of seed) {
+    store.upsertMetricValue('DIAGX', {
+      fiscal_period: period,
+      period_type: type,
+      metric_code: code,
+      value,
+      currency: 'USD',
+      unit: 'million',
+      source: 'FUTU_API'
+    })
+  }
+  for (const period of periods.slice(0, 4)) {
+    store.upsertMetricValue('DIAGX', {
+      fiscal_period: period,
+      period_type: 'SINGLE_Q',
+      metric_code: 'TOTAL_ASSETS',
+      value: 1000,
+      currency: 'USD',
+      unit: 'million',
+      source: 'FUTU_API'
+    })
+  }
+  return store
+}
+
+test('a cumulative-only line is left empty rather than shown as a single quarter', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'invest-test-'))
+  const config = loadConfig({ home })
+  const store = seedCumulativeOnlyCapex(config)
+  const result = await financialDataQuery(config, 'DIAGX', {
+    metrics: ['OPERATING_CF', 'CAPEX', 'FREE_CASH_FLOW'],
+    periods: '2026Q2',
+    store,
+    autoBuild: false
+  })
+  assert.equal(result.periodType, 'SINGLE_Q')
+  assert.equal(result.values['2026Q2|OPERATING_CF']?.value, 300)
+  // The H1 figure exists in the store but is not a quarter: no value, no guess.
+  assert.equal(result.values['2026Q2|CAPEX'], undefined, JSON.stringify(result.values['2026Q2|CAPEX']))
+  // No capex means no FCF either; a missing leg is never treated as zero.
+  assert.equal(result.values['2026Q2|FREE_CASH_FLOW'], undefined)
+  // The gap is named, with both the period and the metric.
+  assert.ok(
+    result.warnings.some((w) => w.includes('2026Q2') && w.includes('CAPEX')),
+    JSON.stringify(result.warnings)
+  )
+  // The rendered table must not smuggle the cumulative number in either.
+  assert.ok(!result.markdown.includes('107,163'), result.markdown)
+  store.close()
+})
+
+test('a backfill refresh does not restore the cumulative row it just rejected', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'invest-test-'))
+  const config = loadConfig({ home })
+  const store = seedCumulativeOnlyCapex(config)
+  // autoBuild runs the backfill branch too; whichever way that build goes, the
+  // refresh must reuse the same period-type guard as the initial grid.
+  const result = await financialDataQuery(config, 'DIAGX', {
+    metrics: ['OPERATING_CF', 'CAPEX', 'FREE_CASH_FLOW'],
+    periods: '2026Q2',
+    store,
+    autoBuild: true
+  })
+  assert.equal(result.values['2026Q2|CAPEX'], undefined, JSON.stringify(result.values['2026Q2|CAPEX']))
+  assert.equal(result.values['2026Q2|FREE_CASH_FLOW'], undefined)
+  store.close()
+})
+
 test('default query renders an explicit YoY column for recent periods', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'invest-test-'))
   const config = loadConfig({ home })

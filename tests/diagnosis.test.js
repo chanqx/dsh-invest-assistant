@@ -812,3 +812,67 @@ test('diagnosis: the report names the valuation block and its headline', async (
   assert.match(evidenceText, /EV\/EBIT/)
   assert.match(evidenceText, /TTM/)
 })
+
+test('diagnosis: evidence text marks a cell whose basis differs from the table', async () => {
+  const { renderEvidenceText } = await import('../lib/application/diagnosis/evidence.js')
+  const evidence = stubEvidence('DIAGX')
+  evidence.financial = {
+    available: true,
+    note: '',
+    periodType: 'SINGLE_Q',
+    currency: 'CNY',
+    periods: ['2026Q2', '2026Q1'],
+    rows: [
+      {
+        code: 'OPERATING_CF',
+        label: '经营活动现金流',
+        unit: 'million',
+        cells: {
+          '2026Q2': { value: 52710, unit: 'million', periodType: 'SINGLE_Q', valueType: 'FLOW' },
+          '2026Q1': { value: 101351, unit: 'million', periodType: 'SINGLE_Q', valueType: 'FLOW' }
+        }
+      },
+      {
+        code: 'TOTAL_ASSETS',
+        label: '资产总计',
+        unit: 'million',
+        cells: {
+          '2026Q2': { value: 2346717, unit: 'million', periodType: 'SINGLE_Q', valueType: 'STOCK' }
+        }
+      }
+    ],
+    values: {},
+    warnings: []
+  }
+  const text = renderEvidenceText(evidence)
+  assert.match(text, /52710\.00/)
+  // A stock row missing a period is a gap, and the reader is told so once.
+  assert.match(text, /"-" 表示/)
+  assert.match(text, /缺失，不是 0/)
+})
+
+test('diagnosis: an off-basis flow cell is tagged and the table warns about it', async () => {
+  const { renderEvidenceText } = await import('../lib/application/diagnosis/evidence.js')
+  const evidence = stubEvidence('DIAGX')
+  evidence.financial = {
+    available: true,
+    note: '',
+    periodType: 'SINGLE_Q',
+    currency: 'CNY',
+    periods: ['2026Q2'],
+    rows: [
+      {
+        code: 'CAPEX',
+        label: '资本开支',
+        unit: 'million',
+        cells: { '2026Q2': { value: 107163, unit: 'million', periodType: 'CUMULATIVE', valueType: 'FLOW' } }
+      }
+    ],
+    values: {},
+    warnings: []
+  }
+  const text = renderEvidenceText(evidence)
+  assert.match(text, /107163\.00\(累计\)/, text)
+  assert.match(text, /不可与同列其它数值直接相减或相加/, text)
+})
+
