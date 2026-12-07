@@ -4,12 +4,12 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createMeanrev, MEANREV_DEFAULTS, normalizeMeanrevParams } from '../lib/strategy/engine/meanrev.js'
-import { getStrategy, hashParams, listStrategies, validateParams } from '../lib/strategy/engine/registry.js'
-import { fillCost, simulate } from '../lib/strategy/engine/simulator.js'
-import { createTrend, normalizeTrendParams, TREND_DEFAULTS } from '../lib/strategy/engine/trend.js'
-import { createTurtle } from '../lib/strategy/engine/turtle.js'
-import { annualizedVolPct, volTargetShares } from '../lib/strategy/engine/volatility.js'
+import { createMeanrev, MEANREV_DEFAULTS, normalizeMeanrevParams } from '../lib/domain/strategy/meanrev.js'
+import { getStrategy, hashParams, listStrategies, validateParams } from '../lib/domain/strategy/registry.js'
+import { fillCost, simulate } from '../lib/domain/strategy/simulator.js'
+import { createTrend, normalizeTrendParams, TREND_DEFAULTS } from '../lib/domain/strategy/trend.js'
+import { createTurtle } from '../lib/domain/strategy/turtle.js'
+import { annualizedVolPct, volTargetShares } from '../lib/domain/strategy/volatility.js'
 
 const COSTS = { commissionBps: 3, minCommission: 0, slippageBps: 2, stampDutyBps: { CN: 5, HK: 0, US: 0 } }
 

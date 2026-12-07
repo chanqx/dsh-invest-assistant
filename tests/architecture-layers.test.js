@@ -13,16 +13,23 @@ const LAYER_LABEL = {
   application: 'L2 application',
   interaction: 'L1 interaction'
 }
-// The trading-strategy domain is a vertical slice: lib/strategy/<layer>/ maps to
-// the same four ranks, so its internal direction is checked by the same rule.
-const STRATEGY_RANK = { infra: 4, engine: 3, experiment: 2, facade: 1 }
-const STRATEGY_LABEL = {
-  infra: 'strategy L4 infra',
-  engine: 'strategy L3 engine',
-  experiment: 'strategy L2 experiment',
-  facade: 'strategy L1 facade'
-}
-const STRATEGY_TOP_LEVELS = ['application', 'domain', 'infra', 'interaction', 'strategy']
+const TOP_LEVELS = ['application', 'domain', 'infra', 'interaction']
+// Strategy is no longer its own top-level slice: the backtest domain lives in
+// lib/domain/strategy/ and its L2 wiring in lib/application/strategy/.
+// The pure-computation half of the domain is still held to a stricter rule than
+// the rank check can express, so it is named by file here.
+const STRATEGY_PURE_MODULES = [
+  'indicators.js',
+  'meanrev.js',
+  'metrics.js',
+  'periods.js',
+  'registry.js',
+  'simulator.js',
+  'trend.js',
+  'turtle.js',
+  'volatility.js',
+  'vsa.js'
+]
 
 function jsFiles(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -55,12 +62,11 @@ function layerOf(target) {
   return RANK[top] ? top : null
 }
 
-/** Layer rank of a lib-relative path, including the strategy slice; null when outside. */
+/** Layer rank of a lib-relative path; null when outside lib/. */
 function rankOf(target) {
   const rel = path.relative(LIB, target)
   if (rel.startsWith('..') || path.isAbsolute(rel)) return null
   const parts = rel.split(path.sep)
-  if (parts[0] === 'strategy') return STRATEGY_RANK[parts[1]] ?? null
   return RANK[parts[0]] ?? null
 }
 
@@ -68,7 +74,6 @@ function rankOf(target) {
 function labelOf(target) {
   const rel = path.relative(LIB, target)
   const parts = rel.split(path.sep)
-  if (parts[0] === 'strategy') return STRATEGY_LABEL[parts[1]] ?? 'strategy'
   return LAYER_LABEL[parts[0]] ?? parts[0]
 }
 
@@ -90,13 +95,13 @@ test('architecture: modules only depend downwards through the four layers', () =
   assert.deepEqual(violations, [], 'upward layer imports:\n' + violations.join('\n'))
 })
 
-test('architecture: lib only contains the four layers plus the strategy slice', () => {
+test('architecture: lib only contains the four layers', () => {
   const dirs = fs
     .readdirSync(LIB, { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
     .sort()
-  assert.deepEqual(dirs, [...STRATEGY_TOP_LEVELS].sort())
+  assert.deepEqual(dirs, [...TOP_LEVELS].sort())
 })
 
 /**
@@ -122,10 +127,11 @@ const DOMAIN_SERVICES = {
   },
   filing: { module: 'filing/service.js', roles: { query: 'query', build: 'ensure' } },
   earningsCall: { module: 'earningsCall/service.js', roles: { query: 'query', build: 'build', forceBuild: 'forceBuild' } },
-  filingQa: { module: 'filingQa/service.js', roles: { query: 'filingQa' } }
+  filingQa: { module: 'filingQa/service.js', roles: { query: 'filingQa' } },
+  strategy: { module: 'strategy/backtest.js', roles: { query: 'query', build: 'build', forceBuild: 'forceBuild' } }
 }
 /** Domains that own a stored dataset and therefore owe the full lifecycle. */
-const LIFECYCLE_DOMAINS = ['statement', 'shareholderReturn', 'segment', 'keywordMetrics', 'earningsCall']
+const LIFECYCLE_DOMAINS = ['statement', 'shareholderReturn', 'segment', 'keywordMetrics', 'earningsCall', 'strategy']
 const REQUIRED_ROLES = ['query', 'build', 'forceBuild']
 
 test('architecture: every domain directory declares its lifecycle roles', () => {
@@ -180,26 +186,32 @@ test('architecture: storage implementation is reachable only through createStore
 })
 
 /**
- * The strategy slice has one extra rule the rank check cannot express: the engine
- * is pure computation and may only import its own files (node built-ins aside),
- * so it can never reach storage, network or rendering. The experiment layer, not
- * the engine, owns the stored-run lifecycle.
+ * The strategy domain has one extra rule the rank check cannot express: its pure
+ * computation modules (rules, indicators, broker, metric math) may only import
+ * each other — node built-ins aside — so they never reach storage, network,
+ * configuration or rendering. `backtest.js` is the service that owns the stored
+ * run lifecycle and is the one module allowed to talk to lib/infra.
  */
-test('architecture: strategy engine stays pure and experiment owns the lifecycle', async () => {
-  const engineDir = path.join(LIB, 'strategy', 'engine')
+test('architecture: strategy rules stay pure and the backtest service owns the lifecycle', async () => {
+  const strategyDir = path.join(LIB, 'domain', 'strategy')
   const offenders = []
-  for (const file of jsFiles(engineDir)) {
+  for (const name of STRATEGY_PURE_MODULES) {
+    const file = path.join(strategyDir, name)
     for (const spec of specifiers(fs.readFileSync(file, 'utf8'))) {
       if (!spec.startsWith('.')) continue
       const target = path.resolve(path.dirname(file), spec)
-      if (path.relative(engineDir, target).startsWith('..')) {
+      const rel = path.relative(strategyDir, target)
+      // Sibling pure modules only: an escape or a nested path is a violation.
+      if (rel.startsWith('..') || path.isAbsolute(rel) || rel.includes(path.sep)) {
         offenders.push(path.relative(LIB, file) + ' -> ' + spec)
+      } else if (!STRATEGY_PURE_MODULES.includes(rel)) {
+        offenders.push(path.relative(LIB, file) + ' -> ' + spec + ' (not a pure module)')
       }
     }
   }
-  assert.deepEqual(offenders, [], 'engine imports outside lib/strategy/engine:\n' + offenders.join('\n'))
-  const mod = await import('../lib/strategy/experiment/backtest.js')
+  assert.deepEqual(offenders, [], 'strategy rules import outside their pure set:\n' + offenders.join('\n'))
+  const mod = await import('../lib/domain/strategy/backtest.js')
   for (const role of ['build', 'query', 'forceBuild']) {
-    assert.equal(typeof mod[role], 'function', 'experiment must export ' + role)
+    assert.equal(typeof mod[role], 'function', 'the backtest service must export ' + role)
   }
 })

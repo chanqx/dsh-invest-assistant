@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { loadConfig } from '../lib/infra/base/config.js'
 import { createStore, closeStore } from '../lib/infra/db/store.js'
-import { assertWindow, cacheUsable, normalizeBars, loadKline, klineSettings } from '../lib/strategy/infra/kline.js'
+import { assertWindow, cacheUsable, normalizeBars, loadKline, klineSettings } from '../lib/infra/futu/kline.js'
 import { readScriptOutput } from '../lib/infra/futu/client.js'
 
 function makeConfig() {

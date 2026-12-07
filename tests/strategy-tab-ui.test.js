@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import test from 'node:test'
 import { renderInteractivePage } from '../lib/interaction/view/interactiveHtml.js'
-import { listStrategies } from '../lib/strategy/engine/registry.js'
+import { listStrategies } from '../lib/domain/strategy/registry.js'
 
 /** Parse `<input|select ...>` tags of the parameter grid into stub elements. */
 function parseGrid(html) {

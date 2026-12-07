@@ -5,9 +5,9 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createVsa, normalizeVsaParams, VSA_DEFAULTS } from '../lib/strategy/engine/vsa.js'
-import { getStrategy, hashParams, listStrategies } from '../lib/strategy/engine/registry.js'
-import { simulate } from '../lib/strategy/engine/simulator.js'
+import { createVsa, normalizeVsaParams, VSA_DEFAULTS } from '../lib/domain/strategy/vsa.js'
+import { getStrategy, hashParams, listStrategies } from '../lib/domain/strategy/registry.js'
+import { simulate } from '../lib/domain/strategy/simulator.js'
 
 /** Short averaging windows so a handful of bars already produce signals. */
 const TIGHT = {

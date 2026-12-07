@@ -8,8 +8,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { closeStore, createStore } from '../lib/infra/db/store.js'
-import { computePeriodMetrics, normalizeGrain, periodKeyOf } from '../lib/strategy/engine/periods.js'
-import { reportPeriods, runStrategy } from '../lib/strategy/facade/routes.js'
+import { computePeriodMetrics, normalizeGrain, periodKeyOf } from '../lib/domain/strategy/periods.js'
+import { reportPeriods, runStrategy } from '../lib/application/strategy/routes.js'
 
 let root
 let config

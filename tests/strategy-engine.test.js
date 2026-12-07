@@ -4,11 +4,11 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { atr, priorHigh, priorLow } from '../lib/strategy/engine/indicators.js'
-import { computeMetrics } from '../lib/strategy/engine/metrics.js'
-import { canonicalJson, getStrategy, hashParams, listStrategies, ENGINE_VERSION } from '../lib/strategy/engine/registry.js'
-import { fillCost, simulate } from '../lib/strategy/engine/simulator.js'
-import { createTurtle, normalizeTurtleParams, TURTLE_DEFAULTS } from '../lib/strategy/engine/turtle.js'
+import { atr, priorHigh, priorLow } from '../lib/domain/strategy/indicators.js'
+import { computeMetrics } from '../lib/domain/strategy/metrics.js'
+import { canonicalJson, getStrategy, hashParams, listStrategies, ENGINE_VERSION } from '../lib/domain/strategy/registry.js'
+import { fillCost, simulate } from '../lib/domain/strategy/simulator.js'
+import { createTurtle, normalizeTurtleParams, TURTLE_DEFAULTS } from '../lib/domain/strategy/turtle.js'
 
 /** Minimal daily bars for a breakout followed by a channel exit. */
 function fixtureBars() {

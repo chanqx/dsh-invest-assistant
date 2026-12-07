@@ -8,10 +8,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { closeStore, createStore } from '../lib/infra/db/store.js'
-import { assembleQueryArgs, assembleRunArgs, parseParams } from '../lib/strategy/facade/params.js'
-import { listStrategiesPayload, queryStrategies, runStrategy, strategyDetailPayload } from '../lib/strategy/facade/routes.js'
-import { STRATEGY_TOOL_SPECS } from '../lib/strategy/facade/tools.js'
-import { STRATEGY_CLI_COMMANDS } from '../lib/strategy/facade/cli.js'
+import { assembleQueryArgs, assembleRunArgs, parseParams } from '../lib/application/strategy/params.js'
+import { listStrategiesPayload, queryStrategies, runStrategy, strategyDetailPayload } from '../lib/application/strategy/routes.js'
+import { STRATEGY_TOOL_SPECS } from '../lib/application/strategy/tools.js'
+import { STRATEGY_CLI_COMMANDS } from '../lib/interaction/api/cli.js'
 
 let root
 let config

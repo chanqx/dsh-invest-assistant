@@ -33,7 +33,7 @@ import {
   set as setUserConfig,
   summary as userConfigSummary
 } from './lib/interaction/config/userConfig.js'
-import { STRATEGY_TOOL_SPECS } from './lib/strategy/facade/tools.js'
+import { STRATEGY_TOOL_SPECS } from './lib/application/strategy/tools.js'
 import {
   renderCatalog as renderStrategyCatalog,
   renderQuery as renderStrategyQuery,
@@ -613,7 +613,7 @@ export function apply(ctx, config) {
         return renderEarningsCallBuild(await buildEarningsCall(cfg(), args.ticker, options))
       }
     }),
-    // Trading-strategy facade: specs live in lib/strategy/facade/tools.js so the
+    // Trading-strategy facade: specs live in lib/application/strategy/tools.js so the
     // domain owns its flags; the host only wraps them with defineTool + renderer.
     ...STRATEGY_TOOL_SPECS.map((spec) =>
       defineTool({

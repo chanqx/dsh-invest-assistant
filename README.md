@@ -246,16 +246,16 @@ invest_earnings_call { "ticker": "00700", "mode": "force", "startPeriod": "2026Q
 
 ## 交易策略回测（Turtle / VSA / Trend / MeanRev）
 
-交易策略领域自带一套分层，与主仓四层一一对应，依赖只能自上而下：
+交易策略复用主仓的四层结构（不再单独成切片），依赖只能自上而下：
 
 | 层 | 目录 | 职责 |
 | --- | --- | --- |
-| 基建 | `lib/strategy/infra/kline.js` | 从 futu OpenD 取日线（`scripts/fetch_kline_json.py`，`request_history_kline` 分页），写入 `fin_kline`；窗口已被缓存覆盖且 7 天内更新过时直接复用 |
-| 策略引擎 | `lib/strategy/engine/` | 纯计算：指标、海龟/VSA 信号、撮合、收益指标；不读写数据库、不发网络请求 |
-| 实验 | `lib/strategy/experiment/backtest.js` | 标的 + 区间 + 资金 + 参数 → 收益；`query` / `build` / `forceBuild` 三态，按参数哈希 + 数据哈希复用 `fin_backtest_run` |
-| 门面 | `lib/strategy/facade/` | 工具、CLI、Web JSON 路由共用一套参数组装与返回信封 |
+| L4 基建 | `lib/infra/futu/kline.js` | 从 futu OpenD 取日线（`scripts/fetch_kline_json.py`，`request_history_kline` 分页），写入 `fin_kline`；窗口已被缓存覆盖且 7 天内更新过时直接复用 |
+| L3 领域 | `lib/domain/strategy/` | 纯计算模块（指标、海龟/VSA 信号、撮合、收益指标；不读写数据库、不发网络请求）+ `backtest.js` 服务（标的 + 区间 + 资金 + 参数 → 收益，`query` / `build` / `forceBuild` 三态，按参数哈希 + 数据哈希复用 `fin_backtest_run`）|
+| L2 业务 | `lib/application/strategy/` | 参数解析、参数组装、结果信封（`params` / `routes` / `tools`）|
+| L1 交互 | `lib/interaction/` | `api/cli.js` 的 `strategy-*` 命令、`api/webApi.js` 的 `/invest/api/strategy/*` 路由、`view/backtestMarkdown.js` 渲染 |
 
-已注册四个策略：`turtle`（海龟交易法）、`vsa`（VSA 量价分析）、`trend`（趋势跟踪：双均线/TSMOM）、`meanrev`（均值回归：布林带/RSI-2）。新增策略只需在 `lib/strategy/engine/registry.js` 加一条注册项与参数表，门面与页面菜单会自动带上（工具文案、CLI usage、Markdown 标题、Web 菜单均从注册表派生）。
+已注册四个策略：`turtle`（海龟交易法）、`vsa`（VSA 量价分析）、`trend`（趋势跟踪：双均线/TSMOM）、`meanrev`（均值回归：布林带/RSI-2）。新增策略只需在 `lib/domain/strategy/registry.js` 加一条注册项与参数表，门面与页面菜单会自动带上（工具文案、CLI usage、Markdown 标题、Web 菜单均从注册表派生）。
 
 海龟交易法（首期仅多头、系统 1，系统 2 与做空只留配置位）：
 
@@ -458,7 +458,7 @@ VSA 是低频策略：2021-01 至 2026-06 的日线上，AAPL 3 笔、00700 7 �
 | L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、profileData（结构化档案装配 + 各板块构建）、keyMetrics、shareholderReturns（股息走企业行动 + 回购走关键字提取的组合构建）、query |
 | L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行）、view（profileMarkdown、interactiveHtml 纯渲染）、config/userConfig（用户配置读写）|
 
-交易策略是一个纵切片 `lib/strategy/`，内部同样分四层：`facade`（L1）/ `experiment`（L2）/ `engine`（L3）/ `infra`（L4）；`engine` 只允许引用自身文件，`tests/architecture-layers.test.js` 一并校验这两条规则。
+交易策略不再单独成切片，而是按职责并入上面四层：`lib/infra/futu/kline.js`（L4）/ `lib/domain/strategy/`（L3）/ `lib/application/strategy/`（L2）/ `lib/interaction/`（L1）。`lib/domain/strategy/` 下的纯计算模块只允许引用同目录的纯计算模块，`backtest.js` 是唯一可触达 `lib/infra/` 的服务；`tests/architecture-layers.test.js` 一并校验这些规则。
 
 约定：
 1. 查询与视图**不得**直接调用领域服务的 build，一律经 L2 orchestrator。

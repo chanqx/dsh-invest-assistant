@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { closeStore, createStore } from '../lib/infra/db/store.js'
-import { build, forceBuild, query } from '../lib/strategy/experiment/backtest.js'
+import { build, forceBuild, query } from '../lib/domain/strategy/backtest.js'
 
 let root
 let config
