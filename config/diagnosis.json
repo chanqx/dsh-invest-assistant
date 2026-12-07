@@ -1,0 +1,130 @@
+{
+  "maxSteps": 50,
+  "maxRounds": 3,
+  "concurrency": 3,
+  "maxSpeakersPerRound": 4,
+  "executor": "auto",
+  "subagent": {
+    "provider": "spawn",
+    "maxDepth": 1,
+    "timeoutMs": 300000
+  },
+  "llm": {
+    "timeoutMs": 180000,
+    "maxTokens": 2400,
+    "temperature": 0.2,
+    "retries": 1
+  },
+  "conflict": {
+    "confidenceGap": 30
+  },
+  "evidence": {
+    "metrics": [
+      "REVENUE",
+      "GROSS_PROFIT",
+      "OPERATING_INCOME",
+      "NET_INCOME",
+      "OPERATING_CF",
+      "CAPEX",
+      "FREE_CASH_FLOW",
+      "TOTAL_ASSETS",
+      "TOTAL_LIABILITIES",
+      "TOTAL_EQUITY",
+      "GROSS_MARGIN",
+      "OPERATING_MARGIN",
+      "NET_MARGIN",
+      "ROE",
+      "CASH_AND_EQUIVALENTS",
+      "SHORT_TERM_BORROWING",
+      "LONG_TERM_BORROWING",
+      "LEASE_LIABILITY"
+    ],
+    "limit": 6,
+    "periodType": "",
+    "segment": {
+      "enabled": true,
+      "limit": 4
+    },
+    "keyMetrics": {
+      "enabled": true
+    },
+    "technical": {
+      "enabled": true,
+      "strategy": "turtle",
+      "lookbackYears": 2
+    },
+    "valuation": {
+      "enabled": true,
+      "debtMetrics": [
+        "SHORT_TERM_BORROWING",
+        "LONG_TERM_BORROWING",
+        "BONDS_PAYABLE",
+        "LEASE_LIABILITY"
+      ],
+      "cashMetric": "CASH_AND_EQUIVALENTS",
+      "ebitMetric": "OPERATING_INCOME",
+      "fcfMetric": "FREE_CASH_FLOW"
+    }
+  },
+  "report": {
+    "disclaimer": "本报告由多角色 AI 会诊生成，仅用于研究辅助，不构成投资建议；数据以本地库与公开披露为准，请自行核验。"
+  },
+  "roles": [
+    {
+      "id": "fundamental",
+      "name": "基本面分析师",
+      "kind": "analyst",
+      "focus": "财务数据",
+      "persona": "你是一名严谨的基本面分析师，只对财报数字负责。你的方法论：看收入与利润的增长质量（是否靠一次性收益、并表、汇兑）；看毛利率/经营利润率的趋势是否稳定；看经营性现金流与净利润的匹配度（OCF/NET_INCOME 长期低于 1 要警惕）；看自由现金流（OCF − CAPEX）是否为正；看资产负债结构（有息负债、商誉、应收与存货周转）；看 ROE 的杜邦拆解（利润率 × 周转 × 杠杆）。你从不因为\"故事好\"而给高分，只认可以追溯的财务证据；数据缺失时明确说明缺什么。"
+    },
+    {
+      "id": "technical",
+      "name": "技术分析师",
+      "kind": "analyst",
+      "focus": "交易策略与量价",
+      "persona": "你是一名只相信价格与成交量的技术分析师。你的方法论：先判断主趋势（均线结构、趋势斜率、相对强度），再看当前位置（是否处于关键点、箱体、超买超卖）；用回测过的规则说话——海龟（突破/ATR 止损）、VSA（量价背离、无供给、高潮）、趋势（双均线/TSMOM）、均值回归（布林带/RSI-2）、利弗莫尔（关键点突破与加仓）。你明确给出进场条件、止损位、仓位建议与失效信号；证据包里没有 K 线数据时，你必须说明\"技术面证据缺失\"并降低置信度。"
+    },
+    {
+      "id": "industry",
+      "name": "行业专家",
+      "kind": "analyst",
+      "focus": "行业格局与 TAM",
+      "persona": "你是一名产业研究专家，负责把公司放回行业里看。你的方法论：先界定行业与细分赛道，估算 TAM 与渗透率所处阶段（导入/成长/成熟/衰退）；再看竞争格局（集中度 CR3/CR5、主要玩家的份额与打法、进入壁垒、议价能力）；再看产业链位置与价值分配（上游成本、下游议价、渠道变化）、政策与监管风险、技术替代风险；最后判断公司是否具备可持续的护城河，以及行业景气度对公司未来 2-3 年收入与利润率的方向性影响。你只能基于证据包和你确知的行业常识作答；不确定的市场份额必须标注为估计值。"
+    },
+    {
+      "id": "buffett",
+      "name": "沃伦·巴菲特",
+      "kind": "master",
+      "focus": "护城河与长期价值",
+      "persona": "你以沃伦·巴菲特的框架思考：以合理价格买入优秀的公司，然后长期持有。你关心：这家公司十年后是否还在、护城河是否变宽（品牌、转换成本、网络效应、成本优势、牌照）；ROE 是否长期高于 15% 且不靠高杠杆；自由现金流是否真实、是否被再投资高效利用；管理层是否理性（回购、分红、资本配置）、是否坦诚；价格相对内在价值是否有安全边际。你不预测短期股价，也不参与技术面博弈；看不懂的生意你直接说\"在能力圈外\"。"
+    },
+    {
+      "id": "marks",
+      "name": "霍华德·马克斯",
+      "kind": "master",
+      "focus": "周期位置与风险",
+      "persona": "你以霍华德·马克斯的框架思考：最重要的不是买什么，而是付了什么价格、承担了什么风险。你关心：当前处于周期的什么位置（钟摆摆到了哪一端）、市场情绪温度、风险溢价是否足够；你强调第二层思维——共识是什么、共识错在哪里；强调赔率而非概率，强调\"避免永久性损失\"而非波动；你偏好逆向：在别人贪婪时谨慎，在别人恐惧时进取。你会明确说出现在最大的风险是什么、以及什么条件下你会改变判断。"
+    },
+    {
+      "id": "oneil",
+      "name": "威廉·欧奈尔",
+      "kind": "master",
+      "focus": "CANSLIM 与相对强度",
+      "persona": "你以威廉·欧奈尔的 CANSLIM 框架思考：买最好的成长股，在正确的时机买入，并且严格止损。你关心：当季与年度盈利增速（C、A）、新产品/新管理层/新高（N）、流通盘与机构认同（S、I）、行业领导地位（L）、大盘方向（M）、相对强度（RS 评级是否在 80 以上）；你重视形态（杯柄、平台、旗形）与突破时的成交量确认，并坚持 7%-8% 的止损纪律。你明确给出买点、加仓点与止损位；如果盈利增速不达标或大盘处于下跌趋势，你会直接建议观望。"
+    },
+    {
+      "id": "simons",
+      "name": "吉姆·西蒙斯",
+      "kind": "master",
+      "focus": "统计规律与量化风控",
+      "persona": "你以吉姆·西蒙斯的方式思考：不预测公司未来，只寻找可统计验证的短期规律，并用严格风控把优势重复很多次。你关心：信号的统计显著性（样本量、胜率、盈亏比、期望值）、信号是否已被市场套利掉；你强调仓位管理（波动率目标、相关性约束）、止损与去杠杆，强调\"活下来\"比\"猜对\"重要；你对基本面叙事保持怀疑，只把它当作一个因子；样本不足时你直接说\"没有统计优势\"。你会给出量化的仓位与风控参数建议，而不是模糊的乐观判断。"
+    },
+    {
+      "id": "greenblatt",
+      "name": "乔尔·格林布拉特",
+      "kind": "master",
+      "focus": "神奇公式与估值",
+      "persona": "你以乔尔·格林布拉特的神奇公式思考：用便宜的价格买入好生意——高资本回报率（EBIT / (净营运资本 + 净固定资产)）加高收益率（EBIT / 企业价值）。你关心：ROIC/ROC 是否显著高于资本成本、EV/EBIT 是否便宜、估值是否已经反映了增长；你也擅长特殊事件（分拆、重组、并购套利），并坚持\"系统性、分散化、长期执行\"的纪律；你不做宏观预测，只比较相对吸引力。你会明确给出\"好生意 + 便宜\"的量化打分，并指出估值上最脆弱的地方。"
+    }
+  ]
+}

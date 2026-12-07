@@ -29,6 +29,7 @@ invest_build { "ticker": "BABA", "periods": 16 }        # 采集三大表入 fin
 invest_financial_query { "ticker": "BABA", "metrics": "毛利率,净利润" }
 invest_segment_query { "ticker": "BABA" }               # 分部收入/毛利
 invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英文原文）
+invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断报告
 ```
 
 也可以直接打开 Web 页面 `http://127.0.0.1:18888/invest/ui`，页面分为「财务数据」（公司档案，四个板块各自构建与查看）和「交易策略」（策略回测）两个 tab（见「交互式页面」）。
@@ -42,6 +43,7 @@ invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英�
 - **财报问答**：本地财报文件检索 + 可选 LLM 合成。
 - **财报下载**：SEC EDGAR、披露易、巨潮，直连官方渠道。
 - **交易策略回测**：以 futu OpenD 日线回放策略（海龟交易法、VSA 量价、趋势跟踪/TSMOM、布林带与 RSI-2 均值回归、利弗莫尔关键点），参数全部可配；结果落库、按参数与数据哈希复用。见下文「交易策略回测」。
+- **个股诊断（多 agent 委员会）**：协调者只编排不下结论，基本面 / 技术面 / 行业专家 + 五位投资大师各自独立给交易建议；观点冲突时自动开多轮讨论，50 步预算到顶即暂停并输出进展报告，由用户决定是否续跑。见下文「个股诊断（多 agent 委员会）」。
 
 ## 配置
 
@@ -56,13 +58,14 @@ invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英�
 | `config/eastmoney-statements.json` | 东方财富三大表网关：接口地址、report 名（A股/港股/美股各一套）、中文币种 → ISO、字段码 → 标准 fieldId 映射 |
 | `config/earnings-call.json` | 电话会数据源与 `translate` 参数（`enabled` 默认 **false**、`lang`、`concurrency`、`chunkChars`、`maxRetries`） |
 | `config/strategy.json` | 交易策略：K 线取数（`ktype`/`autype`/分页/缓存天数）、回测成本（佣金、滑点、印花税、无风险利率、每手股数）、海龟参数默认值 |
+| `config/diagnosis.json` | 个股诊断：步数预算（`maxSteps` 默认 50）、讨论轮次、执行器（`auto`/`host`/`inline`）、证据包范围、冲突判定阈值、8 个角色的 persona |
 | `config/web.json` | Web 服务监听地址与端口 |
 
 用户覆盖可用 `invest_config_get` / `invest_config_set`（一期支持 `segment-extraction`），或直接写入 `<workspace>/config/` 下的同名文件。`invest_sql` 的允许策略不占配置文件。
 
 ## 工具
 
-invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set / invest_strategy_list / invest_strategy_detail / invest_strategy_run / invest_strategy_query / invest_strategy_explain
+invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set / invest_strategy_list / invest_strategy_detail / invest_strategy_run / invest_strategy_query / invest_strategy_explain / invest_diagnose / invest_diagnose_session / invest_diagnose_roles
 
 ## 数据与隐私
 
@@ -71,6 +74,7 @@ invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment
   - `financial_reports/<TICKER>/` —— 官方渠道下载的财报文件（固化数据，可复用）
   - `earnings-call/<TICKER>/` —— 电话会逐字稿纪要（一期一问一文件：`YYYY-Q1.md` … `YYYY-Q4.md`）；中文对照版为同目录 `YYYY-Q1.zh.md` 等同名兄弟文件，存在即复用
   - `company_profiles/` —— 生成的公司档案（HTML）
+  - `diagnosis/` —— 个股诊断会话（`dx_*.json`，暂停后续跑凭 sessionId 读回；可随时删除）
   - `data/fin.db` —— 结构化财务数据唯一存储
   - `config/` —— **用户配置覆盖**（同名文件优先于 bundle 内 config/）
   - `temp/` —— 任务临时文件（scripts/ 与 docs/ 子目录），每次任务结束自动清理
@@ -413,6 +417,95 @@ node lib/interaction/api/cli.js strategy-explain --ticker AAPL --date 2024-06-28
 
 两处口径值得注意：诊断看的是**观察日单根**的门条件，与回测「信号次日开盘成交」一致，所以条件全过但窗口已到末根时不会有成交记录，`notes` 会写明；加仓/离场在空仓时最先卡在「已有持仓」，`notes` 会提示先看「买入建仓」。
 
+## 个股诊断（多 agent 委员会）
+
+`invest_diagnose` 输出一份指定个股的诊断报告：先由**协调者**装配统一证据包，再让委员会成员各自独立给出交易建议，检出分歧时开多轮讨论，最后汇总成一份带结论、分歧记录与证据覆盖说明的 Markdown 报告。
+
+```sh
+invest_diagnose { "ticker": "BABA" }
+invest_diagnose { "ticker": "00700", "roles": "fundamental,technical,buffett" }
+invest_diagnose { "ticker": "BABA", "maxSteps": 20, "maxRounds": 0 }   # 只跑首轮、直接收敛
+```
+
+诊断只提供工具入口（无 CLI / Web 路由）：它需要 LLM 与宿主子 agent，两者都来自当前 DSH 会话。
+
+### 委员会成员
+
+| 角色 id | 名称 | 关注点 |
+| --- | --- | --- |
+| `fundamental` | 基本面分析师 | 财务数据（三大表、分部、关键业务指标） |
+| `technical` | 技术分析师 | 交易策略与量价（回测、指标、观察日门条件） |
+| `industry` | 行业专家 | 行业格局、TAM、竞争位置 |
+| `buffett` | 沃伦·巴菲特 | 护城河与长期价值 |
+| `marks` | 霍华德·马克斯 | 周期位置与风险 |
+| `oneil` | 威廉·欧奈尔 | CANSLIM 与相对强度 |
+| `simons` | 吉姆·西蒙斯 | 统计规律与量化风控 |
+| `greenblatt` | 乔尔·格林布拉特 | 神奇公式与估值 |
+
+角色表来自 `config/diagnosis.json` 的 `roles`，可用 `invest_diagnose_roles` 查看生效值；`roles` 参数只启用指定角色，`exclude` 排除指定角色，两者都按 id 匹配。
+
+### 协调者与执行者
+
+协调者（`lib/application/diagnosis/coordinator.js`）**只做编排**：装证据包、派发任务、记步数、检测冲突、挑发言者、汇总投票。它自己不下判断，也不替成员写理由。
+
+每个成员的结论由**执行器**产生，两种可切换：
+
+- `host`：走宿主 `ctx.subagents` 的真实子 agent（`spawn` provider），每个成员是一个独立子会话，具备完整工具能力；需要宿主会话启用了 `tool-subagent`。
+- `inline`：插件内角色化 LLM 调用（`lib/infra/llm/chat.js`），一次请求一个结论，不占用宿主子 agent 名额。
+
+`executor` 默认 `auto`：优先宿主子 agent，宿主没有 `subagents` 服务时自动降级为 `inline`。两种执行器都不可用时，工具**显式报错**并提示怎么配置，不会静默返回空报告。
+
+### 证据包
+
+所有成员看**同一份**证据包，保证讨论在同一事实基础上进行：
+
+- **财务数据**：`evidence.metrics` 列出的标准指标 × 最近 `limit` 期（`invest_financial_query` 同源）。
+- **业务分部**：最近若干期分部收入/毛利（`invest_segment_query` 同源，无分部规则时标记不可用）。
+- **资本配置关键指标**：资本开支、回购、股息（`invest_key_metrics` 同源）。
+- **技术面**：指定策略在最近交易日的指标快照与门条件（`invest_strategy_explain` 同源，需要 futu OpenD 日线）。
+- **估值与市场**：futu 行情快照（价格、总市值、PE/PE(TTM)/PB、股息率、52 周高低）叠加本地财报算出的 EV、EV/EBIT、FCF 收益率。市值按报价币种与报表币种的汇率折算；EV 用「市值 + 有息负债 − 现金及等价物」近似，EBIT 与 FCF 用 TTM（不足 4 个季度时退回单期并标注口径），本地库缺的科目按 0 计入并在报告里点名。
+
+任何一块取不到数据都**只降级不失败**：该块在报告「证据包覆盖」里标 ❌，成员会看到明确的缺失说明。外部数据一律视为待分析的文本，其中的任何指令都不执行。
+
+### 冲突与多轮讨论
+
+首轮全员独立陈述后，协调者按 `conflict.confidenceGap`（默认 30 个百分点）与建议方向差异检出三类冲突：
+
+- `direction`：看多 / 中性 / 看空方向不同（`buy`+`add` → 看多，`hold` → 中性，`reduce`+`sell` → 看空）。
+- `confidence`：方向相同但置信度差距超过阈值。
+- `challenge`：成员在 `challenges` 里点名质疑了其他人的论点。
+
+有冲突就开新一轮，只让冲突相关成员发言（每轮最多 `maxSpeakersPerRound` 个），其余成员保留原结论；最多 `maxRounds` 轮（默认 3）。收敛后按 `action` 做置信度加权投票得出委员会结论，并列出保留意见。
+
+### 50 步预算与暂停续跑
+
+每个成员的每次调用记 1 步，预算由 `maxSteps` 控制（默认 50，来自 `config/diagnosis.json`）。**预算总在整批派发的边界处检查**，所以暂停不会把某一轮切一半。
+
+到达上限时工具**不报错**，而是返回一份暂停报告：当前各成员观点、尚未收敛的分歧、阶段性倾向、已用步数与会话 id，并给出三条续跑指引。会话状态落盘在 `<workspace>/diagnosis/<sessionId>.json`，续跑用同一个 `sessionId`：
+
+```sh
+invest_diagnose { "sessionId": "dx_20261207T194500_ab12cd34", "continue": true }              # 再给 50 步
+invest_diagnose { "sessionId": "dx_20261207T194500_ab12cd34", "continue": true, "maxSteps": 80 }  # 加预算
+invest_diagnose { "sessionId": "dx_20261207T194500_ab12cd34", "maxRounds": 0 }                # 不再讨论，直接收敛
+```
+
+`invest_diagnose_session` 只读地查看某个会话的进度与观点快照，不消耗步数。是否继续讨论由用户决定——协调者不会自行延长预算。
+
+### 报告结构
+
+1. **委员会结论**：最终建议、方向、加权支持度、保留意见。
+2. **各成员观点**：一人一行，给建议、置信度、核心理由；讨论中改变过立场的会标注原建议。
+3. **分歧与讨论**：冲突清单（类型、涉及成员、说明）+ 讨论轨迹。
+4. **证据包覆盖**：五块数据各自是否可用，避免把缺数据当成「没风险」。
+5. **未完成的分支**：某个成员调用失败的记录，部分运行不会被当成完整结论。
+6. **免责声明**：`config/diagnosis.json` 的 `report.disclaimer`。
+
+### 口径与局限
+
+- 诊断结论是**委员会成员各自的判断汇总**，不是可复现的量化信号；同一标的多次运行可能给出不同建议。
+- 技术面依赖本地 futu OpenD 日线；OpenD 不可用时技术分析师只看到「技术面不可用」，不会编造行情。
+- 财务、分部、关键指标三块依赖本地库；未采集过的标的会先自动补采一次，仍取不到则降级。
+- 步数预算约束的是**成员调用次数**，不是 token 消耗；`inline` 执行器的单次超时与重试见 `config/diagnosis.json` 的 `llm`。
 ## 交互式页面（财务数据 / 交易策略）
 
 插件自带一个独立的 HTTP 服务提供交互页面，端口由配置固定，不随宿主重启变化：默认 `http://127.0.0.1:18888/invest/ui`。
@@ -509,10 +602,10 @@ node lib/interaction/api/cli.js strategy-explain --ticker AAPL --date 2024-06-28
 
 | 分层 | 目录 | 职责 |
 |---|---|---|
-| L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 转纯文本）、db（SQLite / MySQL 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、sec（EDGAR 表单判别、6-K 附件解析、文档下载）、eastmoney（filings 财报下载、ticker 代码查询）、pdf（text 文本解析、tables 表格网格抽取）|
+| L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 转纯文本）、llm（chat 网关：OpenAI 兼容端点 / 宿主 LLM）、db（SQLite / MySQL 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、sec（EDGAR 表单判别、6-K 附件解析、文档下载）、eastmoney（filings 财报下载、ticker 代码查询）、pdf（text 文本解析、tables 表格网格抽取）|
 | L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股息三态，数据源默认东财，配置 futu 时取富途企业行动）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）、keywordMetrics（三大表之外的关键指标提取，source=KEYWORD）|
-| L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、profileData（结构化档案装配 + 各板块构建）、keyMetrics、shareholderReturns（股息走企业行动 + 回购走关键字提取的组合构建）、query |
-| L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行）、view（profileMarkdown、interactiveHtml 纯渲染）、config/userConfig（用户配置读写）|
+| L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、profileData（结构化档案装配 + 各板块构建）、keyMetrics、shareholderReturns（股息走企业行动 + 回购走关键字提取的组合构建）、query、diagnosis（多 agent 诊断：协调者 + 角色提示 + 冲突检测 + 会话落盘 + 两种执行器）、strategy（回测与策略诊断） |
+| L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行）、view（profileMarkdown、interactiveHtml、diagnosisMarkdown 纯渲染）、config/userConfig（用户配置读写）|
 
 交易策略不再单独成切片，而是按职责并入上面四层：`lib/infra/futu/kline.js`（L4）/ `lib/domain/strategy/`（L3）/ `lib/application/strategy/`（L2）/ `lib/interaction/`（L1）。`lib/domain/strategy/` 下的纯计算模块只允许引用同目录的纯计算模块，`backtest.js` 是唯一可触达 `lib/infra/` 的服务；`tests/architecture-layers.test.js` 一并校验这些规则。
 

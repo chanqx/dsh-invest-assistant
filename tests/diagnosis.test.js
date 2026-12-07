@@ -1,0 +1,814 @@
+/**
+ * @module tests/diagnosis
+ * Stock-diagnosis council: conflict detection, verdict parsing, the coordinator's
+ * budget/pause/resume contract, and the two Markdown views.
+ *
+ * No network and no LLM: every executor is a stub that returns canned verdicts,
+ * so the tests pin the orchestration rules rather than a model's behaviour.
+ */
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { detectConflicts, stanceOf } from '../lib/application/diagnosis/conflict.js'
+import { normalizeVerdict, parseVerdict, firstRoundPrompt, discussionPrompt, systemPrompt } from '../lib/application/diagnosis/prompt.js'
+import { resolveRoles } from '../lib/application/diagnosis/roles.js'
+import { runDiagnosis } from '../lib/application/diagnosis/coordinator.js'
+import { loadSession } from '../lib/application/diagnosis/session.js'
+import { diagnose, diagnoseSession, listRoles } from '../lib/application/diagnosis/tools.js'
+import { renderDiagnosis, renderDiagnosisPause } from '../lib/interaction/view/diagnosisMarkdown.js'
+import { loadConfig } from '../lib/infra/base/config.js'
+import { tempHome } from './helpers/workspace.js'
+
+/** Minimal config: a throwaway workspace plus the shipped diagnosis defaults. */
+function testConfig(overrides = {}) {
+  const config = loadConfig({ home: tempHome('invest-diagnosis-'), raw: { diagnosis: overrides } })
+  return config
+}
+
+/** Evidence stub: every block unavailable, which is the cheapest valid pack. */
+function stubEvidence(ticker) {
+  return {
+    ticker,
+    market: 'US',
+    gatheredAt: new Date().toISOString(),
+    financial: { available: false, note: 'stub' },
+    segment: { available: false, note: 'stub' },
+    keyMetrics: { available: false, note: 'stub' },
+    technical: { available: false, note: 'stub' },
+    valuation: { available: false, note: 'stub' },
+    warnings: []
+  }
+}
+
+/**
+ * Executor stub: the i-th role id always gets the i-th canned verdict, so a
+ * discussion round does not silently hand the last speaker's view to everyone.
+ */
+function stubExecutor(verdicts, roleIds) {
+  return {
+    kind: 'stub',
+    available: true,
+    calls: 0,
+    async run(request) {
+      this.calls += 1
+      const index = roleIds ? Math.max(0, roleIds.indexOf(request.agentId)) : 0
+      const verdict = verdicts[Math.min(index, verdicts.length - 1)]
+      return {
+        ok: true,
+        verdict: { agentId: request.agentId, name: request.name, keyPoints: [], risks: [], challenges: [], ...verdict }
+      }
+    }
+  }
+}
+
+test('diagnosis: actions map to the three stances', () => {
+  assert.equal(stanceOf('buy'), 'bullish')
+  assert.equal(stanceOf('ADD'), 'bullish')
+  assert.equal(stanceOf('hold'), 'neutral')
+  assert.equal(stanceOf('sell'), 'bearish')
+  assert.equal(stanceOf('reduce'), 'bearish')
+  assert.equal(stanceOf('unknown'), 'neutral')
+})
+
+test('diagnosis: a direction split is a conflict and names every speaker', () => {
+  const verdicts = [
+    { agentId: 'fundamental', name: '基本面', action: 'buy', confidence: 80 },
+    { agentId: 'technical', name: '技术', action: 'sell', confidence: 70 }
+  ]
+  const result = detectConflicts(verdicts)
+  assert.equal(result.conflicted, true)
+  assert.equal(result.stanceCounts.bullish, 1)
+  assert.equal(result.stanceCounts.bearish, 1)
+  assert.equal(result.items[0].kind, 'direction')
+  assert.deepEqual(result.speakers.sort(), ['fundamental', 'technical'])
+})
+
+test('diagnosis: unanimous council reports no conflict', () => {
+  const result = detectConflicts([
+    { agentId: 'a', name: 'A', action: 'buy', confidence: 70 },
+    { agentId: 'b', name: 'B', action: 'add', confidence: 75 }
+  ])
+  assert.equal(result.conflicted, false)
+  assert.deepEqual(result.items, [])
+})
+
+test('diagnosis: a wide conviction gap is a conflict even when direction agrees', () => {
+  const result = detectConflicts(
+    [
+      { agentId: 'a', name: 'A', action: 'buy', confidence: 90 },
+      { agentId: 'b', name: 'B', action: 'buy', confidence: 30 }
+    ],
+    { confidenceGap: 30 }
+  )
+  assert.equal(result.conflicted, true)
+  assert.equal(result.items[0].kind, 'confidence')
+  assert.equal(result.items[0].spread, 60)
+})
+
+test('diagnosis: an explicit challenge targets a real peer only', () => {
+  const result = detectConflicts([
+    { agentId: 'a', name: 'A', action: 'buy', confidence: 60, challenges: [{ target: 'b', point: '估值过高' }] },
+    { agentId: 'b', name: 'B', action: 'buy', confidence: 60, challenges: [{ target: 'ghost', point: '无效目标' }] }
+  ])
+  const challenges = result.items.filter((item) => item.kind === 'challenge')
+  assert.equal(challenges.length, 1)
+  assert.deepEqual(challenges[0].agents, ['a', 'b'])
+})
+
+test('diagnosis: verdict parsing survives prose and code fences', () => {
+  const role = { agentId: 'fundamental', name: '基本面' }
+  const fenced = '说明如下：\n```json\n{"action":"Buy","confidence":"82","thesis":"低估"}\n```'
+  const verdict = parseVerdict(fenced, role)
+  assert.equal(verdict.action, 'buy')
+  assert.equal(verdict.confidence, 82)
+  assert.equal(verdict.thesis, '低估')
+})
+
+test('diagnosis: an unparsable or invalid action yields null', () => {
+  const role = { agentId: 'x', name: 'X' }
+  assert.equal(parseVerdict('没有 JSON', role), null)
+  assert.equal(normalizeVerdict({ action: 'moon' }, role), null)
+})
+
+test('diagnosis: confidence is clamped into 0-100', () => {
+  const role = { agentId: 'x', name: 'X' }
+  assert.equal(normalizeVerdict({ action: 'buy', confidence: 400 }, role).confidence, 100)
+  assert.equal(normalizeVerdict({ action: 'buy', confidence: -5 }, role).confidence, 0)
+})
+
+test('diagnosis: roles come from config and can be filtered', () => {
+  const config = testConfig()
+  const all = resolveRoles(config)
+  assert.ok(all.length >= 8, 'expected the shipped roster')
+  assert.ok(all.some((role) => role.id === 'buffett'))
+  const only = resolveRoles(config, { only: ['buffett', 'marks'] })
+  assert.deepEqual(only.map((role) => role.id), ['buffett', 'marks'])
+  const excluded = resolveRoles(config, { exclude: ['technical'] })
+  assert.ok(!excluded.some((role) => role.id === 'technical'))
+})
+
+test('diagnosis: prompts embed the evidence pack and the JSON contract', () => {
+  const system = systemPrompt({ id: 'x', name: '测试', focus: '财务', persona: '你是一名测试。' })
+  assert.match(system, /测试/)
+  assert.match(system, /JSON/)
+  const user = firstRoundPrompt({ ticker: 'BABA', market: 'US' }, '【财务数据】营收 100', [
+    { id: 'a', name: 'A' }
+  ])
+  assert.match(user, /BABA/)
+  assert.match(user, /营收 100/)
+  const discussion = discussionPrompt(
+    { ticker: 'BABA' },
+    '证据',
+    [{ agentId: 'a', name: 'A', action: 'buy', confidence: 80, thesis: '低估' }],
+    [{ detail: '方向分裂' }],
+    1
+  )
+  assert.match(discussion, /方向分裂/)
+  assert.match(discussion, /第 1 轮/)
+})
+
+test('diagnosis: resuming a paused session continues and finishes', async () => {
+  const config = testConfig({ maxSteps: 4, maxRounds: 2, concurrency: 1 })
+  const only = ['fundamental', 'technical', 'industry']
+  const split = [
+    { action: 'buy', confidence: 85, thesis: '低估' },
+    { action: 'sell', confidence: 85, thesis: '趋势走坏' },
+    { action: 'hold', confidence: 55, thesis: '观望' }
+  ]
+  const first = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only, maxSteps: 4 },
+    { executorOverride: stubExecutor(split, only), evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(first.status, 'paused')
+  // Resuming with a bigger budget must reach a conclusion, not restart round 0.
+  const second = await runDiagnosis(
+    config,
+    { ticker: 'BABA', sessionId: first.sessionId, continue: true, maxSteps: 40 },
+    { executorOverride: stubExecutor(split, only), evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(second.ok, true)
+  assert.equal(second.status, 'completed')
+  assert.equal(second.sessionId, first.sessionId)
+  assert.ok(second.steps > first.steps, 'resume must keep spending from the same counter')
+  assert.ok(second.consensus, 'a completed run must carry a consensus')
+})
+
+test('diagnosis: resuming with maxRounds 0 converges instead of discussing', async () => {
+  const config = testConfig({ maxSteps: 3, maxRounds: 3, concurrency: 1 })
+  const only = ['fundamental', 'technical', 'industry']
+  const split = [
+    { action: 'buy', confidence: 85, thesis: '低估' },
+    { action: 'sell', confidence: 85, thesis: '趋势走坏' },
+    { action: 'hold', confidence: 55, thesis: '观望' }
+  ]
+  const first = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only, maxSteps: 3 },
+    { executorOverride: stubExecutor(split, only), evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(first.status, 'paused')
+  const second = await runDiagnosis(
+    config,
+    { ticker: 'BABA', sessionId: first.sessionId, continue: true, maxRounds: 0 },
+    { executorOverride: stubExecutor(split, only), evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(second.status, 'completed')
+  // maxRounds:0 must not be coerced back to the configured 3 by a `||` default.
+  assert.equal(second.maxRounds, 0)
+  assert.equal(second.rounds, 1)
+  assert.equal(second.transcript.filter((entry) => entry.kind === 'discussion').length, 0)
+})
+
+test('diagnosis: consensus is confidence-weighted, not a head count', async () => {
+  const config = testConfig({ maxRounds: 0 })
+  const only = ['fundamental', 'technical', 'industry']
+  const verdicts = [
+    { action: 'buy', confidence: 90, thesis: '低估' },
+    { action: 'hold', confidence: 20, thesis: '看不清' },
+    { action: 'hold', confidence: 20, thesis: '看不清' }
+  ]
+  const result = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only, maxRounds: 0 },
+    { executorOverride: stubExecutor(verdicts, only), evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(result.status, 'completed')
+  assert.equal(result.consensus.action, 'buy')
+  assert.equal(result.consensus.stance, 'bullish')
+  assert.equal(result.consensus.unanimous, false)
+  assert.equal(result.consensus.dissent.length, 2)
+})
+
+test('diagnosis: a failed participant is recorded, not fatal', async () => {
+  const config = testConfig({ maxRounds: 0 })
+  const executor = {
+    kind: 'stub',
+    available: true,
+    async run(request) {
+      if (request.agentId === 'technical') return { ok: false, error: '模型超时' }
+      return { ok: true, verdict: { agentId: request.agentId, name: request.name, action: 'buy', confidence: 70, thesis: 'ok', keyPoints: [], risks: [], challenges: [] } }
+    }
+  }
+  const result = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only: ['fundamental', 'technical'], maxRounds: 0 },
+    { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(result.status, 'completed')
+  assert.equal(result.verdicts.length, 1)
+  assert.equal(result.failures.length, 1)
+  assert.equal(result.failures[0].agentId, 'technical')
+})
+
+test('diagnosis: a run where nobody answered fails instead of "unanimously holding"', async () => {
+  const config = testConfig({ maxRounds: 0 })
+  const executor = {
+    kind: 'stub',
+    available: true,
+    async run() {
+      return { ok: false, error: '子 agent 未返回可解析的结论；原始输出为空' }
+    }
+  }
+  const result = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only: ['fundamental', 'technical'], maxRounds: 0 },
+    { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(result.ok, false)
+  assert.equal(result.status, 'failed')
+  assert.equal(result.consensus, null, 'no verdicts must not be summarized into a stance')
+  assert.equal(result.verdicts.length, 0)
+  assert.equal(result.failures.length, 2)
+  assert.equal(result.reasons.length, 2)
+  // The failure is persisted, so a later session read does not see a clean run.
+  const stored = loadSession(config, result.sessionId)
+  assert.equal(stored.status, 'failed')
+  assert.equal(stored.consensus, null)
+})
+
+test('diagnosis: a discussion round where every speaker fails stops the debate', async () => {
+  const config = testConfig({ maxRounds: 3, concurrency: 1 })
+  const actions = { fundamental: 'buy', technical: 'sell' }
+  let calls = 0
+  const executor = {
+    kind: 'stub',
+    available: true,
+    async run(request) {
+      calls += 1
+      // Calls 1-2 are the opening round; every discussion call fails.
+      if (calls > 2) return { ok: false, error: '子 agent 以 error 结束' }
+      return {
+        ok: true,
+        verdict: {
+          agentId: request.agentId,
+          name: request.name,
+          action: actions[request.agentId] ?? 'hold',
+          confidence: 80,
+          thesis: 'ok',
+          keyPoints: [],
+          risks: [],
+          challenges: []
+        }
+      }
+    }
+  }
+  const result = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only: ['fundamental', 'technical'], maxRounds: 3 },
+    { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
+  )
+  // One dead round, then stop: replaying it would burn the budget for nothing.
+  assert.ok(result.steps <= 4, 'a failed round must not replay itself to the cap, got ' + result.steps)
+  assert.ok(result.warnings.some((line) => line.includes('全体失败')))
+  const discussions = (result.transcript ?? []).filter((entry) => entry.kind === 'discussion')
+  assert.ok(discussions.every((entry) => entry.speakers.length > 0))
+})
+
+test('diagnosis: a partly answered run names the absent members', async () => {
+  const config = testConfig({ maxRounds: 0 })
+  const executor = {
+    kind: 'stub',
+    available: true,
+    async run(request) {
+      if (request.agentId === 'technical') return { ok: false, error: '模型超时' }
+      return { ok: true, verdict: { agentId: request.agentId, name: request.name, action: 'hold', confidence: 50, thesis: 'ok', keyPoints: [], risks: [], challenges: [] } }
+    }
+  }
+  const result = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only: ['fundamental', 'technical'], maxRounds: 0 },
+    { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(result.status, 'completed')
+  assert.ok(result.warnings.some((line) => line.includes('未给出结论')), 'the report must disclose who was missing')
+})
+
+test('diagnosis: no executor is an explicit error, never a stack trace', async () => {
+  const config = testConfig()
+  const result = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only: ['fundamental'] },
+    { evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.error, /执行器/)
+  assert.ok(result.hint)
+})
+
+test('diagnosis: the facade lists roles and reads a session back', async () => {
+  const config = testConfig()
+  const listed = listRoles(config)
+  assert.equal(listed.ok, true)
+  assert.ok(listed.roles.length >= 8)
+  assert.equal(listed.settings.executor, 'auto')
+  const missing = diagnoseSession(config, { sessionId: 'dx_nope' })
+  assert.equal(missing.ok, false)
+})
+
+test('diagnosis: the facade refuses a call with neither ticker nor session', async () => {
+  const config = testConfig()
+  const result = await diagnose(config, {})
+  assert.equal(result.ok, false)
+  assert.match(result.error, /ticker/)
+})
+
+test('diagnosis: views render a completed run and a paused run', async () => {
+  const config = testConfig({ maxSteps: 3, concurrency: 1 })
+  const only = ['fundamental', 'technical', 'industry']
+  const split = [
+    { action: 'buy', confidence: 85, thesis: '低估' },
+    { action: 'sell', confidence: 85, thesis: '趋势走坏' },
+    { action: 'hold', confidence: 55, thesis: '观望' }
+  ]
+  const paused = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only, maxSteps: 3 },
+    { executorOverride: stubExecutor(split, only), evidenceOverride: stubEvidence('BABA') }
+  )
+  const pauseText = renderDiagnosisPause(paused)
+  assert.match(pauseText, /诊断已暂停/)
+  assert.match(pauseText, /需要你决定/)
+  assert.match(pauseText, new RegExp(paused.sessionId))
+  const done = await runDiagnosis(
+    config,
+    { ticker: 'BABA', sessionId: paused.sessionId, maxSteps: 40 },
+    { executorOverride: stubExecutor(split, only), evidenceOverride: stubEvidence('BABA') }
+  )
+  const reportText = renderDiagnosis(done, { disclaimer: '测试免责声明' })
+  assert.match(reportText, /个股诊断报告/)
+  assert.match(reportText, /委员会结论/)
+  assert.match(reportText, /测试免责声明/)
+})
+
+test('diagnosis: the host executor degrades when the service is missing', async () => {
+  const { createHostSubagentExecutor } = await import('../lib/application/diagnosis/executors/hostSubagent.js')
+  const noService = createHostSubagentExecutor({ subagents: null, parent: { id: 'p' } })
+  assert.equal(noService.available, false)
+  const noParent = createHostSubagentExecutor({ subagents: { startActivation() {} }, parent: null })
+  assert.equal(noParent.available, false)
+})
+
+test('diagnosis: the host executor maps a structured result to a verdict', async () => {
+  const { createHostSubagentExecutor } = await import('../lib/application/diagnosis/executors/hostSubagent.js')
+  const seen = []
+  const executor = createHostSubagentExecutor({
+    parent: { id: 'parent-1' },
+    subagents: {
+      startActivation(spec) {
+        seen.push(spec)
+        return {
+          childId: 'c1',
+          name: spec.name,
+          dispose() {},
+          result: Promise.resolve({
+            stopReason: 'completed',
+            structured: { action: 'add', confidence: 77, thesis: '加仓' },
+            output: []
+          })
+        }
+      }
+    }
+  })
+  assert.equal(executor.available, true)
+  const outcome = await executor.run({ agentId: 'buffett', name: '巴菲特', system: 'S', user: 'U' })
+  assert.equal(outcome.ok, true)
+  assert.equal(outcome.verdict.action, 'add')
+  assert.equal(outcome.verdict.confidence, 77)
+  assert.equal(seen[0].delivery, 'caller')
+  assert.equal(seen[0].parent.id, 'parent-1')
+  assert.equal(seen[0].provider, 'spawn')
+  assert.ok(seen[0].outputSchema, 'the verdict schema must be handed to the child')
+})
+
+test('diagnosis: the host executor awaits an async startActivation', async () => {
+  const { createHostSubagentExecutor } = await import('../lib/application/diagnosis/executors/hostSubagent.js')
+  // The real service returns a Promise. Reading .result off the Promise yields
+  // undefined, so every member "completes" instantly with no output.
+  const seen = []
+  const executor = createHostSubagentExecutor({
+    parent: { id: 'p' },
+    subagents: {
+      async startActivation(spec) {
+        seen.push(spec)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        return {
+          childId: 'c1',
+          name: spec.name,
+          dispose() {},
+          result: Promise.resolve({
+            stopReason: 'completed',
+            structured: { action: 'reduce', confidence: 66, thesis: '减仓' },
+            output: []
+          })
+        }
+      }
+    }
+  })
+  const outcome = await executor.run({ agentId: 'marks', name: '马克斯', system: 'S', user: 'U' })
+  assert.equal(outcome.ok, true)
+  assert.equal(outcome.verdict.action, 'reduce')
+  assert.equal(outcome.verdict.confidence, 66)
+  // Child names are cataloged tree-wide, so two runs must not collide.
+  assert.match(seen[0].name, /^marks-[a-z0-9]{4}-\d+$/)
+  const second = createHostSubagentExecutor({
+    parent: { id: 'p' },
+    subagents: {
+      async startActivation(spec) {
+        seen.push(spec)
+        return { dispose() {}, result: Promise.resolve({ stopReason: 'completed', structured: { action: 'hold', confidence: 50, thesis: '观望' }, output: [] }) }
+      }
+    }
+  })
+  await second.run({ agentId: 'marks', name: '马克斯', system: 'S', user: 'U' })
+  assert.notEqual(seen[1].name, seen[0].name, 'two diagnoses must not reuse one child name')
+})
+
+test('diagnosis: the host executor reports a non-completed child as a failure', async () => {
+  const { createHostSubagentExecutor } = await import('../lib/application/diagnosis/executors/hostSubagent.js')
+  const executor = createHostSubagentExecutor({
+    parent: { id: 'p' },
+    subagents: {
+      startActivation(spec) {
+        return { dispose() {}, result: Promise.resolve({ stopReason: 'aborted', output: [] }) }
+      }
+    }
+  })
+  const outcome = await executor.run({ agentId: 'a', name: 'A', system: 'S', user: 'U' })
+  assert.equal(outcome.ok, false)
+  assert.match(outcome.error, /aborted/)
+})
+
+test('diagnosis: a child that answers in the wrong shape reports its own words', async () => {
+  const { createHostSubagentExecutor } = await import('../lib/application/diagnosis/executors/hostSubagent.js')
+  const executor = createHostSubagentExecutor({
+    parent: { id: 'p' },
+    subagents: {
+      startActivation(spec) {
+        return {
+          dispose() {},
+          result: Promise.resolve({
+            stopReason: 'completed',
+            diagnostic: 'model route unavailable',
+            output: [{ type: 'text', text: '我认为这只股票\\n还不错，但用户没有给我价格数据。' }]
+          })
+        }
+      }
+    }
+  })
+  const outcome = await executor.run({ agentId: 'a', name: 'A', system: 'S', user: 'U' })
+  assert.equal(outcome.ok, false)
+  // Without the child's diagnostic and output the operator cannot tell a bad
+  // route from a prompt the model simply refused to answer in JSON.
+  assert.match(outcome.error, /model route unavailable/)
+  assert.match(outcome.error, /还不错/)
+})
+
+test('diagnosis: the inline executor retries then reports the failure', async () => {
+  const { createInlineRoleExecutor } = await import('../lib/application/diagnosis/executors/inlineRole.js')
+  let calls = 0
+  const executor = createInlineRoleExecutor({
+    retries: 1,
+    async chat() {
+      calls += 1
+      throw new Error('网关 502')
+    }
+  })
+  const outcome = await executor.run({ agentId: 'a', name: 'A', system: 'S', user: 'U' })
+  assert.equal(outcome.ok, false)
+  assert.equal(calls, 2, 'one attempt plus one retry')
+  assert.match(outcome.error, /502/)
+})
+
+test('diagnosis: the inline executor parses a text reply', async () => {
+  const { createInlineRoleExecutor } = await import('../lib/application/diagnosis/executors/inlineRole.js')
+  const executor = createInlineRoleExecutor({
+    async chat() {
+      return '{"action":"reduce","confidence":64,"thesis":"估值已反映"}'
+    }
+  })
+  const outcome = await executor.run({ agentId: 'marks', name: '马克斯', system: 'S', user: 'U' })
+  assert.equal(outcome.ok, true)
+  assert.equal(outcome.verdict.action, 'reduce')
+})
+
+test('diagnosis: config defaults are exposed and overridable', () => {
+  const config = testConfig({ maxSteps: 12 })
+  assert.equal(config.diagnosis.maxSteps, 12)
+  assert.equal(config.diagnosis.executor, 'auto')
+  assert.equal(config.diagnosis.conflict.confidenceGap, 30)
+  assert.ok(config.configSource.diagnosis, 'the config source must be traceable')
+  assert.ok(config.paths.diagnosis.endsWith('diagnosis'))
+})
+
+test('diagnosis: the coordinator pauses at the step budget and resumes from disk', async () => {
+  const config = testConfig({ maxSteps: 3, maxRounds: 3, concurrency: 1 })
+  const roles = resolveRoles(config, { only: ['fundamental', 'technical', 'industry'] })
+  const split = [
+    { action: 'buy', confidence: 80, thesis: '低估' },
+    { action: 'sell', confidence: 80, thesis: '趋势走坏' },
+    { action: 'hold', confidence: 60, thesis: '观望' }
+  ]
+  const executor = stubExecutor(split, ['fundamental', 'technical', 'industry'])
+  // The first run is given an already-built state so it does not touch the DB.
+  const first = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only: ['fundamental', 'technical', 'industry'], maxSteps: 3 },
+    { chat: null, executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(first.ok, true)
+  assert.equal(first.status, 'paused')
+  assert.equal(first.steps, 3)
+  const stored = loadSession(config, first.sessionId)
+  assert.ok(stored, 'paused run must be persisted')
+  assert.equal(stored.status, 'paused')
+  assert.equal(roles.length, 3)
+})
+
+test('diagnosis: a paused opening round resumes with only the silent members', async () => {
+  const config = testConfig({ maxSteps: 2, maxRounds: 0, concurrency: 1 })
+  const only = ['fundamental', 'technical', 'industry']
+  const split = [
+    { action: 'buy', confidence: 80, thesis: '低估' },
+    { action: 'sell', confidence: 80, thesis: '趋势走坏' },
+    { action: 'hold', confidence: 60, thesis: '观望' }
+  ]
+  const executor = stubExecutor(split, only)
+  const first = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only, maxSteps: 2 },
+    { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(first.status, 'paused')
+  assert.equal(first.verdicts.length, 2)
+  const asked = executor.calls
+  const second = await runDiagnosis(
+    config,
+    { ticker: 'BABA', sessionId: first.sessionId, continue: true, maxSteps: 20 },
+    { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(second.status, 'completed')
+  // Exactly one extra call: the two members who already spoke must not be
+  // re-asked just because the opening round was interrupted.
+  assert.equal(executor.calls - asked, 1)
+  assert.equal(second.verdicts.length, 3)
+})
+
+test('diagnosis: a batch that fits the budget exactly does not report a pause', async () => {
+  const config = testConfig({ maxSteps: 3, maxRounds: 0, concurrency: 1 })
+  const only = ['fundamental', 'technical', 'industry']
+  const split = [
+    { action: 'buy', confidence: 80, thesis: '低估' },
+    { action: 'sell', confidence: 80, thesis: '趋势走坏' },
+    { action: 'hold', confidence: 60, thesis: '观望' }
+  ]
+  const result = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only, maxSteps: 3 },
+    { executorOverride: stubExecutor(split, only), evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(result.status, 'completed')
+  assert.equal(result.steps, 3)
+})
+
+test('diagnosis: resuming keeps the roster the session was started with', async () => {
+  const config = testConfig({ maxSteps: 2, maxRounds: 0, concurrency: 1 })
+  const only = ['fundamental', 'technical']
+  const split = [
+    { action: 'buy', confidence: 80, thesis: '低估' },
+    { action: 'sell', confidence: 80, thesis: '趋势走坏' }
+  ]
+  const executor = stubExecutor(split, only)
+  const first = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only, maxSteps: 1 },
+    { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(first.status, 'paused')
+  const second = await runDiagnosis(
+    config,
+    { ticker: 'BABA', sessionId: first.sessionId, continue: true, maxSteps: 20 },
+    { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
+  )
+  // Without a stored-roster default the resume would silently convene all eight.
+  assert.equal(second.verdicts.length, 2)
+  assert.deepEqual(second.verdicts.map((verdict) => verdict.agentId).sort(), ['fundamental', 'technical'])
+})
+
+test('diagnosis: the session tool reports progress without spending steps', async () => {
+  const config = testConfig({ maxSteps: 2, maxRounds: 0, concurrency: 1 })
+  const only = ['fundamental', 'technical', 'industry']
+  const split = [
+    { action: 'buy', confidence: 80, thesis: '低估' },
+    { action: 'sell', confidence: 80, thesis: '趋势走坏' },
+    { action: 'hold', confidence: 60, thesis: '观望' }
+  ]
+  const first = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only, maxSteps: 2 },
+    { executorOverride: stubExecutor(split, only), evidenceOverride: stubEvidence('BABA') }
+  )
+  const view = diagnoseSession(config, { sessionId: first.sessionId })
+  assert.equal(view.ok, true)
+  assert.equal(view.status, 'paused')
+  assert.equal(view.steps, first.steps)
+  assert.match(view.pauseReason, /首轮/)
+  // An interrupted session must not render as a finished report.
+  const text = renderDiagnosisPause(view)
+  assert.match(text, /诊断已暂停/)
+})
+
+/** Financial block stub shaped like evidence.financial (periods + raw cells). */
+function stubFinancial() {
+  const periods = ['2026Q3', '2026Q2', '2026Q1', '2025Q4']
+  const cells = {
+    OPERATING_INCOME: { '2026Q3': 100, '2026Q2': 100, '2026Q1': 100, '2025Q4': 100 },
+    CASH_AND_EQUIVALENTS: { '2026Q3': 400 },
+    SHORT_TERM_BORROWING: { '2026Q3': 100 },
+    LONG_TERM_BORROWING: { '2026Q3': 300 },
+    FREE_CASH_FLOW: { '2026Q3': 50, '2026Q2': 50, '2026Q1': 50, '2025Q4': 50 }
+  }
+  const values = {}
+  for (const [code, byPeriod] of Object.entries(cells)) {
+    for (const [period, value] of Object.entries(byPeriod)) {
+      values[period + '|' + code] = { value, unit: 'million' }
+    }
+  }
+  return { available: true, periodType: 'SINGLE_Q', currency: 'CNY', periods, rows: [], values }
+}
+
+/** Snapshot stub in the L4 shape (market cap still in raw currency units). */
+function stubSnapshot(overrides = {}) {
+  return {
+    code: 'HK.00700',
+    market: 'HK',
+    currency: 'HKD',
+    lastPrice: 339.2,
+    updateTime: '2026-12-07 16:08:00',
+    changeRate: 1.4354,
+    high52w: 633.7,
+    low52w: 333,
+    totalMarketVal: 2000000000000,
+    pe: 12.386,
+    peTtm: 11.216,
+    pb: 2.184,
+    dividendYieldTtm: 1.57,
+    ...overrides
+  }
+}
+
+const VALUATION_SETTINGS = {
+  debtMetrics: ['SHORT_TERM_BORROWING', 'LONG_TERM_BORROWING', 'BONDS_PAYABLE'],
+  cashMetric: 'CASH_AND_EQUIVALENTS',
+  ebitMetric: 'OPERATING_INCOME',
+  fcfMetric: 'FREE_CASH_FLOW'
+}
+
+test('diagnosis: valuation sums debt and cash from one balance-sheet period', async () => {
+  const { computeValuation } = await import('../lib/application/diagnosis/valuation.js')
+  const computed = computeValuation({
+    snapshot: stubSnapshot(),
+    financial: stubFinancial(),
+    fx: { rate: 0.9, source: 'test' },
+    settings: VALUATION_SETTINGS
+  })
+  // 2,000,000 million HKD * 0.9 = 1,800,000 million CNY.
+  assert.equal(Math.round(computed.marketCap), 1800000)
+  assert.equal(computed.marketCapCurrency, 'CNY')
+  // Debt 100 + 300: BONDS_PAYABLE is absent and must not break the sum.
+  assert.equal(computed.debt, 400)
+  assert.equal(computed.cash, 400)
+  assert.equal(computed.balancePeriod, '2026Q3')
+  assert.equal(computed.ev, 1800000 + 400 - 400)
+  // Four single quarters of 100 => TTM 400, so EV/EBIT = 1800000 / 400.
+  assert.equal(computed.ebit, 400)
+  assert.match(computed.ebitBasis, /TTM/)
+  assert.equal(computed.evEbit, 4500)
+  // FCF is TTM too: 4 x 50 = 200 => 200 / 1,800,000.
+  assert.equal(computed.fcf, 200)
+  assert.equal(computed.fcfYield, 0.01)
+  assert.ok(computed.note.includes('BONDS_PAYABLE'), 'a missing line must be named')
+})
+
+test('diagnosis: valuation without an FX rate keeps the quote-based multiples', async () => {
+  const { computeValuation } = await import('../lib/application/diagnosis/valuation.js')
+  const computed = computeValuation({
+    snapshot: stubSnapshot(),
+    financial: stubFinancial(),
+    fx: null,
+    settings: VALUATION_SETTINGS
+  })
+  assert.equal(computed.available, true)
+  assert.match(computed.note, /汇率/)
+  assert.equal(computed.peTtm, 11.216)
+  assert.equal(computed.ev, null)
+  // The market cap stays in the listing currency so the reader is not misled.
+  assert.equal(computed.marketCapCurrency, 'HKD')
+  assert.equal(Math.round(computed.marketCap), 2000000)
+})
+
+test('diagnosis: valuation reports a disabled block instead of a zero-filled one', async () => {
+  const { computeValuation } = await import('../lib/application/diagnosis/valuation.js')
+  const computed = computeValuation({ snapshot: null, financial: stubFinancial(), settings: VALUATION_SETTINGS })
+  assert.equal(computed.available, false)
+})
+
+test('diagnosis: the report names the valuation block and its headline', async () => {
+  const config = testConfig({ maxSteps: 40, maxRounds: 0, concurrency: 3 })
+  const only = ['fundamental', 'technical', 'industry']
+  const verdicts = [
+    { action: 'hold', confidence: 60, thesis: '估值合理' },
+    { action: 'hold', confidence: 60, thesis: '趋势未破' },
+    { action: 'hold', confidence: 60, thesis: '格局稳定' }
+  ]
+  const evidence = stubEvidence('BABA')
+  const { computeValuation } = await import('../lib/application/diagnosis/valuation.js')
+  evidence.financial = stubFinancial()
+  evidence.valuation = {
+    available: true,
+    note: '',
+    asOf: '2026-12-07 16:08:00',
+    price: 339.2,
+    currency: 'HKD',
+    computed: computeValuation({
+      snapshot: stubSnapshot(),
+      financial: evidence.financial,
+      fx: { rate: 0.9, source: 'test' },
+      settings: VALUATION_SETTINGS
+    })
+  }
+  const done = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only, maxRounds: 0 },
+    { executorOverride: stubExecutor(verdicts, only), evidenceOverride: evidence }
+  )
+  const text = renderDiagnosis(done)
+  assert.match(text, /估值 ✅/)
+  assert.match(text, /估值快照：/)
+  assert.match(text, /PE\(TTM\) 11.216/)
+  // The evidence text every agent reads must carry the same numbers.
+  const { renderEvidenceText } = await import('../lib/application/diagnosis/evidence.js')
+  const evidenceText = renderEvidenceText(evidence)
+  assert.match(evidenceText, /【估值与市场】/)
+  assert.match(evidenceText, /EV\/EBIT/)
+  assert.match(evidenceText, /TTM/)
+})

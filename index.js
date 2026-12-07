@@ -34,6 +34,9 @@ import {
   summary as userConfigSummary
 } from './lib/interaction/config/userConfig.js'
 import { STRATEGY_TOOL_SPECS } from './lib/application/strategy/tools.js'
+import { diagnose, diagnoseSession, listRoles as listDiagnosisRoles } from './lib/application/diagnosis/tools.js'
+import { resolveChatClient } from './lib/infra/llm/chat.js'
+import { renderDiagnosis, renderDiagnosisPause } from './lib/interaction/view/diagnosisMarkdown.js'
 import { renderExplain as renderStrategyExplain } from './lib/interaction/view/backtestExplainMarkdown.js'
 import {
   renderCatalog as renderStrategyCatalog,
@@ -51,6 +54,7 @@ export const Config = Schema.object({
   download: Schema.object({}).description('Filing download settings'),
   storage: Schema.object({}).description('Storage medium settings: {medium: "sqlite", path}'),
   strategy: Schema.object({}).description('Trading-strategy settings (config/strategy.json): kline/backtest/strategies'),
+  diagnosis: Schema.object({}).description('Stock-diagnosis council settings (config/diagnosis.json): roles/budget/executor'),
   sql: Schema.object({}).description('Read-only SQL policy for invest_sql: {enabled, tables} (off by default)'),
   llm: Schema.object({}).description('Optional OpenAI-compatible LLM settings'),
   registerTools: Schema.boolean().default(true).description('Register the invest-assistant tools'),
@@ -77,6 +81,7 @@ export function apply(ctx, config) {
     download: config.download,
     storage: config.storage,
     strategy: config.strategy,
+    diagnosis: config.diagnosis,
     sql: config.sql,
     llm: config.llm,
     web: { host: config.webHost, port: config.webPort }
@@ -614,6 +619,63 @@ export function apply(ctx, config) {
         return renderEarningsCallBuild(await buildEarningsCall(cfg(), args.ticker, options))
       }
     }),
+    defineTool({
+      name: 'invest_diagnose',
+      description:
+        '个股诊断（多 agent 投资委员会）：协调者组织基本面/技术/行业/投资大师顾问团分别给出交易建议，冲突时多轮讨论；' +
+        '默认 50 步上限，超限暂停并返回进展，用户可用同一 sessionId + continue 续跑。输入裸代码如 BABA / 00700 / 600519。',
+      parameters: {
+        ticker: { type: 'string', description: 'Bare ticker, e.g. BABA / 00700 / 600519' },
+        sessionId: { type: 'string', description: '续跑已有诊断会话（配合 continue=true）' },
+        continue: { type: 'boolean', description: '续跑该会话（默认 true）；false 表示强制新建' },
+        roles: { type: 'string', description: '只启用指定角色，逗号分隔，如 fundamental,buffett' },
+        exclude: { type: 'string', description: '排除指定角色，逗号分隔' },
+        executor: { type: 'string', description: 'auto | host | inline（默认 auto：优先宿主子 agent）' },
+        maxSteps: { type: 'number', description: '本次运行的步数上限（默认取 config/diagnosis.json）' },
+        maxRounds: { type: 'number', description: '讨论轮次上限（0 表示不再讨论，直接出报告）' }
+      },
+      output: textOutput('Markdown 个股诊断报告；暂停时返回进展与续跑指引'),
+      async execute(args, exec) {
+        const current = cfg()
+        const payload = await diagnose(current, args, diagnosisDeps(ctx, current, exec))
+        if (!payload.ok) {
+          // A run that failed upstream still owes the caller the per-member
+          // reasons: that text is what turns "it did not work" into a fix.
+          const reasons = Array.isArray(payload.reasons) && payload.reasons.length
+            ? '\n' + payload.reasons.map((line) => '- ' + line).join('\n')
+            : ''
+          const session = payload.sessionId ? '\n会话：' + payload.sessionId : ''
+          return 'invest_diagnose failed: ' + String(payload.error ?? '未知错误') + session + reasons +
+            (payload.hint ? '\n' + payload.hint : '')
+        }
+        return payload.status === 'paused'
+          ? renderDiagnosisPause(payload)
+          : renderDiagnosis(payload, { disclaimer: current.diagnosis?.report?.disclaimer })
+      }
+    }),
+    defineTool({
+      name: 'invest_diagnose_session',
+      description: '查看已保存的个股诊断会话（进度、各成员观点、未收敛分歧），不消耗步数。',
+      parameters: {
+        sessionId: { type: 'string', required: true, description: '诊断会话 id' }
+      },
+      output: textOutput('会话快照（Markdown）'),
+      async execute(args) {
+        const payload = diagnoseSession(cfg(), args)
+        if (!payload.ok) return 'invest_diagnose_session failed: ' + String(payload.error)
+        // Anything that is not a finished run still owes the reader a decision.
+        return payload.status === 'completed' ? renderDiagnosis(payload) : renderDiagnosisPause(payload)
+      }
+    }),
+    defineTool({
+      name: 'invest_diagnose_roles',
+      description: '列出个股诊断委员会的角色配置（id、名称、关注点）与预算/执行器设置。',
+      parameters: {},
+      output: textOutput('角色清单（Markdown）'),
+      async execute() {
+        return renderDiagnosisRoles(listDiagnosisRoles(cfg()))
+      }
+    }),
     // Trading-strategy facade: specs live in lib/application/strategy/tools.js so the
     // domain owns its flags; the host only wraps them with defineTool + renderer.
     ...STRATEGY_TOOL_SPECS.map((spec) =>
@@ -632,6 +694,47 @@ export function apply(ctx, config) {
   for (const def of toolDefs) {
     ctx.tools.register(guardTool(def))
   }
+}
+
+/**
+ * Assemble the diagnosis dependencies from the host context.
+ *
+ * Everything here is optional by design: a host without `subagents` still runs
+ * the council through the inline LLM executor, and a profile without an LLM
+ * gets an explicit "no executor" error instead of a stack trace.
+ * @param {any} ctx cordis context
+ * @param {any} config resolved plugin config
+ * @param {any} exec tool execution context (carries the live parent agent)
+ */
+function diagnosisDeps(ctx, config, exec) {
+  const deps = { parent: exec?.agent ?? null, subagents: null, chat: null, signal: exec?.signal }
+  try {
+    deps.subagents = ctx.get('subagents') ?? null
+  } catch {
+    deps.subagents = null
+  }
+  try {
+    const hostLlm = { llm: ctx.get('llm'), route: ctx.get('agentDefaultModel')?.currentSelection() }
+    deps.chat = resolveChatClient(config, { hostLlm, settings: config?.diagnosis?.llm })?.chat ?? null
+  } catch {
+    deps.chat = null
+  }
+  return deps
+}
+
+/** Render the role roster for invest_diagnose_roles. */
+function renderDiagnosisRoles(payload) {
+  const lines = ['## 个股诊断委员会', '']
+  lines.push('| 角色 id | 名称 | 类型 | 关注点 |', '| --- | --- | --- | --- |')
+  for (const role of payload.roles) {
+    lines.push('| ' + role.id + ' | ' + role.name + ' | ' + role.kind + ' | ' + (role.focus || '—') + ' |')
+  }
+  lines.push('')
+  lines.push(
+    '执行器：' + payload.settings.executor + ' · 步数上限 ' + payload.settings.maxSteps +
+    ' · 讨论轮次上限 ' + payload.settings.maxRounds + ' · 并发 ' + payload.settings.concurrency
+  )
+  return lines.join('\n')
 }
 
 /**
