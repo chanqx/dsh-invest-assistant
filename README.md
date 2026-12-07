@@ -41,7 +41,7 @@ invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英�
 - **电话会议纪要**：从 stockanalysis.com 抓取 Earnings Call 逐字稿，按季度存 `YYYY-QN.md`；需要中译时传 `translate: true` 另生中英对照版 `YYYY-QN.zh.md`（翻译走宿主自身 LLM，零配置）。
 - **财报问答**：本地财报文件检索 + 可选 LLM 合成。
 - **财报下载**：SEC EDGAR、披露易、巨潮，直连官方渠道。
-- **交易策略回测**：以 futu OpenD 日线回放策略（海龟交易法、VSA 量价、趋势跟踪/TSMOM、布林带与 RSI-2 均值回归），参数全部可配；结果落库、按参数与数据哈希复用。见下文「交易策略回测」。
+- **交易策略回测**：以 futu OpenD 日线回放策略（海龟交易法、VSA 量价、趋势跟踪/TSMOM、布林带与 RSI-2 均值回归、利弗莫尔关键点），参数全部可配；结果落库、按参数与数据哈希复用。见下文「交易策略回测」。
 
 ## 配置
 
@@ -255,7 +255,7 @@ invest_earnings_call { "ticker": "00700", "mode": "force", "startPeriod": "2026Q
 | L2 业务 | `lib/application/strategy/` | 参数解析、参数组装、结果信封（`params` / `routes` / `tools`）|
 | L1 交互 | `lib/interaction/` | `api/cli.js` 的 `strategy-*` 命令、`api/webApi.js` 的 `/invest/api/strategy/*` 路由、`view/backtestMarkdown.js` 渲染 |
 
-已注册四个策略：`turtle`（海龟交易法）、`vsa`（VSA 量价分析）、`trend`（趋势跟踪：双均线/TSMOM）、`meanrev`（均值回归：布林带/RSI-2）。新增策略只需在 `lib/domain/strategy/registry.js` 加一条注册项与参数表，门面与页面菜单会自动带上（工具文案、CLI usage、Markdown 标题、Web 菜单均从注册表派生）。
+已注册五个策略：`turtle`（海龟交易法）、`vsa`（VSA 量价分析）、`trend`（趋势跟踪：双均线/TSMOM）、`meanrev`（均值回归：布林带/RSI-2）、`livermore`（利弗莫尔关键点）。新增策略只需在 `lib/domain/strategy/registry.js` 加一条注册项与参数表，门面与页面菜单会自动带上（工具文案、CLI usage、Markdown 标题、Web 菜单均从注册表派生）。
 
 海龟交易法（首期仅多头、系统 1，系统 2 与做空只留配置位）：
 
@@ -323,6 +323,32 @@ VSA 量价分析（Wyckoff 的量化版本，逐根判定价差 / 收盘位置 /
 | `stopAtrMultiple` | 3 | 灾难止损 = 入场价 − N 倍 ATR |
 | `riskPerUnitPct` / `maxPositionPct` | 2 / 100 | 单笔风险占净值、单标的最大仓位 |
 
+利弗莫尔关键点（`livermore`：不到关键点不入场，试探建仓 + 金字塔加码 + 快速止损）：
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `trendPeriod` / `trendSlopeBars` | 150 / 20 | 趋势均线与斜率回看：只在均线上方且均线高于 N 根前时做持续突破 |
+| `swingLookback` | 20 | 关键点回看周期（前 N 根最高价，**不含当根**） |
+| `consolidationLookback` / `consolidationMinBars` / `consolidationMaxAtrMultiple` | 20 / 10 / 3 | 整固箱体的回看根数、最少根数与最大宽度（N 的倍数） |
+| `requireConsolidation` | `true` | 是否要求突破前存在足够紧的箱体 |
+| `entries` | `continuation` | 关键点类型：`continuation`（持续突破）/ `reversal`（下跌趋势里破近期反弹高点）/ `either` |
+| `entryTrigger` | `close` | 突破判定：`close`（收盘穿越）/ `touch`（盘中触及，易被假突破骗） |
+| `breakoutAtrMultiple` | 0.25 | 穿越幅度下限（N 的倍数），过滤贴线突破 |
+| `closeUpperFraction` | 0.6 | 收盘须落在当根振幅上沿的比例（长上影线不算突破） |
+| `volumeConfirm` / `volumePeriod` / `volumeMultiple` | `true` / 20 / 1.5 | 量能确认：当根量 ≥ N 倍前 M 根均量 |
+| `confirmBars` | 1 | 突破后需连续几根收盘站在关键点之上（1 = 当根确认） |
+| `reversalLookback` | 30 | 反转关键点的回看周期（最近的反弹高点） |
+| `maxLossPct` / `stopAtrMultiple` | 10 / 2 | 10% 规则：若 2N 止损距离已超过价格的 `maxLossPct`%，**放弃该笔交易**（不是放宽止损）；0 = 关闭 |
+| `probeFraction` / `addOnAtrMultiple` / `addScale` / `maxUnits` | 0.5 / 1 / 0.6 / 4 | 首仓为满仓规模的 0.5，每上涨 1N 加 1 单位，规模按 0.6^k 递减，最多 4 单位 |
+| `stopMode` | `last_entry` | 止损锚定：`last_entry`（随加仓抬升，与海龟一致）/ `first_entry`（锚定首仓，不抬升） |
+| `riskPerUnitPct` / `maxPositionPct` | 1 / 100 | 单单位风险占净值、单标的最大仓位 |
+| `volTargetPct` | 0 | 波动率目标（>0 时改用波动率定头寸，再乘金字塔系数） |
+| `exitOnKeyPointBreak` / `exitBreakLookback` | `true` / 10 | 收盘跌破入场时冻结的出场关键点（前 N 根最低价）即离场 |
+| `exitOnTrendBreak` | `false` | 收盘跌破趋势均线即离场 |
+| `trailingAtrMultiple` | 3 | 自入场后最高收盘回撤 N 倍 ATR 离场（0 = 关闭） |
+| `maxHoldBars` / `timeStopMinGainAtr` | 0 / 1 | 时间止损：持有 N 根后浮盈仍不足 1N 即离场（0 = 关闭） |
+| `extensionAtrMultiple` | 0 | 过热离场：收盘高出趋势均线 N 倍 ATR（0 = 关闭） |
+
 用法：
 
 ```sh
@@ -333,6 +359,7 @@ node lib/interaction/api/cli.js strategy-run --ticker 00700 --start 2022-01-01 -
 node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2022-01-01 --end 2026-06-30 --strategy vsa
 node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2022-01-01 --end 2026-06-30 --strategy trend --params '{"mode":"tsmom"}'
 node lib/interaction/api/cli.js strategy-run --ticker 00700 --start 2022-01-01 --end 2026-06-30 --strategy meanrev --params '{"mode":"rsi2"}'
+node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2022-01-01 --end 2026-06-30 --strategy livermore --params '{"entries":"either","confirmBars":2}'
 node lib/interaction/api/cli.js strategy-query --ticker AAPL --limit 5
 node lib/interaction/api/cli.js strategy-query --runId bt_0123456789abcdef
 ```
@@ -393,7 +420,7 @@ VSA 是低频策略：2021-01 至 2026-06 的日线上，AAPL 3 笔、00700 7 �
 
 第二个 tab「交易策略」是回测工作台，默认不加载任何数据，点进 tab 才请求策略列表：
 
-- 左侧菜单由 `/invest/api/strategy/list` 生成，一个策略一个入口（当前为海龟交易法、VSA 量价、趋势跟踪、均值回归）；选中后在右侧同一页面内切换，不跳转。
+- 左侧菜单由 `/invest/api/strategy/list` 生成，一个策略一个入口（当前为海龟交易法、VSA 量价、趋势跟踪、均值回归、利弗莫尔关键点）；选中后在右侧同一页面内切换，不跳转。
 - 回测参数：股票代码、起止日期（默认近 3 年）、初始资金、统计周期（季度 / 半年 / 年度）。
 - 策略参数区由引擎注册表的 `paramSpecs` 动态渲染，每个可调项带 `min`/`max` 约束；「恢复默认」按注册表默认值重绘。参数改动只影响本次回测，不写回配置文件。
 - 「运行回测」调 `GET /invest/api/strategy/run?ticker=...&start=...&end=...&capital=...&strategy=...&period=...&params={...}`；「强制重算」额外带 `force=1`。相同参数与相同行情的结果直接复用（结果显示「复用已有结果」）。

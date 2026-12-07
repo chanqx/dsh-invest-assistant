@@ -20,6 +20,7 @@ const TOP_LEVELS = ['application', 'domain', 'infra', 'interaction']
 // the rank check can express, so it is named by file here.
 const STRATEGY_PURE_MODULES = [
   'indicators.js',
+  'livermore.js',
   'meanrev.js',
   'metrics.js',
   'periods.js',

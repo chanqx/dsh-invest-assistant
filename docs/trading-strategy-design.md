@@ -62,6 +62,7 @@ lib/
 │   ├── indicators.js               TR / ATR(Wilder|SMA) / Donchian（纯函数，无 IO）
 │   ├── turtle.js / vsa.js           海龟、VSA 规则：入场/退出/止损/加仓/仓位
 │   ├── trend.js / meanrev.js       趋势跟踪、均值回归规则
+│   ├── livermore.js                利弗莫尔关键点规则：试探建仓 + 金字塔加码 + 快速止损
 │   ├── volatility.js               波动率目标化（年化波动、目标股数）
 │   ├── simulator.js                撮合、现金账户、费用、权益曲线
 │   ├── metrics.js                  绩效指标（累计/年化/波动/Sharpe/回撤/胜率/盈亏比/暴露度）
@@ -84,7 +85,7 @@ lib/
 现有规则不变：`lib/` 顶层只允许 `application/domain/infra/interaction`，依赖只能向下。策略并入后沿用同一套 RANK，只补两条更细的约束：
 
 - `lib/` 顶层**不新增** `strategy` 目录；策略代码按职责落在四层之内。
-- `lib/domain/strategy/` 的纯计算模块（`indicators`、`turtle`、`vsa`、`trend`、`meanrev`、`volatility`、`simulator`、`metrics`、`periods`、`registry`）只允许 `node:*` 与同目录的纯计算模块（保持纯函数、可单测）。
+- `lib/domain/strategy/` 的纯计算模块（`indicators`、`turtle`、`vsa`、`trend`、`meanrev`、`livermore`、`volatility`、`simulator`、`metrics`、`periods`、`registry`）只允许 `node:*` 与同目录的纯计算模块（保持纯函数、可单测）。
 - `lib/domain/strategy/backtest.js` 是唯一可触达 `lib/infra/` 的模块，且必须导出 `query` / `build` / `forceBuild` 三角色（与现有领域生命周期一致）。
 - 这是**有意的架构收敛**，不是绕过：`tests/architecture-layers.test.js` 同时断言顶层目录白名单、纯模块白名单与生命周期导出。
 
@@ -114,7 +115,7 @@ invest_strategy_run(ticker, startDate, endDate, capital, params, ...)
 config/strategy.json
 scripts/fetch_kline_json.py
 lib/infra/futu/kline.js
-lib/domain/strategy/{indicators,turtle,vsa,trend,meanrev,volatility,simulator,metrics,periods,registry,backtest}.js
+lib/domain/strategy/{indicators,turtle,vsa,trend,meanrev,livermore,volatility,simulator,metrics,periods,registry,backtest}.js
 lib/application/strategy/{params,routes,tools}.js
 lib/interaction/view/backtestMarkdown.js
 docs/trading-strategy-design.md
@@ -399,7 +400,15 @@ volRatio  = volume / 均量(N=volumePeriod)   （相对成交量）
 - 离场三选一由 `exitMode` 决定：`middle`（回到中轨，默认）/ `opposite`（RSI ≥ `rsiExit`）/ `either`；另有 `maxHoldBars` 时间止损（默认 10 根，均值回归若迟迟不回归即视为判断失败）与 `stopAtrMultiple` 灾难止损。
 - 无加仓，`prepare` 预热 `max(bandPeriod, rsiPeriod + 1, trendPeriod, atrPeriod) + 1`。`stddev` 用**总体**标准差（÷N 而非 ÷N−1），与常见布林带实现一致。
 
-### 4.3e 波动率目标化（`volatility.js`，turtle / vsa 可选）
+### 4.3e 利弗莫尔关键点规则（`livermore.js`）
+
+完整设计见 [livermore-strategy-design.md](./livermore-strategy-design.md)。与既有四条规则的差异只在三处：
+
+- **多单位金字塔**：闭包在 `stopLevel` 里累计 `units`（`simulator` 每次买入后必调它一次），首仓 = 满仓规模 × `probeFraction`，第 k 次加码 = 满仓规模 × `addScale^k`，规模严格递减，加码价永远高于上一单位成交价。
+- **入场前就有否决权**：10% 规则落在 `entrySignal` 的最后一关（`stopAtrMultiple × N / close > maxLossPct/100` → 返回 `null`），宁可错过而不放宽止损；`simulator` 不会为「无信号」写 warnings。
+- **出场关键点在信号当根冻结**：`state.exitKeyPoint = priorLow[i]`，之后不再滚动刷新，避免「滚动支撑被抬高」导致次日翻转（VSA 修过的同类缺陷）。
+
+### 4.3f 波动率目标化（`volatility.js`，turtle / vsa / livermore 可选）
 
 - `annualizedVolPct(atr, price) = atr / price × √252 × 100`：用 ATR 作为日波动代理（比收益率标准差更贴近“每根 K 线的正常振幅”）。
 - `volTargetShares`：`杠杆 = 目标波动 ÷ 已实现波动`，`名义 = min(权益 × 杠杆, 权益 × maxPositionPct/100)`，再与现金上限取小、按 lot 向下取整。
@@ -464,7 +473,7 @@ export function listStrategies()   // [{id,name,description,defaults,paramSchema
 export function getStrategy(id)    // {id,name,defaults,validate,create}
 ```
 
-- 已注册 `turtle`、`vsa`、`trend`、`meanrev`；后续网格交易等按同一 `Strategy` 契约追加，门面无需改动。
+- 已注册 `turtle`、`vsa`、`trend`、`meanrev`、`livermore`；后续网格交易等按同一 `Strategy` 契约追加，门面无需改动。
 - 每个注册项字段：`{id, name, description, defaults, normalizeParams, create, paramSpecs}`；`paramSpecs` 同时驱动 Web 参数表单与 `invest_strategy_detail`，因此新增可调项只需加一条 spec。
 - 约束：`lib/domain/strategy/` 的纯计算模块相对 import 只能指向同目录的纯计算模块（`tests/architecture-layers.test.js` 断言），共享的指标与仓位逻辑必须放该目录内（如 `volatility.js`）。
 - `validate(params)` 做范围与互斥校验（`entryPeriod > exitPeriod`、`maxUnits >= 1`、`allowShort` 必须 false 等），错误信息中文。
@@ -729,6 +738,7 @@ export function renderRunList(runs)    // 运行列表
 | `tests/strategy-store.test.js` | 建表幂等、upsert 冲突更新、时间窗查询、run 读写与唯一键 |
 | `tests/strategy-backtest.test.js` | 实验层：fake kline provider + 内存 store；复用/改参/改数据/force 四种路径 |
 | `tests/kline.test.js` | 子进程参数拼装、stdout JSON 解析、错误码映射（stub `runFutuScript`） |
+| `tests/strategy-livermore.test.js` | 关键点几何（不含当根）、收盘强势/量能确认、`confirmBars` 分根确认、10% 规则返回 null、持续/反转两类关键点、试探金字塔规模、两种 `stopMode`、撮合端 2N 止损与多单位平仓 |
 | `tests/strategy-facade.test.js` | 工具参数校验、CLI 分发、Web 路由 200/400、Markdown 渲染结构 |
 | `tests/python/test_fetch_kline_py.py` | 参数校验、分页合并、bar 归一化（纯函数，不 import futu） |
 
@@ -757,6 +767,8 @@ export function renderRunList(runs)    // 运行列表
 实施状态补充（趋势跟踪 / 均值回归 / 波动率目标化，2026-12-05）：新增 `lib/domain/strategy/trend.js`（`mode`：dual_ma / tsmom / both）、`lib/domain/strategy/meanrev.js`（`mode`：bollinger / rsi2 / either，含 `requireUptrend` 趋势过滤与 `maxHoldBars` 时间止损）、`lib/domain/strategy/volatility.js`（`annualizedVolPct` / `volTargetShares`）；turtle 与 vsa 各新增 `volTargetPct`（默认 0 = 关闭）与 turtle 的 `maxPositionPct`。注册表扩到 4 个策略，`tests/strategy-trend-meanrev.test.js` 11 用例绿，`strategy-engine` 17、`strategy-vsa` 13、`strategy-experiment` 5、`strategy-facade` 4、`strategy-tab-ui` 7、`strategy-periods` 7、`architecture-layers` 7 全绿。
 
 实测（同窗口 2021-01-01..2026-06-30，默认参数）：AAPL 上 turtle +102.39%（回撤 8.84%、夏普 1.02、20 笔）、trend/dual_ma −3.08%（10 笔）、trend/tsmom +7.08%（18 笔）、meanrev/bollinger +0.95%（15 笔）、meanrev/rsi2 −8.55%（41 笔）、买入持有 +130.12%；00700 上 turtle +9.02%（23 笔）、trend/dual_ma +5.93%（4 笔）、trend/tsmom −3.29%、meanrev/bollinger +3.28%（11 笔）、meanrev/rsi2 +3.86%（30 笔）、买入持有 −15.59%。四条新路径在两标的上均未跑赢各自的 turtle 基线且夏普多为负——属单一标的、单一窗口的样本噪声（趋势跟踪在 2022 年震荡市被反复止损；均值回归在单边新高里吃不到主升段），不能据此判定策略优劣，需换标的与窗口再验。因此四项默认参数均保持教科书口径，未对样本做拟合。
+
+实施状态补充（利弗莫尔关键点，2026-12-07）：新增 `lib/domain/strategy/livermore.js`（35 个可调参数，设计稿见 [livermore-strategy-design.md](./livermore-strategy-design.md)），`indicators.js` 新增 `priorRange`（前 N 根箱体 `{upper, lower, width, count}`，`count` 供 `consolidationMinBars` 判整固根数）；注册表扩到 5 个策略，`lib/infra/base/config.js` 与 `config/strategy.json` 同步 `livermore` 段。三处硬编码策略清单（`strategy-engine`、`strategy-trend-meanrev`、`strategy-vsa`）与架构测试的纯模块白名单已补 `livermore`。`tests/strategy-livermore.test.js` 15 用例绿；`strategy-*.test.js` + `web-api` + `architecture-layers` 共 103 用例（102 通过、1 跳过）。取向：`stopMode` 最终为 `last_entry` / `first_entry` 两档（原设计的 `per_unit` 在撮合层单一 `stopPrice` 的约束下无法表达），默认 `last_entry` 与海龟同语义。
 
 - 步数预估 35~45 个工具步；按 AGENTS.md 在 30/50 步节点主动汇报。
 

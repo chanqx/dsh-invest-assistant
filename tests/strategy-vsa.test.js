@@ -69,7 +69,7 @@ test('vsa is registered next to turtle with its own parameter specs', () => {
     listStrategies()
       .map((entry) => entry.id)
       .sort(),
-    ['meanrev', 'trend', 'turtle', 'vsa']
+    ['livermore', 'meanrev', 'trend', 'turtle', 'vsa']
   )
   const vsa = getStrategy('vsa')
   assert.equal(vsa.name, 'VSA 量价分析')

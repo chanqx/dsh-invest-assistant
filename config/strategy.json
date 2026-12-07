@@ -123,6 +123,46 @@
         "riskPerUnitPct": 2,
         "maxPositionPct": 100
       }
+    },
+    "livermore": {
+      "enabled": true,
+      "params": {
+        "trendPeriod": 150,
+        "trendSlopeBars": 20,
+        "swingLookback": 20,
+        "consolidationLookback": 20,
+        "consolidationMinBars": 10,
+        "atrPeriod": 20,
+        "atrMethod": "wilder",
+        "entries": "continuation",
+        "entryTrigger": "close",
+        "breakoutAtrMultiple": 0.25,
+        "closeUpperFraction": 0.6,
+        "volumeConfirm": true,
+        "volumePeriod": 20,
+        "volumeMultiple": 1.5,
+        "confirmBars": 1,
+        "requireConsolidation": true,
+        "consolidationMaxAtrMultiple": 3,
+        "reversalLookback": 30,
+        "riskPerUnitPct": 1,
+        "maxPositionPct": 100,
+        "maxUnits": 4,
+        "probeFraction": 0.5,
+        "addOnAtrMultiple": 1,
+        "addScale": 0.6,
+        "stopAtrMultiple": 2,
+        "maxLossPct": 10,
+        "stopMode": "last_entry",
+        "volTargetPct": 0,
+        "exitOnKeyPointBreak": true,
+        "exitBreakLookback": 10,
+        "exitOnTrendBreak": false,
+        "trailingAtrMultiple": 3,
+        "maxHoldBars": 0,
+        "timeStopMinGainAtr": 1,
+        "extensionAtrMultiple": 0
+      }
     }
   }
 }
