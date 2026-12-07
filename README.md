@@ -51,7 +51,7 @@ invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英�
 | --- | --- |
 | `config/metric-catalog.json` | 标准指标目录（编码、中文名、别名、层级、派生公式） |
 | `config/field-mapping.json` | 上游字段 → 标准指标的映射 |
-| `config/keyword-dict.json` | 财报关键字提取的关键词表 |
+| `config/keyword-dict.json` | 财报关键字提取的关键词表；`statementRows`（默认 `false`）控制是否从三大表的报表行里取值 |
 | `config/extraction/<TICKER>.json` | 个股分部规则（分部树、指标映射、PDF 列映射） |
 | `config/eastmoney-statements.json` | 东方财富三大表网关：接口地址、report 名（A股/港股/美股各一套）、中文币种 → ISO、字段码 → 标准 fieldId 映射 |
 | `config/earnings-call.json` | 电话会数据源与 `translate` 参数（`enabled` 默认 **false**、`lang`、`concurrency`、`chunkChars`、`maxRetries`） |
@@ -62,7 +62,7 @@ invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英�
 
 ## 工具
 
-invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set / invest_strategy_list / invest_strategy_detail / invest_strategy_run / invest_strategy_query
+invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set / invest_strategy_list / invest_strategy_detail / invest_strategy_run / invest_strategy_query / invest_strategy_explain
 
 ## 数据与隐私
 
@@ -362,10 +362,14 @@ node lib/interaction/api/cli.js strategy-run --ticker 00700 --start 2022-01-01 -
 node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2022-01-01 --end 2026-06-30 --strategy livermore --params '{"entries":"either","confirmBars":2}'
 node lib/interaction/api/cli.js strategy-query --ticker AAPL --limit 5
 node lib/interaction/api/cli.js strategy-query --runId bt_0123456789abcdef
+# 期望动作偏差分析（buy/add/exit/hold，只给一个观察日，窗口由回看年限反推）
+node lib/interaction/api/cli.js strategy-explain --ticker AAPL --date 2024-06-28 --action buy
+node lib/interaction/api/cli.js strategy-explain --ticker 00700 --date 2024-06-28 --action exit --lookbackYears 3
 ```
 
-- 工具：`invest_strategy_list` / `invest_strategy_detail` / `invest_strategy_run` / `invest_strategy_query`。
-- Web：`GET /invest/api/strategy/list`、`/invest/api/strategy/run?ticker=...&start=...&end=...[&capital][&strategy][&params][&force]`、`/invest/api/strategy/runs?ticker=...|runId=...`；`params` 为 URL 编码的 JSON。
+- 工具：`invest_strategy_list` / `invest_strategy_detail` / `invest_strategy_run` / `invest_strategy_query` / `invest_strategy_explain`（诊断型，见下节「策略诊断」）。
+- CLI：`strategy-list` / `strategy-detail` / `strategy-run` / `strategy-query` / `strategy-explain`，与工具一一对应，输出同一个 JSON 契约。
+- Web：`GET /invest/api/strategy/list`、`/invest/api/strategy/run?ticker=...&start=...&end=...[&capital][&strategy][&params][&force]`、`/invest/api/strategy/runs?ticker=...|runId=...`、`/invest/api/strategy/explain?ticker=...&date=...[&action][&strategy][&params][&capital][&lookbackYears]`；`params` 为 URL 编码的 JSON。
 
 成本与口径：默认资本 1,000,000（币种随标的市场），佣金 3bps、滑点 2bps、A 股卖出印花税 5bps，信号次日开盘成交；止损/加仓按盘中触发价与开盘价孰差成交。指标含总收益、CAGR、年化波动、夏普、最大回撤、卡玛、胜率、盈亏比、仓位暴露、买入持有基准与 alpha。局限：仅日线、仅多头、无分红再投资与融资成本，停牌日按缺失处理；结果用于策略研究，不构成投资建议。
 
@@ -386,6 +390,29 @@ VSA 是低频策略：2021-01 至 2026-06 的日线上，AAPL 3 笔、00700 7 �
 
 结论直说：在这两只标的的五年样本上，四条新路径都没跑赢各自标的的海龟基线，夏普也多为负——趋势跟踪被 2022 年的假突破连续止损，均值回归在一路新高（AAPL）或结构反转（00700）里赚不到大波段。这不是实现有 bug，而是样本内“单一标的 + 单一窗口”的典型噪声：均值回归本就更适合 A 股/红利类震荡标的，趋势跟踪更适合长牛指数。**不要据此认定某个策略更优**，换标的、换窗口、做参数扫描再下结论。
 
+### 策略诊断（为什么没按预期买卖）
+
+`invest_strategy_explain` 回答「指定某一天 + 我期望的动作，每个策略的指标读到什么、够不够阈值，要改什么配置才能让它做到」。时间参数是**单个观察日**，不是区间：程序按回看年限（默认 2 年）自己取历史，只用观察日及之前的 K 线，所以诊断不会泄漏未来价格。
+
+```sh
+# CLI
+node lib/interaction/api/cli.js strategy-explain --ticker AAPL --date 2024-06-28 --action buy
+# Web
+# GET /invest/api/strategy/explain?ticker=AAPL&date=2024-06-28&action=buy
+# 页面：交易策略 tab → 面板右上角切到「动作偏差分析」→ 选观察日与期望动作 → 运行诊断
+```
+
+参数：`ticker`、`date`（`YYYY-MM-DD`）必填，`date` 落在非交易日时自动取之前最近一根；`action` 取 `buy`（买入建仓，默认）/ `add`（加仓）/ `exit`（卖出离场）/ `hold`（持有不动），也接受中文别名「买入/建仓/加仓/卖出/离场/持有/不动」；`strategy` 默认 `turtle`；`params` 为 JSON 对象或 JSON 字符串，覆盖该策略默认参数；`lookbackYears` 是回看年限（默认 2，最小 1），只影响预热与持仓状态是否算得出来；`capital` 同回测。
+
+四段输出：
+
+1. **策略横向对照**：同一根 K 线、同一个期望动作下，每个策略是否满足、通过几个条件、还差哪几条、当日是否持仓。某个策略算不出来时会标注 error 而不是静默跳过。
+2. **各策略关键指标对照**：逐个策略展开——先给观察日的指标快照（收盘、ATR、通道上/下沿、均线、量比等，随策略而异），再按「条件 | 阈值要求 | 当日实际 | 结果 | 差距 | 可调参数」逐条列出它的门槛。`buy`/`hold` 看建仓门，`add` 看加仓门，`exit` 看离场门。
+3. **未执行该动作的原因**：按策略分组，把不符的条件写成一句可读的话，例如「「通道突破」未满足：要求 收盘 > 101.5016，实际 收盘 99.7405（差距 1.7611）」。`hold` 的语义相反——门被触发才算未满足，原因文案变成「「通道突破」已触发：要求 …，实际 …」。
+4. **若要实现该动作，需要修改的配置**：按策略分组，每条给出参数名、当前值、建议值、它对应哪个条件、以及配置位置 `config/strategy.json → strategies.<id>.params.<param>`。建议值是「当天行情下刚好能通过」的临界值，改完应重跑回测确认整体绩效没有变差。没有可调项时（差距来自行情本身，放宽参数也不会在当天触发），会提示切换到当天确实满足期望的其它策略，或说明只能换观察日。
+
+两处口径值得注意：诊断看的是**观察日单根**的门条件，与回测「信号次日开盘成交」一致，所以条件全过但窗口已到末根时不会有成交记录，`notes` 会写明；加仓/离场在空仓时最先卡在「已有持仓」，`notes` 会提示先看「买入建仓」。
+
 ## 交互式页面（财务数据 / 交易策略）
 
 插件自带一个独立的 HTTP 服务提供交互页面，端口由配置固定，不随宿主重启变化：默认 `http://127.0.0.1:18888/invest/ui`。
@@ -400,7 +427,7 @@ VSA 是低频策略：2021-01 至 2026-06 的日线上，AAPL 3 笔、00700 7 �
 路由（需重启 harness 使插件生效）：
 
 - `GET /invest/ui`：交互页面；`GET /invest/api/profile?ticker=...&quarters=...`：读取（或按需构建）公司档案数据。
-- 交易策略相关的四个路由：`GET /invest/api/strategy/list`（策略与参数目录）、`GET /invest/api/strategy/run`（运行或复用一次回测）、`GET /invest/api/strategy/runs`（查询已存回测）、`GET /invest/api/strategy/periods`（按季度/半年/年度重新切片）。
+- 交易策略相关的五个路由：`GET /invest/api/strategy/list`（策略与参数目录）、`GET /invest/api/strategy/run`（运行或复用一次回测）、`GET /invest/api/strategy/runs`（查询已存回测）、`GET /invest/api/strategy/periods`（按季度/半年/年度重新切片）、`GET /invest/api/strategy/explain`（期望动作偏差分析，见「策略诊断」）。
 - 顶部只有三个控件：股票代码、季度数、查询。普通查询只读本地 fin.db，不回写、不触发采集。
 - 四大板块各自有独立的构建入口，互不连带：
   - 收入和利润：季度数（数字输入框 + `−`/`+` 步进，1–64）+「构建档案」+「强制构建」→ `GET /invest/api/income/build?ticker=...&quarters=16&force=0|1`（与 `returns/build` 同一契约：`force=0` 已有数据则跳过，`force=1` 强制重采集）。
@@ -409,6 +436,7 @@ VSA 是低频策略：2021-01 至 2026-06 的日线上，AAPL 3 笔、00700 7 �
   - 自由现金流：季度数 +「构建数据」+「强制构建」→ `GET /invest/api/key-metrics/build?ticker=...&force=0|1`，构建的是关键指标 `ICS_CAPEX`；资本开支卡片优先取 ICS_CAPEX，缺失时回落到三大表的 `CAPEX`。面板分两排：第一排「经营 / 投资 / 融资现金流净额」取**年度（FY）现金流报表**（每个财年一列，同比对比上一财年），第二排「自由现金流 / 资本开支」仍为**季度**口径；两排卡片的「构成」按钮沿用同一分组，第一排按年度列展开，第二排按季度列展开。
   - 构建规则：普通构建先查 fin.db，请求期间已有数据则跳过采集（返回 `skipped:true`）；强制构建不做查询，直接重新采集/重算。
 - 视图区：收入和利润（KPI + 趋势 + 构成）、业务分部（顶级分部卡片 + 分部层级构成）、股东回报、自由现金流。
+- 半年报发行人（只披露中报 + 年报的公司，如多数港股）：收入和利润的期间轴自动改为「半年度 H1 + 年度 FY」交替列（`2026H1, FY2025, 2025H1, FY2024 …`），不再出现「只有 Q2、Q4 全空」的列；中报累计值直接标成 `H1`，与 `FY` 同年并列，同比仍对上年同一期间。识别按数据判定而非按市场，季度披露的公司（含港股季度披露者）不受影响；其余板块（业务分部、股东回报、自由现金流、现金及债务）仍用季度轴。
 - 「构成」表格的时间轴由新到旧（最新期间在最左），趋势折线图仍为由旧到新；点击构成表里的指标行可跳到对应趋势。
 - 构成表每格附同比：金额为相对变化（如 `+7.8%`），比率为百分点变化（如 `-0.65pt`，毛利率/净利率/营业利润率等）。比率在完整季度序列上派生，保证最早一列也能取到去年同期。
 - 父指标在报表里没有直接数值时，用子指标之和补全（如 `营业费用 = 销售 + 管理 + 研发`、`流动资产合计 = 各明细之和`），层级金额与占比因此保持自洽。
@@ -426,6 +454,7 @@ VSA 是低频策略：2021-01 至 2026-06 的日线上，AAPL 3 笔、00700 7 �
 - 「运行回测」调 `GET /invest/api/strategy/run?ticker=...&start=...&end=...&capital=...&strategy=...&period=...&params={...}`；「强制重算」额外带 `force=1`。相同参数与相同行情的结果直接复用（结果显示「复用已有结果」）。
 - 结果区三段：指标卡（总收益、年化、最大回撤、夏普、风险暴露、胜率、交易笔数、盈亏比、买入持有、期末权益）；分周期表现（周期 / 起止 / 收益 / 最大回撤 / 风险暴露 / 夏普 / 交易笔数 / 胜率 / 期末权益 + 合计行）；交易明细（逐笔开平仓与离场原因）。
 - 分周期表的统计周期可随时切换，切换只调 `GET /invest/api/strategy/periods?runId=...&period=half|year` 对已存结果重新切片，**不重跑模拟**。
+- 面板右上角有「回测 / 动作偏差分析」切换：诊断模式只问「观察日 + 期望动作 + 回看年限」，起止日期与统计周期收起，出现「运行诊断」按钮；结果区展示策略横向对照、各策略关键指标与阈值对照、未执行的原因、需要改的配置四段。两种模式共用代码/资金与参数网格，不复制第二个表单。
 - 首次拉取某标的日线需要本地 futu OpenD 可用；未连通时结果区直接显示服务端返回的原因（如 K 线数量不足、OpenD 未连接），不会静默失败。
 
 ### 界面截图

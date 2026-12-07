@@ -35,7 +35,7 @@ function strategyScope() {
   const html = renderInteractivePage(null, 't')
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
   const main = `${scripts[scripts.length - 1]}
-;globalThis.__T={ST,stSelect,stRenderParams,stCollectParams,stRenderMenu,stShowTab,stPath,stSetPath,stPeriodTable,stMetricCards};`
+;globalThis.__T={ST,stSelect,stRenderParams,stCollectParams,stRenderMenu,stShowTab,stPath,stSetPath,stPeriodTable,stMetricCards,stShowMode,stExplainPanels,stExplainStrategyTable};`
 
   const noop = () => {}
   const elements = new Map()
@@ -209,3 +209,121 @@ test('metric cards cover the requested return, drawdown, exposure and Sharpe fig
   }
   assert.match(html, /\+10\.00%/)
 })
+
+test('the strategy panel switches between 回测 and 动作偏差分析 without a second form', () => {
+  const { T, elements } = strategyScope()
+  T.stShowMode('explain')
+  assert.equal(T.ST.mode, 'explain')
+  assert.equal(elements.get('stExplainFields').hidden, false)
+  assert.equal(elements.get('stPeriodField').hidden, true)
+  // 诊断只看单个观察日：起止日期换成 #stDate。
+  assert.equal(elements.get('stStartField').hidden, true)
+  assert.equal(elements.get('stEndField').hidden, true)
+  assert.equal(elements.get('stDateField').hidden, false)
+  assert.equal(elements.get('stRunBtn').hidden, true)
+  assert.equal(elements.get('stForceBtn').hidden, true)
+  assert.equal(elements.get('stExplainBtn').hidden, false)
+  assert.equal(elements.get('stPanelTitle').textContent, '诊断参数')
+  // 切回回测模式时表单原样回来（同一块参数区，不复制第二个表单）。
+  T.stShowMode('backtest')
+  assert.equal(elements.get('stExplainFields').hidden, true)
+  assert.equal(elements.get('stPeriodField').hidden, false)
+  assert.equal(elements.get('stStartField').hidden, false)
+  assert.equal(elements.get('stEndField').hidden, false)
+  assert.equal(elements.get('stDateField').hidden, true)
+  assert.equal(elements.get('stRunBtn').hidden, false)
+  assert.equal(elements.get('stExplainBtn').hidden, true)
+})
+
+test('the explain view renders the four comparison stages', () => {
+  const { T } = strategyScope()
+  const payload = {
+    ticker: 'AAPL',
+    action: { id: 'buy', label: '买入建仓' },
+    strategy: { id: 'turtle', name: '海龟交易法' },
+    window: { start: '2022-06-28', end: '2024-06-28', refDate: '2024-06-28', lookbackYears: 2, barCount: 500 },
+    verdict: {
+      satisfied: false,
+      summary: '在 2024-06-28，海龟交易法 不满足「买入建仓」：2/3 个条件通过。',
+      passed: 2,
+      total: 3
+    },
+    strategies: [
+      {
+        id: 'turtle',
+        name: '海龟交易法',
+        target: true,
+        satisfied: false,
+        passed: 2,
+        total: 3,
+        holding: false,
+        indicators: [{ label: '收盘价', value: '100.19', note: '2024-06-28' }],
+        conditions: [
+          { label: '通道突破', required: '收盘 > 101.50', actual: '收盘 100.19', satisfied: false, gap: 1.32, params: ['入场周期'] },
+          { label: '量能确认', required: '量比 ≥ 1.0', actual: '量比 1.24', satisfied: true, gap: null, params: ['量能倍数'] }
+        ],
+        reasons: ['「通道突破」未满足：要求 收盘 > 101.5027，实际 收盘 100.1871（差距 1.3156）'],
+        suggestions: [{ param: 'entryPeriod', label: '入场周期', current: 20, suggested: 15, why: '缩短回看窗口', condition: '通道突破', path: 'config/strategy.json → strategies.turtle.params.entryPeriod' }],
+        notes: []
+      },
+      {
+        id: 'vsa',
+        name: 'VSA 量价分析',
+        target: false,
+        satisfied: true,
+        passed: 10,
+        total: 10,
+        holding: true,
+        indicators: [{ label: '收盘价', value: '100.19' }],
+        conditions: [{ label: '处在上行趋势', required: '收盘 > 均线', actual: '收盘 100.19 / 均线 99.10', satisfied: true, gap: null, params: [] }],
+        reasons: [],
+        suggestions: [],
+        notes: []
+      }
+    ],
+    reasons: ['「通道突破」未满足：要求 收盘 > 101.5027，实际 收盘 100.1871（差距 1.3156）'],
+    suggestions: [{ param: 'entryPeriod', label: '入场周期', current: 20, suggested: 15, why: '缩短回看窗口', condition: '通道突破', path: 'config/strategy.json → strategies.turtle.params.entryPeriod' }],
+    notes: ['未通过的条件都受当日行情限制'],
+    warnings: []
+  }
+  const html = T.stExplainPanels(payload)
+  assert.match(html, /一、策略横向对照/)
+  assert.match(html, /二、关键指标与阈值对照/)
+  assert.match(html, /未执行该动作的原因/)
+  assert.match(html, /若要实现该动作，需要修改的配置/)
+  // 结论条按结果染色：未满足是 bad。
+  assert.match(html, /explain-verdict bad/)
+  // 横向对照与条件表都用 hit/miss 行底色，便于扫读。
+  assert.match(html, /<tr class="miss">/)
+  assert.match(html, /<tr class="hit">/)
+  // 每个策略各自展开一段「指标快照 + 阈值表」。
+  assert.match(html, /海龟交易法/)
+  assert.match(html, /VSA 量价分析/)
+  assert.match(html, /2\/3/)
+  assert.match(html, /入场周期/)
+  assert.match(html, /entryPeriod/)
+  // 参考日回到结论文案里，用户能确认诊断的是哪一根。
+  assert.match(html, /2024-06-28/)
+})
+
+test('a satisfied explain keeps the tables and drops the suggestion block', () => {
+  const { T } = strategyScope()
+  const html = T.stExplainPanels({
+    ticker: 'AAPL',
+    action: { id: 'buy', label: '买入建仓' },
+    strategy: { id: 'turtle', name: '海龟交易法' },
+    window: { start: '2022-06-28', end: '2024-06-28', refDate: '2024-06-28', lookbackYears: 2, barCount: 500 },
+    verdict: { satisfied: true, summary: '在 2024-06-28，海龟交易法 已满足「买入建仓」的全部条件。', passed: 3, total: 3 },
+    strategies: [
+      { id: 'turtle', name: '海龟交易法', target: true, satisfied: true, passed: 3, total: 3, holding: false, indicators: [], conditions: [], reasons: [], suggestions: [], notes: [] }
+    ],
+    reasons: [],
+    suggestions: [],
+    notes: [],
+    warnings: []
+  })
+  assert.match(html, /explain-verdict ok/)
+  assert.match(html, /一、策略横向对照/)
+  assert.doesNotMatch(html, /若要实现该动作，需要修改的配置/)
+})
+

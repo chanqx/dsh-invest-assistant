@@ -4,6 +4,7 @@
     "SHARE_BUYBACK",
     "DIVIDENDS_PAID"
   ],
+  "statementRows": false,
   "keywords": [
     {
       "code": "DIVIDENDS_PAID",

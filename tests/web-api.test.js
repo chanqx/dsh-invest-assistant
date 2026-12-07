@@ -14,6 +14,7 @@ test('webApi: registers health, profile and ui routes', () => {
     '/invest/api/profile',
     '/invest/api/returns/build',
     '/invest/api/segments/build',
+    '/invest/api/strategy/explain',
     '/invest/api/strategy/list',
     '/invest/api/strategy/periods',
     '/invest/api/strategy/run',
@@ -114,4 +115,9 @@ test('webApi: missing ticker returns 400', async () => {
   assert.equal(res.status, 400)
   const body = await res.json()
   assert.equal(body.ok, false)
+  // 策略诊断同样先校验 ticker，避免把无标的请求送进 OpenD。
+  const explain = await routes.get('/invest/api/strategy/explain').resource(new Request('http://x/invest/api/strategy/explain'))
+  assert.equal(explain.status, 400)
+  assert.equal((await explain.json()).error, 'ticker is required')
 })
+

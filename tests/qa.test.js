@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { loadConfig } from '../lib/infra/base/config.js'
-import { filingQa, extractKeywords } from '../lib/domain/filingQa/service.js'
+import { filingQa, extractKeywords, readTextLines } from '../lib/domain/filingQa/service.js'
 
 test('extractKeywords expands buyback and dividend synonyms', () => {
   const words = extractKeywords('腾讯 2025 财年回购了多少股份？')
@@ -35,4 +35,24 @@ test('filing QA finds and cites snippets from a local HTML filing', async () => 
   assert.equal(result.found, true)
   assert.ok(result.citations.includes('C1'))
   assert.ok(result.snippets[0].text.includes('buyback') || result.snippets[0].text.includes('回购'))
+})
+
+test('two filings under a deep workspace path keep their own text cache', async () => {
+  // The cache key used to be a truncated encoding of the path, so every filing
+  // below a deep workspace collapsed onto one entry and the second document was
+  // read as a copy of the first.
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-'))
+  const deep = path.join(home, 'a-very-long-workspace-directory-name-for-the-cache-key', 'another-level')
+  const config = loadConfig({ home: deep })
+  const dir = path.join(config.paths.reports, 'BABA')
+  fs.mkdirSync(dir, { recursive: true })
+  const first = path.join(dir, 'BABA_2026-05-13_6-K.html')
+  const second = path.join(dir, 'BABA_2026-08-20_6-K.html')
+  fs.writeFileSync(first, '<html><body><p>capital expenditures were RMB26,887 million</p></body></html>')
+  fs.writeFileSync(second, '<html><body><p>capital expenditures were RMB67,678 million</p></body></html>')
+  const a = await readTextLines(config, first)
+  const b = await readTextLines(config, second)
+  assert.ok(a.join(' ').includes('26,887'))
+  assert.ok(b.join(' ').includes('67,678'))
+  assert.ok(!b.join(' ').includes('26,887'))
 })

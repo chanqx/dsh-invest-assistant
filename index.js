@@ -34,6 +34,7 @@ import {
   summary as userConfigSummary
 } from './lib/interaction/config/userConfig.js'
 import { STRATEGY_TOOL_SPECS } from './lib/application/strategy/tools.js'
+import { renderExplain as renderStrategyExplain } from './lib/interaction/view/backtestExplainMarkdown.js'
 import {
   renderCatalog as renderStrategyCatalog,
   renderQuery as renderStrategyQuery,
@@ -642,6 +643,7 @@ function renderStrategyPayload(toolName, payload) {
   if (toolName === 'invest_strategy_list') return renderStrategyCatalog(payload)
   if (toolName === 'invest_strategy_detail') return renderStrategyCatalog({ strategies: [payload.strategy] })
   if (toolName === 'invest_strategy_run') return renderStrategyRun(payload.run)
+  if (toolName === 'invest_strategy_explain') return renderStrategyExplain(payload)
   return renderStrategyQuery(payload)
 }
 

@@ -155,3 +155,113 @@ test('a line with no period wording borrows the report end date, never the filin
   assert.deepEqual(usd.map((row) => row.fiscal_period), ['2026Q3'])
   assert.ok(!result.rows.some((row) => row.fiscal_period === '2026Q4'))
 })
+
+test('a sentence wrapped across lines still yields its capex figure', async () => {
+  // Filings hard-wrap prose, so the keyword and its amount routinely land on
+  // different lines. Scanning line by line misses the disclosure and falls back
+  // to the free-cash-flow table, whose first column is the prior year.
+  const config = workspace()
+  const dir = path.join(config.paths.reports, 'BABA')
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(
+    path.join(dir, 'BABA_2025-08-29_6-K.html'),
+    '<html><body><p>During the quarter ended June 30, 2025, net cash provided by investing activities of RMB18,328 million. These cash inflows were partly offset by capital</p>' +
+      '<p>expenditures of RMB38,676 million and cash outflow of RMB8,429 million.</p>' +
+      '<p>Less: Purchase of property and equipment | | | (11,939) | | | | (38,629) | | | | (5,392) |</p></body></html>'
+  )
+  const result = await build(config, 'BABA', { codes: ['ICS_CAPEX'], download: false })
+  const cny = result.rows.find((row) => row.fiscal_period === '2025Q2' && row.currency === 'CNY')
+  assert.ok(cny)
+  assert.equal(cny.value, 38676)
+})
+
+test('a total quoted before the capex figure is not stored as the capex', async () => {
+  // 'net cash used in investing activities of RMB19,831 million ... primarily
+  // reflected capital expenditures of RMB50,477 million': the sentence names two
+  // amounts and only the second one belongs to the metric.
+  const config = workspace()
+  writeFiling(
+    config,
+    'BABA',
+    'BABA_2026-11-19_6-K.html',
+    'During the quarter ended September 30, 2026, net cash used in investing activities of RMB19,831 million (US$2,958 million) primarily reflected capital expenditures of RMB50,477 million (US$7,529 million).'
+  )
+  const result = await build(config, 'BABA', { codes: ['ICS_CAPEX'], download: false })
+  const cny = result.rows.find((row) => row.fiscal_period === '2026Q3' && row.currency === 'CNY')
+  assert.ok(cny)
+  assert.equal(cny.value, 50477)
+})
+
+test('only the reporting currency is persisted when a filing quotes a translation', async () => {
+  // The store key carries no currency, so keeping both rows would let the US$
+  // translation overwrite the RMB figure the statements are kept in.
+  const config = workspace()
+  writeFiling(
+    config,
+    'BABA',
+    'BABA_2026-08-20_6-K.html',
+    'During the quarter ended June 30, 2026, capital expenditures were RMB67,678 million (US$9,975 million).'
+  )
+  const store = createStore(config)
+  store.upsertCompany({
+    ticker: 'BABA',
+    market: 'US',
+    name: 'Alibaba Group Holding Limited',
+    currency: 'CNY',
+    fy_end_month: 3
+  })
+  const result = await build(config, 'BABA', { codes: ['ICS_CAPEX'], download: false, store })
+  const rows = store.listMetricValues('BABA', { source: 'KEYWORD', metricCodes: ['ICS_CAPEX'] })
+  assert.deepEqual(
+    rows.map((row) => row.fiscal_period + ':' + row.value + ':' + row.currency),
+    ['2026Q2:67678:CNY']
+  )
+  assert.ok(result.rows.length > 0)
+  await closeStore(store)
+})
+
+test('a full-year capex total is not filed as a single quarter', async () => {
+  // 'In the year ended March 31, 2024 and 2025, our capital expenditures
+  // totaled RMB32,087 million and RMB85,972 million' states annual totals;
+  // reading them as single quarters puts the wrong figure in the year's column.
+  const config = workspace()
+  writeFiling(
+    config,
+    'BABA',
+    'BABA_2025-05-15_6-K.html',
+    'In the year ended March 31, 2024 and 2025, our capital expenditures totaled RMB32,087 million and RMB85,972 million, respectively.'
+  )
+  const result = await build(config, 'BABA', { codes: ['ICS_CAPEX'], download: false })
+  assert.ok(!result.rows.some((row) => row.fiscal_period === '2024Q1' || row.fiscal_period === '2025Q1'))
+})
+
+test('statement rows are not read unless the configuration enables them', async () => {
+  // A statement row names the metric but not which column belongs to the reported
+  // quarter: Alphabet prints the current period last ('2025 | 2026'), Microsoft
+  // prints it first ('Three Months Ended March 31, | 2024 | 2023'). Reading a fixed
+  // column therefore stores the comparative period as the reported one, so the
+  // branch is off by default and only wording that names the metric beside its
+  // figure is trusted.
+  const statement = (config) => {
+    const dir = path.join(config.paths.reports, 'MSFT')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(
+      path.join(dir, 'MSFT_2024-04-25_10-Q.html'),
+      '<html><body><p>Three Months Ended March 31, 2024 | | | 2023 |</p>' +
+        '<p>Additions to property and equipment | | | ( 10,952) | | | | ( 6,607) | | | | ( 30,604) | | | | ( 19,164) |</p></body></html>'
+    )
+  }
+  const config = workspace()
+  statement(config)
+  const off = await build(config, 'MSFT', { codes: ['ICS_CAPEX'], download: false })
+  assert.deepEqual(off.rows, [])
+  assert.ok(off.warnings.some((warning) => warning.includes('ICS_CAPEX')))
+
+  const enabled = workspace()
+  enabled.keywordDict.statementRows = true
+  statement(enabled)
+  const on = await build(enabled, 'MSFT', { codes: ['ICS_CAPEX'], download: false })
+  assert.equal(on.rows.length, 1)
+})
+
+

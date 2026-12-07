@@ -16,6 +16,7 @@ import { STRATEGY_CLI_COMMANDS } from '../lib/interaction/api/cli.js'
 let root
 let config
 let bars
+let longBars
 let store
 
 /** @param {Date} date */
@@ -23,10 +24,10 @@ function iso(date) {
   return date.toISOString().slice(0, 10)
 }
 
-/** @param {number} count */
-function makeBars(count) {
+/** @param {number} count @param {number} [since] */
+function makeBars(count, since = Date.UTC(2023, 0, 2)) {
   const out = []
-  const cursor = new Date(Date.UTC(2023, 0, 2))
+  const cursor = new Date(since)
   while (out.length < count) {
     const day = cursor.getUTCDay()
     if (day !== 0 && day !== 6) {
@@ -70,8 +71,12 @@ before(() => {
     }
   }
   bars = makeBars(40)
+  // The explain diagnosis derives its own window from the reference date, so it
+  // needs a symbol with years of history behind it rather than the 40-bar fixture.
+  longBars = makeBars(560, Date.UTC(2021, 0, 4))
   store = createStore(config)
   store.upsertKlines('AAPL', 'US', 'K_DAY', 'QFQ', bars)
+  store.upsertKlines('MSFT', 'US', 'K_DAY', 'QFQ', longBars)
 })
 
 after(() => {
@@ -97,13 +102,22 @@ test('argument assembly validates the run and query contracts', () => {
   assert.equal(assembleQueryArgs({ ticker: 'AAPL', limit: '500' }).limit, 200)
 })
 
-test('tool and CLI catalogs expose the same four operations', () => {
+test('tool catalog covers every CLI operation, plus the explain tool', () => {
   assert.deepEqual(
     STRATEGY_TOOL_SPECS.map((spec) => spec.name).sort(),
-    ['invest_strategy_detail', 'invest_strategy_list', 'invest_strategy_query', 'invest_strategy_run']
+    [
+      'invest_strategy_detail',
+      'invest_strategy_explain',
+      'invest_strategy_list',
+      'invest_strategy_query',
+      'invest_strategy_run'
+    ]
   )
+  // CLI now mirrors the explain tool too: the page button and the command share
+  // one facade, so a missing command would be a silent capability gap.
   assert.deepEqual(Object.keys(STRATEGY_CLI_COMMANDS).sort(), [
     'strategy-detail',
+    'strategy-explain',
     'strategy-list',
     'strategy-query',
     'strategy-run'
@@ -134,6 +148,30 @@ test('routes run, reuse and query through the experiment layer', async () => {
   const byId = await queryStrategies(config, { runId: first.run.runId })
   assert.equal(byId.runs[0].runId, first.run.runId)
   assert.ok(Array.isArray(byId.runs[0].trades.fills))
+})
+
+test('the CLI explain command mirrors the tool facade', async () => {
+  // The command takes a single reference date; the window is derived, not asked for.
+  const refDate = longBars[530].date
+  const payload = await STRATEGY_CLI_COMMANDS['strategy-explain'].run(
+    { ticker: 'MSFT', date: refDate, action: 'buy', lookbackYears: '2' },
+    config
+  )
+  assert.equal(payload.code, 0)
+  assert.equal(payload.value.ok, true)
+  assert.equal(payload.value.action.id, 'buy')
+  assert.equal(payload.value.window.refDate, refDate)
+  assert.equal(payload.value.window.lookbackYears, 2)
+  assert.ok(payload.value.window.barCount > 1)
+  assert.ok(Array.isArray(payload.value.conditions))
+  assert.ok(payload.value.strategies.length >= 2)
+  for (const row of payload.value.strategies) {
+    assert.equal(typeof row.satisfied, 'boolean')
+    assert.ok(row.conditions.length >= 1, row.id + ' exposes its thresholds')
+  }
+  // Every CLI spec carries the usage line the help text prints.
+  assert.match(STRATEGY_CLI_COMMANDS['strategy-explain'].usage, /strategy-explain --ticker \S+ --date \d{4}-\d{2}-\d{2}/)
+  assert.match(STRATEGY_CLI_COMMANDS['strategy-explain'].usage, /--action buy\|add\|exit\|hold/)
 })
 
 test('routes accept JSON-string params and reject missing tickers', async () => {
