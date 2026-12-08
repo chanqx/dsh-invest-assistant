@@ -16,6 +16,7 @@ Final stdout line is always a single JSON object.
 import argparse
 import contextlib
 import json
+import math
 import os
 import re
 import socket
@@ -127,6 +128,11 @@ def _plain(value):
     if isinstance(value, int):
         return int(value)
     if isinstance(value, float):
+        # Futu emits NaN for absent dates / floors. NaN is not valid JSON, so a
+        # single missing pay_date would otherwise make the whole document
+        # unreadable to the Node side. Map non-finite numbers to null.
+        if math.isnan(value) or math.isinf(value):
+            return None
         return float(value)
     if hasattr(value, "item"):  # numpy scalar
         try:

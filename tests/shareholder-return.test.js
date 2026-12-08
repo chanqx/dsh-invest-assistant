@@ -257,3 +257,12 @@ test('shareholderReturn: action dates normalize from slash and dash formats', ()
   assert.equal(normalizeActionDate('2025-6-3'), '2025-06-03T00:00:00Z')
   assert.equal(normalizeActionDate(''), null)
 })
+
+test('shareholderReturn: A-share "10派X元" announcements are per TEN shares, not per share', () => {
+  // A-share filings drop 每 and 股: the leading 10 is the share count. Reading
+  // the bare amount would inflate the payout tenfold.
+  assert.deepEqual(parseDividendPerShare('10派280.24元（含税）'), { perShare: 28.024, currency: 'CNY' })
+  assert.deepEqual(parseDividendPerShare('10派23.882元（含税）'), { perShare: 2.3882, currency: 'CNY' })
+  // The explicit form keeps winning when both appear.
+  assert.deepEqual(parseDividendPerShare('每 10 股派 2.5 港元'), { perShare: 0.25, currency: 'HKD' })
+})

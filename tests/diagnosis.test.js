@@ -400,6 +400,58 @@ test('diagnosis: views render a completed run and a paused run', async () => {
   assert.match(reportText, /测试免责声明/)
 })
 
+test('diagnosis: a role that declares dimensions gets a scorecard contract and table', async () => {
+  const config = testConfig()
+  const company = resolveRoles(config).find((role) => role.id === 'company')
+  assert.ok(company, 'expected the company assessor in the shipped roster')
+  assert.deepEqual(company.dimensions.map((item) => item.id), ['business', 'management', 'price'])
+  // The system prompt names every declared dimension and asks for one score each.
+  const system = systemPrompt(company)
+  assert.match(system, /维度打分要求/)
+  assert.match(system, /business/)
+  // A plain role must not inherit the scorecard contract.
+  const plainSystem = systemPrompt({ id: 'x', name: '测试', focus: '财务', persona: '你是一名测试。' })
+  assert.doesNotMatch(plainSystem, /维度打分要求/)
+  const companyPrompt = firstRoundPrompt({ ticker: 'BABA', market: 'US' }, '证据', [], company)
+  assert.match(companyPrompt, /"dimensions"/)
+  assert.match(companyPrompt, /business（生意模式）/)
+  const plainPrompt = firstRoundPrompt({ ticker: 'BABA', market: 'US' }, '证据', [], { id: 'x', name: 'X' })
+  assert.doesNotMatch(plainPrompt, /"dimensions"/)
+  // Scores are clamped and keyed by the declared dimension id.
+  const verdict = normalizeVerdict(
+    {
+      action: 'hold',
+      confidence: 60,
+      thesis: '生意好但价格贵',
+      dimensions: [
+        { dimension: 'Business', score: 140, summary: '护城河稳固' },
+        { dimension: 'price', score: -5, summary: '估值偏高' }
+      ]
+    },
+    { agentId: 'company', name: '公司评估专家' }
+  )
+  assert.deepEqual(verdict.dimensions.map((item) => [item.dimension, item.score]), [['business', 100], ['price', 0]])
+  // The scorecard renders as its own table, labelled from the declared roster.
+  const text = renderDiagnosis({
+    ticker: 'BABA',
+    market: 'US',
+    sessionId: 'dx_stub',
+    steps: 9,
+    maxSteps: 50,
+    rounds: 1,
+    maxRounds: 3,
+    roles: [{ id: 'company', name: '公司评估专家', focus: '三维', dimensions: company.dimensions }],
+    verdicts: [{ ...verdict, agentId: 'company', name: '公司评估专家', action: 'hold', confidence: 60, thesis: '生意好但价格贵' }],
+    conflicts: [],
+    consensus: null,
+    transcript: [],
+    failures: [],
+    warnings: []
+  })
+  assert.match(text, /公司评估打分/)
+  assert.match(text, /\| 公司评估专家 \| 生意模式 \| 100 \| 护城河稳固 \|/)
+})
+
 test('diagnosis: the host executor degrades when the service is missing', async () => {
   const { createHostSubagentExecutor } = await import('../lib/application/diagnosis/executors/hostSubagent.js')
   const noService = createHostSubagentExecutor({ subagents: null, parent: { id: 'p' } })

@@ -17,6 +17,13 @@ const fieldMapping = {
       income: { REVENUE: [8002], GROSS_PROFIT: [8004], NET_INCOME: [8037], COST_OF_REVENUE: [] },
       balance: { TOTAL_ASSETS: [8001] },
       cashflow: { OPERATING_CF: [8015], CAPEX: [8046] }
+    },
+    cn: {
+      financial_type: 12,
+      cumulative: true,
+      income: { REVENUE: [4001], NET_INCOME: [4045] },
+      balance: { TOTAL_ASSETS: [4001] },
+      cashflow: { OPERATING_CF: [4001], CAPEX: [4071] }
     }
   }
 }
@@ -254,4 +261,25 @@ test('a thin HK report echoing the section total as "other" drops the placeholde
   )
   assert.equal(out.rows.find((r) => r.fiscal_period === '2025Q1' && r.metric_code === 'OPERATING_CF').value, 100)
   assert.ok(out.warnings.some((w) => w.includes('placeholder')))
+})
+
+test('exchange-level market codes (SH/SZ/BJ) resolve to the CN field mapping', () => {
+  // The futu sidecar names the listing venue (SH), while field mappings and the
+  // store are keyed by region (cn). A CN ticker must not lose its mapping just
+  // because the provider reported the exchange instead of the region.
+  for (const market of ['SH', 'SZ', 'BJ', 'sh']) {
+    const data = statements(market, [report('2025/FY', '2025-12-31', 7, { 4001: 900, 4045: 300 })])
+    data.currency = 'CNY'
+    const out = mapStatements(data, { fieldMapping, market })
+    assert.equal(out.market, 'CN')
+    assert.equal(out.rows.find((r) => r.fiscal_period === 'FY2025' && r.metric_code === 'REVENUE').value, 900)
+  }
+})
+
+test('an A-share statements document without an explicit option market still maps', () => {
+  const data = statements('SH', [report('2025/FY', '2025-12-31', 7, { 4001: 900, 4045: 300 })])
+  data.currency = 'CNY'
+  const out = mapStatements(data, { fieldMapping })
+  assert.equal(out.market, 'CN')
+  assert.equal(out.rows.find((r) => r.fiscal_period === 'FY2025' && r.metric_code === 'NET_INCOME').value, 300)
 })

@@ -622,7 +622,8 @@ export function apply(ctx, config) {
     defineTool({
       name: 'invest_diagnose',
       description:
-        '个股诊断（多 agent 投资委员会）：协调者组织基本面/技术/行业/投资大师顾问团分别给出交易建议，冲突时多轮讨论；' +
+        '个股诊断（多 agent 投资委员会）：协调者组织基本面/技术/行业/公司评估/投资大师顾问团分别给出交易建议，' +
+        '公司评估专家按生意模式、管理层、价格三维打分，冲突时多轮讨论；' +
         '默认 50 步上限，超限暂停并返回进展，用户可用同一 sessionId + continue 续跑。输入裸代码如 BABA / 00700 / 600519。',
       parameters: {
         ticker: { type: 'string', description: 'Bare ticker, e.g. BABA / 00700 / 600519' },

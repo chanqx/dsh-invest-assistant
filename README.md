@@ -43,7 +43,7 @@ invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断
 - **财报问答**：本地财报文件检索 + 可选 LLM 合成。
 - **财报下载**：SEC EDGAR、披露易、巨潮，直连官方渠道。
 - **交易策略回测**：以 futu OpenD 日线回放策略（海龟交易法、VSA 量价、趋势跟踪/TSMOM、布林带与 RSI-2 均值回归、利弗莫尔关键点），参数全部可配；结果落库、按参数与数据哈希复用。见下文「交易策略回测」。
-- **个股诊断（多 agent 委员会）**：协调者只编排不下结论，基本面 / 技术面 / 行业专家 + 五位投资大师各自独立给交易建议；观点冲突时自动开多轮讨论，50 步预算到顶即暂停并输出进展报告，由用户决定是否续跑。见下文「个股诊断（多 agent 委员会）」。
+- **个股诊断（多 agent 委员会）**：协调者只编排不下结论，基本面 / 技术面 / 行业专家 / 公司评估专家 + 五位投资大师各自独立给交易建议；观点冲突时自动开多轮讨论，50 步预算到顶即暂停并输出进展报告，由用户决定是否续跑。见下文「个股诊断（多 agent 委员会）」。
 
 ## 配置
 
@@ -58,7 +58,7 @@ invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断
 | `config/eastmoney-statements.json` | 东方财富三大表网关：接口地址、report 名（A股/港股/美股各一套）、中文币种 → ISO、字段码 → 标准 fieldId 映射 |
 | `config/earnings-call.json` | 电话会数据源与 `translate` 参数（`enabled` 默认 **false**、`lang`、`concurrency`、`chunkChars`、`maxRetries`） |
 | `config/strategy.json` | 交易策略：K 线取数（`ktype`/`autype`/分页/缓存天数）、回测成本（佣金、滑点、印花税、无风险利率、每手股数）、海龟参数默认值 |
-| `config/diagnosis.json` | 个股诊断：步数预算（`maxSteps` 默认 50）、讨论轮次、执行器（`auto`/`host`/`inline`）、证据包范围、冲突判定阈值、8 个角色的 persona |
+| `config/diagnosis.json` | 个股诊断：步数预算（`maxSteps` 默认 50）、讨论轮次、执行器（`auto`/`host`/`inline`）、证据包范围、冲突判定阈值、9 个角色的 persona（公司评估专家另带维度定义） |
 | `config/web.json` | Web 服务监听地址与端口 |
 
 用户覆盖可用 `invest_config_get` / `invest_config_set`（一期支持 `segment-extraction`），或直接写入 `<workspace>/config/` 下的同名文件。`invest_sql` 的允许策略不占配置文件。
@@ -436,6 +436,7 @@ invest_diagnose { "ticker": "BABA", "maxSteps": 20, "maxRounds": 0 }   # 只跑�
 | `fundamental` | 基本面分析师 | 财务数据（三大表、分部、关键业务指标） |
 | `technical` | 技术分析师 | 交易策略与量价（回测、指标、观察日门条件） |
 | `industry` | 行业专家 | 行业格局、TAM、竞争位置 |
+| `company` | 公司评估专家 | 生意模式、管理层、价格（三维打分） |
 | `buffett` | 沃伦·巴菲特 | 护城河与长期价值 |
 | `marks` | 霍华德·马克斯 | 周期位置与风险 |
 | `oneil` | 威廉·欧奈尔 | CANSLIM 与相对强度 |
@@ -443,6 +444,10 @@ invest_diagnose { "ticker": "BABA", "maxSteps": 20, "maxRounds": 0 }   # 只跑�
 | `greenblatt` | 乔尔·格林布拉特 | 神奇公式与估值 |
 
 角色表来自 `config/diagnosis.json` 的 `roles`，可用 `invest_diagnose_roles` 查看生效值；`roles` 参数只启用指定角色，`exclude` 排除指定角色，两者都按 id 匹配。
+
+角色可以声明 `dimensions`（维度 id / 名称 / 提示）。声明了维度的角色（目前是 `company`）除了给交易建议，还要逐维打 0-100 分，报告在「各成员观点」下方多出一张「公司评估打分」表（成员 / 维度 / 分数 / 要点）；没声明维度的角色保持原来的单一结论形态。
+
+`company` 的「价格」维度口径：先看公司 3~5 年的**净利润与自由现金流**增长（不是过去 3~5 年的股价涨幅），据此外推未来 10 年 FCF/净利润增速（含大环境与行业竞争，分乐观/中性/悲观），再用当前市值与该增速折现后的价值对比机会成本，判断是不是好价格。
 
 ### 协调者与执行者
 

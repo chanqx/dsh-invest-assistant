@@ -95,6 +95,37 @@ def _probe_opend(host, port, timeout=3.0):
         return False
 
 
+def _ensure_home_writable():
+    """The futu SDK writes logs to $HOME/.com.futunn.FutuOpenD/Log at import.
+
+    A sandboxed or read-only HOME makes ``import futu`` die with PermissionError,
+    so fall back to a private temp HOME instead of losing the whole fetch.
+    """
+    home = os.environ.get("HOME") or os.path.expanduser("~")
+    probe_dir = os.path.join(home, ".com.futunn.FutuOpenD", "Log")
+    try:
+        os.makedirs(probe_dir, exist_ok=True)
+        probe = os.path.join(probe_dir, ".dsh_write_probe")
+        with open(probe, "w", encoding="utf-8") as fh:
+            fh.write("ok")
+        os.remove(probe)
+        return home, None
+    except Exception as exc:  # noqa: BLE001 - any OS error means "not writable"
+        fallback = os.path.join(tempfile.gettempdir(), "dsh-invest-futu-home")
+        try:
+            os.makedirs(fallback, exist_ok=True)
+        except Exception as exc2:  # noqa: BLE001
+            _fail(
+                "FUTU_HOME_UNWRITABLE",
+                "HOME is not writable and no temporary fallback could be created: %s / %s" % (exc, exc2),
+                hint="Set HOME to a writable directory, or run the plugin with a writable HOME.",
+            )
+        os.environ["HOME"] = fallback
+        os.environ["USERPROFILE"] = fallback
+        note = "HOME %r was not writable (%s); using %r for futu logs" % (home, exc, fallback)
+        return fallback, note
+
+
 def _import_futu():
     """Import futu without exiting: the --check probe needs a soft failure.
 
@@ -103,6 +134,8 @@ def _import_futu():
     stdout line. Import under a redirect so every SDK line lands on stderr; the
     context itself is opened under the same redirect by ``fetch`` (see main).
     """
+    # Import-time side effect only: a read-only HOME is redirected to a temp one.
+    _ensure_home_writable()
     try:
         with contextlib.redirect_stdout(sys.stderr):
             import futu  # noqa: F401  (imported for the caller)
