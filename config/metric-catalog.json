@@ -248,6 +248,103 @@
       ]
     },
     {
+      "code": "OTHER_INCOME_EXPENSE",
+      "name_cn": "营业外收支净额",
+      "name_en": "Non-operating income (expense), net",
+      "statement": "income",
+      "parent": null,
+      "sort_order": 55,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "营业外收支净额",
+        "其他收入（费用）净额",
+        "其他净收入(费用)",
+        "其他收益净额",
+        "non-operating income (expense) net",
+        "other income (expense) net"
+      ]
+    },
+    {
+      "code": "OI_INVESTMENT_GAIN",
+      "name_cn": "投资收益",
+      "name_en": "Investment gain",
+      "statement": "income",
+      "parent": "OTHER_INCOME_EXPENSE",
+      "sort_order": 551,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "投资收益",
+        "证券投资收益",
+        "权益性投资损益",
+        "持有出售证券的收益",
+        "investment gain",
+        "gain on securities"
+      ]
+    },
+    {
+      "code": "OI_EQUITY_METHOD",
+      "name_cn": "应占联营及合营损益",
+      "name_en": "Equity method income",
+      "statement": "income",
+      "parent": "OTHER_INCOME_EXPENSE",
+      "sort_order": 552,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "应占联营公司损益",
+        "应占联营及合营损益",
+        "联营合营投资收益",
+        "equity method income",
+        "income from equity investees"
+      ]
+    },
+    {
+      "code": "OI_NONOP_INCOME",
+      "name_cn": "营业外收入",
+      "name_en": "Non-operating income",
+      "statement": "income",
+      "parent": "OTHER_INCOME_EXPENSE",
+      "sort_order": 553,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "营业外收入",
+        "non-operating income"
+      ]
+    },
+    {
+      "code": "OI_NONOP_EXPENSE",
+      "name_cn": "营业外支出",
+      "name_en": "Non-operating expense",
+      "statement": "income",
+      "parent": "OTHER_INCOME_EXPENSE",
+      "sort_order": 554,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "营业外支出",
+        "non-operating expense"
+      ]
+    },
+    {
+      "code": "OI_OTHER_ITEMS",
+      "name_cn": "其他营业外收支",
+      "name_en": "Other non-operating items",
+      "statement": "income",
+      "parent": "OTHER_INCOME_EXPENSE",
+      "sort_order": 555,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "其他收入（费用）",
+        "利润特殊项目",
+        "其他营业外收支",
+        "other income expense items"
+      ]
+    },
+    {
       "code": "PRETAX_INCOME",
       "name_cn": "税前利润",
       "name_en": "Pre-tax income",

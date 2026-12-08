@@ -23,7 +23,7 @@
 | invest_strategy_run | 回测交易策略：ticker + start/end + capital + params；输出收益、回撤、夏普、成交明细；同参数同数据自动复用已存结果，force=true 重算 |
 | invest_strategy_query | 查询已保存回测：runId 取单次明细，或 ticker 取最近若干次摘要 |
 | invest_strategy_explain | 策略诊断：给定 ticker + 单个观察日 date + 期望动作（buy/add/exit/hold），输出各策略横向对照 + 每个策略在观察日的关键指标 vs 阈值 + 未执行的原因 + 需要改的配置项（含建议值）。窗口由 lookbackYears 反推（默认 2 年）。CLI 同命令 `strategy-explain`，Web 同路由 `GET /invest/api/strategy/explain`，页面入口是交易策略 tab 的「动作偏差分析」切换 |
-| invest_diagnose | 个股诊断（多 agent 投资委员会）：协调者装配证据包（财务/分部/关键指标/技术面/估值）后，让基本面分析师、技术分析师、行业专家、公司评估专家（生意模式/管理层/价格三维打分）与五位投资大师（巴菲特、马克斯、欧奈尔、西蒙斯、格林布拉特）各自给交易建议；方向或置信度冲突时开多轮讨论；默认 50 步预算，到顶暂停并返回进展报告，用同一 sessionId + continue=true 续跑。roles/exclude 可按 id 裁剪成员，maxRounds=0 表示不再讨论直接收敛 |
+| invest_diagnose | 个股诊断（多 agent 投资委员会）：协调者装配证据包（财务/分部/关键指标/技术面/估值）后，让基本面分析师、技术分析师、行业专家、公司评估专家（生意模式/管理层/价格三维打分）与五位投资大师（巴菲特、马克斯、欧奈尔、西蒙斯、格林布拉特）各自给交易建议；方向或置信度冲突时开多轮讨论；默认 50 步预算，到顶暂停并返回进展报告，用同一 sessionId + continue=true 续跑。roles/exclude 可按 id 裁剪成员，maxRounds=0 表示不再讨论直接收敛；输出首行给「完整报告」链接与绝对路径，完整报告（含逐轮发言原文与证据包明细）落盘 `<workspace>/diagnosis/reports/<TICKER>-diagnosis-<时间戳>.md` |
 | invest_diagnose_session | 只读查看已保存的诊断会话（进度、各成员观点、未收敛分歧），不消耗步数 |
 | invest_diagnose_roles | 列出诊断委员会的角色清单（id、名称、类型、关注点）与当前步数/轮次/执行器设置 |
 

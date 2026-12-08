@@ -7,6 +7,7 @@
  * so the tests pin the orchestration rules rather than a model's behaviour.
  */
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { detectConflicts, stanceOf } from '../lib/application/diagnosis/conflict.js'
 import { normalizeVerdict, parseVerdict, firstRoundPrompt, discussionPrompt, systemPrompt } from '../lib/application/diagnosis/prompt.js'
@@ -15,6 +16,7 @@ import { runDiagnosis } from '../lib/application/diagnosis/coordinator.js'
 import { loadSession } from '../lib/application/diagnosis/session.js'
 import { diagnose, diagnoseSession, listRoles } from '../lib/application/diagnosis/tools.js'
 import { renderDiagnosis, renderDiagnosisPause } from '../lib/interaction/view/diagnosisMarkdown.js'
+import { renderReportLink, saveDiagnosisReport } from '../lib/interaction/view/diagnosisReport.js'
 import { loadConfig } from '../lib/infra/base/config.js'
 import { tempHome } from './helpers/workspace.js'
 
@@ -398,6 +400,43 @@ test('diagnosis: views render a completed run and a paused run', async () => {
   assert.match(reportText, /个股诊断报告/)
   assert.match(reportText, /委员会结论/)
   assert.match(reportText, /测试免责声明/)
+})
+
+test('diagnosis: a finished run keeps every round and writes a durable report', async () => {
+  const config = testConfig({ maxSteps: 40, concurrency: 1 })
+  const only = ['fundamental', 'technical', 'industry']
+  const split = [
+    { action: 'buy', confidence: 85, thesis: '低估' },
+    { action: 'sell', confidence: 85, thesis: '趋势走坏' },
+    { action: 'hold', confidence: 55, thesis: '观望' }
+  ]
+  const executor = stubExecutor(split, only)
+  const done = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only, maxSteps: 40 },
+    { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
+  )
+  // The council debated at least one round, and every answer is retained: the
+  // verdict list alone keeps one position per member, so the round history is
+  // the only record of who said what when.
+  assert.ok(executor.calls > only.length, 'expected a discussion round')
+  assert.ok(done.history.length > done.verdicts.length)
+  const firstRound = done.history.filter((entry) => entry.round === 0)
+  assert.equal(firstRound.length, only.length)
+
+  const saved = saveDiagnosisReport(config, done)
+  assert.ok(existsSync(saved.path), 'report file must exist')
+  assert.match(saved.path, /diagnosis[\\/]reports[\\/]BABA-diagnosis-\d{8}-\d{6}\.md$/)
+  assert.match(saved.link, /^dsh-resource:\/\/file\/absolute\//)
+  const report = readFileSync(saved.path, 'utf8')
+  assert.match(report, /逐轮完整发言/)
+  assert.match(report, /第 0 轮/)
+  assert.match(report, /核心判断：低估/)
+  assert.match(report, /证据包明细/)
+  // The link line is what turns the answer into a pointer to the full record.
+  const link = renderReportLink(saved)
+  assert.match(link, /完整报告/)
+  assert.match(link, new RegExp(saved.link.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
 })
 
 test('diagnosis: a role that declares dimensions gets a scorecard contract and table', async () => {

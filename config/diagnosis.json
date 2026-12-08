@@ -39,7 +39,7 @@
       "LONG_TERM_BORROWING",
       "LEASE_LIABILITY"
     ],
-    "limit": 6,
+    "limit": 12,
     "periodType": "",
     "segment": {
       "enabled": true,

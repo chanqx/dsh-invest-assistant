@@ -37,6 +37,7 @@ import { STRATEGY_TOOL_SPECS } from './lib/application/strategy/tools.js'
 import { diagnose, diagnoseSession, listRoles as listDiagnosisRoles } from './lib/application/diagnosis/tools.js'
 import { resolveChatClient } from './lib/infra/llm/chat.js'
 import { renderDiagnosis, renderDiagnosisPause } from './lib/interaction/view/diagnosisMarkdown.js'
+import { renderReportLink, saveDiagnosisReport } from './lib/interaction/view/diagnosisReport.js'
 import { renderExplain as renderStrategyExplain } from './lib/interaction/view/backtestExplainMarkdown.js'
 import {
   renderCatalog as renderStrategyCatalog,
@@ -649,9 +650,9 @@ export function apply(ctx, config) {
           return 'invest_diagnose failed: ' + String(payload.error ?? '未知错误') + session + reasons +
             (payload.hint ? '\n' + payload.hint : '')
         }
-        return payload.status === 'paused'
+        return withReportLink(current, payload, payload.status === 'paused'
           ? renderDiagnosisPause(payload)
-          : renderDiagnosis(payload, { disclaimer: current.diagnosis?.report?.disclaimer })
+          : renderDiagnosis(payload, { disclaimer: current.diagnosis?.report?.disclaimer }))
       }
     }),
     defineTool({
@@ -665,7 +666,9 @@ export function apply(ctx, config) {
         const payload = diagnoseSession(cfg(), args)
         if (!payload.ok) return 'invest_diagnose_session failed: ' + String(payload.error)
         // Anything that is not a finished run still owes the reader a decision.
-        return payload.status === 'completed' ? renderDiagnosis(payload) : renderDiagnosisPause(payload)
+        return withReportLink(cfg(), payload, payload.status === 'completed'
+          ? renderDiagnosis(payload)
+          : renderDiagnosisPause(payload))
       }
     }),
     defineTool({
@@ -721,6 +724,26 @@ function diagnosisDeps(ctx, config, exec) {
     deps.chat = null
   }
   return deps
+}
+
+/**
+ * Append the durable-report link to a rendered answer.
+ *
+ * Every call writes its own file (the name carries that payload's updatedAt), so
+ * a resumed run keeps both the earlier pause snapshot and the finished report.
+ * A write failure degrades to the plain answer: losing the link must never cost
+ * the reader the diagnosis itself.
+ * @param {any} config resolved plugin config
+ * @param {any} payload diagnosis payload
+ * @param {string} text rendered Markdown answer
+ */
+function withReportLink(config, payload, text) {
+  try {
+    const saved = saveDiagnosisReport(config, payload)
+    return text + '\n\n---\n\n' + renderReportLink(saved)
+  } catch (error) {
+    return text + '\n\n---\n\n完整报告写入失败：' + String(error?.message ?? error)
+  }
 }
 
 /** Render the role roster for invest_diagnose_roles. */

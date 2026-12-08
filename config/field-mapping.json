@@ -43,6 +43,19 @@
         "OPERATING_INCOME": [
           8017
         ],
+        "OTHER_INCOME_EXPENSE": [
+          8022
+        ],
+        "OI_INVESTMENT_GAIN": [
+          8023
+        ],
+        "OI_EQUITY_METHOD": [
+          8024
+        ],
+        "OI_OTHER_ITEMS": [
+          8033,
+          8026
+        ],
         "PRETAX_INCOME": [
           8034
         ],
@@ -261,6 +274,16 @@
         ],
         "NET_FINANCE_COST": [
           5036
+        ],
+        "OTHER_INCOME_EXPENSE": [
+          5037,
+          5041
+        ],
+        "OI_EQUITY_METHOD": [
+          5037
+        ],
+        "OI_OTHER_ITEMS": [
+          5041
         ],
         "PRETAX_INCOME": [
           5040
@@ -503,6 +526,16 @@
         ],
         "OPERATING_INCOME": [
           3032
+        ],
+        "OTHER_INCOME_EXPENSE": [
+          3033,
+          -3034
+        ],
+        "OI_NONOP_INCOME": [
+          3033
+        ],
+        "OI_NONOP_EXPENSE": [
+          -3034
         ],
         "PRETAX_INCOME": [
           3038

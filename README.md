@@ -53,7 +53,7 @@ invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断
 | --- | --- |
 | `config/metric-catalog.json` | 标准指标目录（编码、中文名、别名、层级、派生公式） |
 | `config/field-mapping.json` | 上游字段 → 标准指标的映射 |
-| `config/keyword-dict.json` | 财报关键字提取的关键词表；`statementRows`（默认 `false`）控制是否从三大表的报表行里取值 |
+| `config/keyword-dict.json` | 财报关键字提取的关键词表 |
 | `config/extraction/<TICKER>.json` | 个股分部规则（分部树、指标映射、PDF 列映射） |
 | `config/eastmoney-statements.json` | 东方财富三大表网关：接口地址、report 名（A股/港股/美股各一套）、中文币种 → ISO、字段码 → 标准 fieldId 映射 |
 | `config/earnings-call.json` | 电话会数据源与 `translate` 参数（`enabled` 默认 **false**、`lang`、`concurrency`、`chunkChars`、`maxRetries`） |
@@ -74,7 +74,7 @@ invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment
   - `financial_reports/<TICKER>/` —— 官方渠道下载的财报文件（固化数据，可复用）
   - `earnings-call/<TICKER>/` —— 电话会逐字稿纪要（一期一问一文件：`YYYY-Q1.md` … `YYYY-Q4.md`）；中文对照版为同目录 `YYYY-Q1.zh.md` 等同名兄弟文件，存在即复用
   - `company_profiles/` —— 生成的公司档案（HTML）
-  - `diagnosis/` —— 个股诊断会话（`dx_*.json`，暂停后续跑凭 sessionId 读回；可随时删除）
+  - `diagnosis/` —— 个股诊断会话（`dx_*.json`，暂停后续跑凭 sessionId 读回；可随时删除）与完整报告（`reports/<TICKER>-diagnosis-<时间戳>.md`，每次运行一份）
   - `data/fin.db` —— 结构化财务数据唯一存储
   - `config/` —— **用户配置覆盖**（同名文件优先于 bundle 内 config/）
   - `temp/` —— 任务临时文件（scripts/ 与 docs/ 子目录），每次任务结束自动清理
@@ -428,6 +428,8 @@ invest_diagnose { "ticker": "BABA", "maxSteps": 20, "maxRounds": 0 }   # 只跑�
 ```
 
 诊断只提供工具入口（无 CLI / Web 路由）：它需要 LLM 与宿主子 agent，两者都来自当前 DSH 会话。
+
+工具输出的正文只是摘要版；每次运行结束后插件会把**完整报告**写到 `<workspace>/diagnosis/reports/<TICKER>-diagnosis-<YYYYMMDD-HHMMSS>.md`，并在正文首行给出 `dsh-resource` 链接与纯文本绝对路径。完整报告 = 工具正文（结论 / 各成员观点 / 分歧 / 证据包覆盖）+ 第五节「逐轮完整发言」（第 0 轮起逐人原文：核心判断、论据、自陈风险、对他人的质询、维度打分）+ 第六节「证据包明细」（财务 指标×期间、技术面门条件、估值快照、分部与关键指标可用性）。写入失败不会吞掉正文，只在文末提示原因。
 
 ### 委员会成员
 

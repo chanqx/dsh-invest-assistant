@@ -235,33 +235,23 @@ test('a full-year capex total is not filed as a single quarter', async () => {
   assert.ok(!result.rows.some((row) => row.fiscal_period === '2024Q1' || row.fiscal_period === '2025Q1'))
 })
 
-test('statement rows are not read unless the configuration enables them', async () => {
+test('statement rows are never read as a period figure', async () => {
   // A statement row names the metric but not which column belongs to the reported
   // quarter: Alphabet prints the current period last ('2025 | 2026'), Microsoft
-  // prints it first ('Three Months Ended March 31, | 2024 | 2023'). Reading a fixed
-  // column therefore stores the comparative period as the reported one, so the
-  // branch is off by default and only wording that names the metric beside its
-  // figure is trusted.
-  const statement = (config) => {
-    const dir = path.join(config.paths.reports, 'MSFT')
-    fs.mkdirSync(dir, { recursive: true })
-    fs.writeFileSync(
-      path.join(dir, 'MSFT_2024-04-25_10-Q.html'),
-      '<html><body><p>Three Months Ended March 31, 2024 | | | 2023 |</p>' +
-        '<p>Additions to property and equipment | | | ( 10,952) | | | | ( 6,607) | | | | ( 30,604) | | | | ( 19,164) |</p></body></html>'
-    )
-  }
+  // prints it first ('Three Months Ended March 31, | 2024 | 2023'). No fixed
+  // column is right for both, so a figure is only taken from wording that names
+  // the metric beside it — the table row is never read, whatever the config says.
   const config = workspace()
-  statement(config)
-  const off = await build(config, 'MSFT', { codes: ['ICS_CAPEX'], download: false })
-  assert.deepEqual(off.rows, [])
-  assert.ok(off.warnings.some((warning) => warning.includes('ICS_CAPEX')))
-
-  const enabled = workspace()
-  enabled.keywordDict.statementRows = true
-  statement(enabled)
-  const on = await build(enabled, 'MSFT', { codes: ['ICS_CAPEX'], download: false })
-  assert.equal(on.rows.length, 1)
+  const dir = path.join(config.paths.reports, 'MSFT')
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(
+    path.join(dir, 'MSFT_2024-04-25_10-Q.html'),
+    '<html><body><p>Three Months Ended March 31, 2024 | | | 2023 |</p>' +
+      '<p>Additions to property and equipment | | | ( 10,952) | | | | ( 6,607) | | | | ( 30,604) | | | | ( 19,164) |</p></body></html>'
+  )
+  const result = await build(config, 'MSFT', { codes: ['ICS_CAPEX'], download: false })
+  assert.deepEqual(result.rows, [])
+  assert.ok(result.warnings.some((warning) => warning.includes('ICS_CAPEX')))
 })
 
 
