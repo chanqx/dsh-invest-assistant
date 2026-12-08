@@ -523,6 +523,108 @@ test('diagnosis: a child that answers in the wrong shape reports its own words',
   assert.match(outcome.error, /还不错/)
 })
 
+test('diagnosis: a child whose JSON broke on a bare quote still yields its verdict', async () => {
+  const { createHostSubagentExecutor } = await import('../lib/application/diagnosis/executors/hostSubagent.js')
+  // Reproduces the 2026-12-08 00700 run: the child wrote 增量已从"游戏社交"切换到
+  // "广告+企服" inside a JSON string, DSH raised MALFORMED_RESPONSE, and the
+  // turn was recorded as an error with an empty transcript — losing the vote.
+  const broken = `{"action":"hold","confidence":62,"thesis":"增量已从"游戏社交"切换到"广告+企服"",` +
+    `"keyPoints":["广告是唯一有增量的板块"],"risks":["宏观疲弱"],"challenges":[]}`
+  const executor = createHostSubagentExecutor({
+    parent: { id: 'p' },
+    subagents: {
+      startActivation(spec) {
+        return {
+          dispose() {},
+          result: Promise.resolve({
+            stopReason: 'error',
+            diagnostic: `Tool call "structured_output": Expected ',' or ']' after array element in JSON at position 270\nReceived arguments: ${broken}`,
+            output: []
+          })
+        }
+      }
+    }
+  })
+  const outcome = await executor.run({ agentId: 'a', name: 'A', system: 'S', user: 'U' })
+  assert.equal(outcome.ok, true)
+  assert.equal(outcome.verdict.action, 'hold')
+  assert.equal(outcome.verdict.confidence, 62)
+  assert.equal(outcome.verdict.keyPoints.length, 1)
+})
+
+test('diagnosis: a verdict written as prose is recovered from the transcript', async () => {
+  const { createHostSubagentExecutor } = await import('../lib/application/diagnosis/executors/hostSubagent.js')
+  // The child answered in text instead of calling structured_output; DSH turns
+  // that into stopReason 'error'. The verdict itself is still in the output.
+  const text = 'Sketch: {"action":"hold","confidence":75,"thesis":"draft"} was my plan.\n\n' +
+    '{"action":"hold","confidence":78,"thesis":"零样本只能证明当下无可执行入场",' +
+    '"keyPoints":["收盘 342 对通道 428.40","EQQQ 为 0"],"risks":["333 附近反弹"],"challenges":[]}'
+  const executor = createHostSubagentExecutor({
+    parent: { id: 'p' },
+    subagents: {
+      startActivation(spec) {
+        return {
+          dispose() {},
+          result: Promise.resolve({ stopReason: 'error', output: [{ type: 'text', text }] })
+        }
+      }
+    }
+  })
+  const outcome = await executor.run({ agentId: 'a', name: 'A', system: 'S', user: 'U' })
+  assert.equal(outcome.ok, true)
+  // The richer final verdict wins over the one-line sketch it reasoned through.
+  assert.equal(outcome.verdict.confidence, 78)
+  assert.match(outcome.verdict.thesis, /零样本/)
+  assert.equal(outcome.verdict.keyPoints.length, 2)
+})
+
+test('diagnosis: a child with no recoverable verdict is still a failure', async () => {
+  const { createHostSubagentExecutor } = await import('../lib/application/diagnosis/executors/hostSubagent.js')
+  const executor = createHostSubagentExecutor({
+    parent: { id: 'p' },
+    subagents: {
+      startActivation(spec) {
+        return {
+          dispose() {},
+          result: Promise.resolve({ stopReason: 'error', output: [{ type: 'text', text: '我无法完成这个任务。' }] })
+        }
+      }
+    }
+  })
+  const outcome = await executor.run({ agentId: 'a', name: 'A', system: 'S', user: 'U' })
+  assert.equal(outcome.ok, false)
+  assert.equal(outcome.verdict, undefined)
+  assert.match(outcome.error, /我无法完成/)
+})
+
+test('diagnosis: the verdict rules forbid bare double quotes inside values', async () => {
+  const { COMMON_RULES } = await import('../lib/application/diagnosis/prompt.js')
+  assert.match(COMMON_RULES, /严禁使用半角双引号/)
+})
+
+test('diagnosis: an aborted child is not salvaged from its half-written draft', async () => {
+  const { createHostSubagentExecutor } = await import('../lib/application/diagnosis/executors/hostSubagent.js')
+  // An aborted child may have sketched a verdict before the stop; promoting it
+  // to a vote would put words in a member's mouth that it never committed to.
+  const executor = createHostSubagentExecutor({
+    parent: { id: 'p' },
+    subagents: {
+      startActivation(spec) {
+        return {
+          dispose() {},
+          result: Promise.resolve({
+            stopReason: 'aborted',
+            output: [{ type: 'text', text: '{"action":"hold","confidence":60,"thesis":"草稿","keyPoints":[],"risks":[]}' }]
+          })
+        }
+      }
+    }
+  })
+  const outcome = await executor.run({ agentId: 'a', name: 'A', system: 'S', user: 'U' })
+  assert.equal(outcome.ok, false)
+  assert.match(outcome.error, /aborted/)
+})
+
 test('diagnosis: the inline executor retries then reports the failure', async () => {
   const { createInlineRoleExecutor } = await import('../lib/application/diagnosis/executors/inlineRole.js')
   let calls = 0
