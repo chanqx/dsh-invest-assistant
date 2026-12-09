@@ -942,6 +942,76 @@ test('diagnosis: valuation sums debt and cash from one balance-sheet period', as
   assert.ok(computed.note.includes('BONDS_PAYABLE'), 'a missing line must be named')
 })
 
+/** Statement block with earnings, equity and tax lines, on the same quarter grid. */
+function stubCapitalFinancial() {
+  const periods = ['2026Q3', '2026Q2', '2026Q1', '2025Q4']
+  const cells = {
+    OPERATING_INCOME: { '2026Q3': 40, '2026Q2': 40, '2026Q1': 40, '2025Q4': 40 },
+    NET_INCOME: { '2026Q3': 25, '2026Q2': 25, '2026Q1': 25, '2025Q4': 25 },
+    PRETAX_INCOME: { '2026Q3': 30, '2026Q2': 30, '2026Q1': 30, '2025Q4': 30 },
+    INCOME_TAX: { '2026Q3': 6, '2026Q2': 6, '2026Q1': 6, '2025Q4': 6 },
+    TOTAL_EQUITY: { '2026Q3': 1000 },
+    CASH_AND_EQUIVALENTS: { '2026Q3': 400 },
+    SHORT_TERM_BORROWING: { '2026Q3': 100 },
+    LONG_TERM_BORROWING: { '2026Q3': 300 },
+    FREE_CASH_FLOW: { '2026Q3': 50, '2026Q2': 50, '2026Q1': 50, '2025Q4': 50 }
+  }
+  const values = {}
+  for (const [code, byPeriod] of Object.entries(cells)) {
+    for (const [period, value] of Object.entries(byPeriod)) {
+      values[period + '|' + code] = { value, unit: 'million' }
+    }
+  }
+  return { available: true, periodType: 'SINGLE_Q', currency: 'CNY', periods, rows: [], values }
+}
+
+const CAPITAL_SETTINGS = {
+  ...VALUATION_SETTINGS,
+  equityMetrics: ['TOTAL_EQUITY', 'EQUITY_PARENT'],
+  netIncomeMetric: 'NET_INCOME',
+  pretaxMetric: 'PRETAX_INCOME',
+  taxMetric: 'INCOME_TAX'
+}
+
+test('diagnosis: capital-return ratios use TTM earnings over the latest equity', async () => {
+  const { computeValuation } = await import('../lib/application/diagnosis/valuation.js')
+  const computed = computeValuation({
+    snapshot: stubSnapshot(),
+    financial: stubCapitalFinancial(),
+    fx: { rate: 1, source: 'test' },
+    settings: CAPITAL_SETTINGS
+  })
+  // Equity 1000 (2026Q3), debt 100 + 300, cash 400.
+  assert.equal(computed.equity, 1000)
+  assert.equal(computed.equityMetric, 'TOTAL_EQUITY')
+  assert.equal(computed.equityPeriod, '2026Q3')
+  // ROE = TTM net income 100 / equity 1000.
+  assert.equal(computed.roe, 10)
+  // ROI = TTM EBIT 160 / (debt 400 + equity 1000).
+  assert.equal(computed.investedCapital, 1400)
+  assert.equal(computed.roi, 11.43)
+  // Effective tax rate 24 / 120 = 20%, NOPAT 160 * 0.8 = 128, capital 1400 - 400 = 1000.
+  assert.equal(computed.effectiveTaxRate, 20)
+  assert.equal(computed.nopat, 128)
+  assert.equal(computed.roic, 12.8)
+  // FCF yield is already there and must survive the new block.
+  assert.equal(computed.fcfYield, 0.01)
+})
+
+test('diagnosis: a missing equity line disables ROE instead of guessing one', async () => {
+  const { computeValuation } = await import('../lib/application/diagnosis/valuation.js')
+  const computed = computeValuation({
+    snapshot: stubSnapshot(),
+    financial: stubFinancial(),
+    fx: { rate: 1, source: 'test' },
+    settings: CAPITAL_SETTINGS
+  })
+  assert.equal(computed.roe, null)
+  assert.equal(computed.roi, null)
+  assert.equal(computed.roic, null)
+  assert.match(computed.note, /ROE 不可用/)
+})
+
 test('diagnosis: valuation without an FX rate keeps the quote-based multiples', async () => {
   const { computeValuation } = await import('../lib/application/diagnosis/valuation.js')
   const computed = computeValuation({

@@ -34,6 +34,9 @@
       "OPERATING_MARGIN",
       "NET_MARGIN",
       "ROE",
+      "PRETAX_INCOME",
+      "INCOME_TAX",
+      "EQUITY_PARENT",
       "CASH_AND_EQUIVALENTS",
       "SHORT_TERM_BORROWING",
       "LONG_TERM_BORROWING",
@@ -63,7 +66,14 @@
       ],
       "cashMetric": "CASH_AND_EQUIVALENTS",
       "ebitMetric": "OPERATING_INCOME",
-      "fcfMetric": "FREE_CASH_FLOW"
+      "fcfMetric": "FREE_CASH_FLOW",
+      "equityMetrics": [
+        "TOTAL_EQUITY",
+        "EQUITY_PARENT"
+      ],
+      "netIncomeMetric": "NET_INCOME",
+      "pretaxMetric": "PRETAX_INCOME",
+      "taxMetric": "INCOME_TAX"
     }
   },
   "report": {
