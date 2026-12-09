@@ -19,6 +19,7 @@ const TOP_LEVELS = ['application', 'domain', 'infra', 'interaction']
 // The pure-computation half of the domain is still held to a stricter rule than
 // the rank check can express, so it is named by file here.
 const STRATEGY_PURE_MODULES = [
+  'high52.js',
   'indicators.js',
   'livermore.js',
   'meanrev.js',
@@ -28,6 +29,7 @@ const STRATEGY_PURE_MODULES = [
   'simulator.js',
   'trend.js',
   'turtle.js',
+  'vcp.js',
   'volatility.js',
   'vsa.js'
 ]

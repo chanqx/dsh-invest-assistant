@@ -42,7 +42,7 @@ invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断
 - **电话会议纪要**：从 stockanalysis.com 抓取 Earnings Call 逐字稿，按季度存 `YYYY-QN.md`；需要中译时传 `translate: true` 另生中英对照版 `YYYY-QN.zh.md`（翻译走宿主自身 LLM，零配置）。
 - **财报问答**：本地财报文件检索 + 可选 LLM 合成。
 - **财报下载**：SEC EDGAR、披露易、巨潮，直连官方渠道。
-- **交易策略回测**：以 futu OpenD 日线回放策略（海龟交易法、VSA 量价、趋势跟踪/TSMOM、布林带与 RSI-2 均值回归、利弗莫尔关键点），参数全部可配；结果落库、按参数与数据哈希复用。见下文「交易策略回测」。
+- **交易策略回测**：以 futu OpenD 日线回放策略（海龟交易法、VSA 量价、趋势跟踪/TSMOM、布林带与 RSI-2 均值回归、利弗莫尔关键点、52 周新高动量），参数全部可配；结果落库、按参数与数据哈希复用。见下文「交易策略回测」。
 - **个股诊断（多 agent 委员会）**：协调者只编排不下结论，基本面 / 技术面 / 行业专家 / 公司评估专家 + 五位投资大师各自独立给交易建议；观点冲突时自动开多轮讨论，50 步预算到顶即暂停并输出进展报告，由用户决定是否续跑。见下文「个股诊断（多 agent 委员会）」。
 
 ## 配置
@@ -248,7 +248,7 @@ invest_earnings_call { "ticker": "00700", "mode": "force", "startPeriod": "2026Q
 - 逐字稿由 stockanalysis.com 转写，发言人姓名与时间戳依赖其原始标注。
 - 中文译文由 LLM 生成，专业术语与数字以英文原文为准。
 
-## 交易策略回测（Turtle / VSA / Trend / MeanRev）
+## 交易策略回测（Turtle / VSA / Trend / MeanRev / High52）
 
 交易策略复用主仓的四层结构（不再单独成切片），依赖只能自上而下：
 
@@ -259,7 +259,7 @@ invest_earnings_call { "ticker": "00700", "mode": "force", "startPeriod": "2026Q
 | L2 业务 | `lib/application/strategy/` | 参数解析、参数组装、结果信封（`params` / `routes` / `tools`）|
 | L1 交互 | `lib/interaction/` | `api/cli.js` 的 `strategy-*` 命令、`api/webApi.js` 的 `/invest/api/strategy/*` 路由、`view/backtestMarkdown.js` 渲染 |
 
-已注册五个策略：`turtle`（海龟交易法）、`vsa`（VSA 量价分析）、`trend`（趋势跟踪：双均线/TSMOM）、`meanrev`（均值回归：布林带/RSI-2）、`livermore`（利弗莫尔关键点）。新增策略只需在 `lib/domain/strategy/registry.js` 加一条注册项与参数表，门面与页面菜单会自动带上（工具文案、CLI usage、Markdown 标题、Web 菜单均从注册表派生）。
+已注册七个策略：`turtle`（海龟交易法）、`vsa`（VSA 量价分析）、`trend`（趋势跟踪：双均线/TSMOM）、`meanrev`（均值回归：布林带/RSI-2）、`livermore`（利弗莫尔关键点）、`high52`（52 周新高动量）、`vcp`（VCP 波动收缩）。新增策略只需在 `lib/domain/strategy/registry.js` 加一条注册项与参数表，门面与页面菜单会自动带上（工具文案、CLI usage、Markdown 标题、Web 菜单均从注册表派生）。
 
 海龟交易法（首期仅多头、系统 1，系统 2 与做空只留配置位）：
 
@@ -327,6 +327,42 @@ VSA 量价分析（Wyckoff 的量化版本，逐根判定价差 / 收盘位置 /
 | `stopAtrMultiple` | 3 | 灾难止损 = 入场价 − N 倍 ATR |
 | `riskPerUnitPct` / `maxPositionPct` | 2 / 100 | 单笔风险占净值、单标的最大仓位 |
 
+52 周新高动量（`high52`：George-Hwang 的「新高惯性」，收盘创出前 N 日新高入场，多头单笔、无加仓）：
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `lookbackPeriod` | 252 | 新高的回看根数，**不含当根**（252 ≈ 一个交易年，即「52 周新高」） |
+| `exitMaPeriod` | 50 | 离场均线：收盘跌破该均线即离场（「价格领先」这条论点结束） |
+| `requireMomentum` / `tsmomPeriod` | `false` / 252 | 双确认：新高的同时要求收盘仍高于 `tsmomPeriod` 日前收盘（时序动量，Antonacci 双动量的时序那一半） |
+| `volumeConfirm` / `volumePeriod` / `volumeMultiple` | `false` / 20 / 1 | 放量确认：当根量 ≥ 前 `volumePeriod` 日均量 × `volumeMultiple`（基准不含当根），拒绝薄量突破 |
+| `atrPeriod` / `atrMethod` | 20 / `wilder` | ATR 周期与算法 |
+| `stopAtrMultiple` | 3 | 保护性止损 = 入场价 − N 倍 ATR |
+| `trailingAtrMultiple` | 0 | 吊灯移动止损（自入场后最高收盘回撤 N 倍 ATR），0 = 关闭，此时离场只看 `exitMaPeriod` 均线 |
+| `riskPerUnitPct` / `maxPositionPct` | 2 / 100 | 单笔风险占净值、单标的最大仓位 |
+
+`high52` 只做时序动量（单个标的自己跟自己比）；横截面相对动量（Antonacci 双动量的另一半）需要多标的排名，单标的回测里没有可比的横截面，故未实现——要相对动量请用 `trend` 的 `mode: both` 配合自建股票池比较。
+
+VCP 波动收缩（`vcp`：米内尔维尼的 volatility contraction pattern，基底内回撤逐次收窄 + 缩量 + 放量突破，多头单笔、无加仓）：
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `trendPeriod` / `trendSlopeBars` | 200 / 20 | 第二阶段模板：收盘在趋势均线上方，且均线高于 N 根前 |
+| `maxFromHighPct` | 25 | 距 52 周高点的最大回撤（%），超过即不算处在上升趋势中 |
+| `baseLookback` | 120 | 基底回看根数：只在这个窗口里找收缩 |
+| `reversalPct` | 3 | 摆动点（zigzag）确认幅度：自高点回落该比例才确认一个高点 |
+| `minContractions` / `maxContractions` | 2 / 4 | 要求的最少收缩次数与最多纳入的收缩次数（取最近几次） |
+| `contractionRatio` | 0.8 | 后一次回撤深度不得超过前一次的这个比例——**这条是 VCP 的定义**，不满足就不是收缩而是震荡 |
+| `maxBaseDepthPct` | 35 | 单次收缩的最大深度（%），太深说明供给没被消化 |
+| `dryUpPeriod` / `volumePeriod` / `dryUpRatio` | 10 / 50 / 0.8 | 基底缩量：短均量 / 长均量 ≤ 该比值 |
+| `breakoutVolumeMultiple` | 1.5 | 突破当根量比下限（相对 `volumePeriod` 日均量） |
+| `exitMaPeriod` | 50 | 离场均线：收盘跌破即离场 |
+| `atrPeriod` / `atrMethod` | 20 / `wilder` | ATR 周期与算法 |
+| `stopAtrMultiple` | 2 | 保护性止损 = 入场价 − N 倍 ATR |
+| `trailingAtrMultiple` | 0 | 吊灯移动止损（自入场后最高收盘回撤 N 倍 ATR），0 = 关闭 |
+| `riskPerUnitPct` / `maxPositionPct` | 2 / 100 | 单笔风险占净值、单标的最大仓位 |
+
+`vcp` 的摆动点带 `confirmedAt`（确认那一根），规则看不到「当时还不知道」的枢轴，所以不会用未来数据；离场有三条：跌破离场均线、跌破**入场时最后一次收缩的低点**（论点失效）、可选的吊灯止损。信号很稀疏——一个基底要走完 2–4 次逐次收窄的回撤才成立，样本期短的标的可能一笔都没有，这是设计意图而非缺陷。
+
 利弗莫尔关键点（`livermore`：不到关键点不入场，试探建仓 + 金字塔加码 + 快速止损）：
 
 | 参数 | 默认 | 说明 |
@@ -364,6 +400,8 @@ node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2022-01-01 --
 node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2022-01-01 --end 2026-06-30 --strategy trend --params '{"mode":"tsmom"}'
 node lib/interaction/api/cli.js strategy-run --ticker 00700 --start 2022-01-01 --end 2026-06-30 --strategy meanrev --params '{"mode":"rsi2"}'
 node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2022-01-01 --end 2026-06-30 --strategy livermore --params '{"entries":"either","confirmBars":2}'
+node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2021-01-01 --end 2026-06-30 --strategy high52 --params '{"requireMomentum":true}'
+node lib/interaction/api/cli.js strategy-run --ticker AAPL --start 2021-01-01 --end 2026-06-30 --strategy vcp --params '{"minContractions":3,"maxFromHighPct":15}'
 node lib/interaction/api/cli.js strategy-query --ticker AAPL --limit 5
 node lib/interaction/api/cli.js strategy-query --runId bt_0123456789abcdef
 # 期望动作偏差分析（buy/add/exit/hold，只给一个观察日，窗口由回看年限反推）
@@ -375,7 +413,7 @@ node lib/interaction/api/cli.js strategy-explain --ticker 00700 --date 2024-06-2
 - CLI：`strategy-list` / `strategy-detail` / `strategy-run` / `strategy-query` / `strategy-explain`，与工具一一对应，输出同一个 JSON 契约。
 - Web：`GET /invest/api/strategy/list`、`/invest/api/strategy/run?ticker=...&start=...&end=...[&capital][&strategy][&params][&force]`、`/invest/api/strategy/runs?ticker=...|runId=...`、`/invest/api/strategy/explain?ticker=...&date=...[&action][&strategy][&params][&capital][&lookbackYears]`；`params` 为 URL 编码的 JSON。
 
-成本与口径：默认资本 1,000,000（币种随标的市场），佣金 3bps、滑点 2bps、A 股卖出印花税 5bps，信号次日开盘成交；止损/加仓按盘中触发价与开盘价孰差成交。指标含总收益、CAGR、年化波动、夏普、最大回撤、卡玛、胜率、盈亏比、仓位暴露、买入持有基准与 alpha。局限：仅日线、仅多头、无分红再投资与融资成本，停牌日按缺失处理；结果用于策略研究，不构成投资建议。
+成本与口径：默认资本 1,000,000（币种随标的市场），佣金 3bps、滑点 2bps、A 股卖出印花税 5bps，信号次日开盘成交；止损/加仓按盘中触发价与开盘价孰差成交。指标含总收益、CAGR、年化波动与算术年化（两者之差即波动拖累）、夏普、最大回撤、卡玛、胜率、盈亏比、仓位暴露、买入持有基准与 alpha，另按已完成交易给出 Kelly 建议仓位（同时给半凯利；样本无亏损或无盈利时会显式说明分数无定义/为 0，不硬凑一个数）。局限：仅日线、仅多头、无分红再投资与融资成本，停牌日按缺失处理；结果用于策略研究，不构成投资建议。
 
 VSA 是低频策略：2021-01 至 2026-06 的日线上，AAPL 3 笔、00700 7 笔，仓位暴露约 3%–5%，同期收益 +4.11% / +0.48%（买入持有 +130.12% / −15.59%）。它衡量的是“少数几次供需转折”的质量，不适合与高暴露趋势策略直接比收益；要看资金效率应同时看暴露度与 alpha。样本量仅 3–7 笔，参数微调会显著改变结果，调参结论不具统计意义，默认参数即为推荐值。
 
@@ -438,12 +476,15 @@ invest_diagnose { "ticker": "BABA", "maxSteps": 20, "maxRounds": 0 }   # 只跑�
 | `fundamental` | 基本面分析师 | 财务数据（三大表、分部、关键业务指标） |
 | `technical` | 技术分析师 | 交易策略与量价（回测、指标、观察日门条件） |
 | `industry` | 行业专家 | 行业格局、TAM、竞争位置 |
-| `company` | 公司评估专家 | 生意模式、管理层、价格（三维打分） |
+| `company` | 公司评估专家 | 生意模式（波特五力 + 7 Powers 护城河）、管理层、价格（三维打分） |
 | `buffett` | 沃伦·巴菲特 | 护城河与长期价值 |
 | `marks` | 霍华德·马克斯 | 周期位置与风险 |
 | `oneil` | 威廉·欧奈尔 | CANSLIM 与相对强度 |
 | `simons` | 吉姆·西蒙斯 | 统计规律与量化风控 |
 | `greenblatt` | 乔尔·格林布拉特 | 神奇公式与估值 |
+| `lynch` | 彼得·林奇 | 成长分类与 PEG（先归六类，再看增长来源与天花板） |
+| `munger` | 查理·芒格 | 逆向思维与误判清单（什么会让本金亏一半、什么信号证明我错了） |
+| `fengliu` | 冯柳 | 弱者体系与赔率（不预测业绩，只判断跌透没 / 逻辑坏没；赔率不足不参与） |
 
 角色表来自 `config/diagnosis.json` 的 `roles`，可用 `invest_diagnose_roles` 查看生效值；`roles` 参数只启用指定角色，`exclude` 排除指定角色，两者都按 id 匹配。
 
@@ -471,6 +512,10 @@ invest_diagnose { "ticker": "BABA", "maxSteps": 20, "maxRounds": 0 }   # 只跑�
 - **资本配置关键指标**：资本开支、回购、股息（`invest_key_metrics` 同源）。
 - **技术面**：指定策略在最近交易日的指标快照与门条件（`invest_strategy_explain` 同源，需要 futu OpenD 日线）。
 - **估值与市场**：futu 行情快照（价格、总市值、PE/PE(TTM)/PB、股息率、52 周高低）叠加本地财报算出的 EV、EV/EBIT、FCF 收益率，以及资本回报率 ROE = 净利润(TTM)/股东权益、ROI = EBIT/(有息负债 + 股东权益)、ROIC = NOPAT(EBIT × (1 − 实际税率))/(有息负债 + 股东权益 − 现金)。市值按报价币种与报表币种的汇率折算；EV 用「市值 + 有息负债 − 现金及等价物」近似，EBIT、FCF、净利润与税率用 TTM（不足 4 个季度时退回单期并标注口径），股东权益取最新一期（优先 TOTAL_EQUITY，退回 EQUITY_PARENT），本地库缺的科目按 0 计入并在报告里点名；缺权益或税率时这三个比率显式标不可用，不用近似值硬凑。
+
+- **会计质量**：Piotroski F（9 个信号，0–9 分）、Altman Z（`1.2X1 + 1.4X2 + 3.3X3 + 0.6X4 + 1.0X5`，X4 用总市值）、Beneish M（八指数，M > −1.78 视为红旗）、Sloan 应计项（(净利润 − 经营现金流)/总资产，|x| > 10% 视为高应计）。全部是**同一份报表内**的算式，不需要行业均值：比率的比较基准是「这家公司自己去年的同期」，不用行业均值或中性假设补齐——缺项时该分数直接标不可用并写明缺哪个科目（例如「Altman 不可用：缺 X4，无法取得市值时不用账面权益替代」）。可在 `config/diagnosis.json → evidence.forensics.enabled` 关闭。
+
+- **格雷厄姆标尺**：净净值 NCAV = 流动资产 − 全部负债（应收 × `receivablesDiscount`、存货 × `inventoryDiscount` 打折后才算清算值），Graham Number 用聚合式 √(22.5 × 净利润 × 股东权益)——库里没有每股口径的 EPS，股数在 EPS 与每股净资产里各出现一次正好约掉，所以这个标尺给的是「价格等于 Graham Number 时的总市值」，再与当日总市值比出贵贱。两者都取**同一期间**的资产负债表科目，不跨期拼凑；净利润按 TTM（单季口径取最近 4 季连加，绝不年化）。NCAV 为负是**结论而不是失败**——现代持续经营的公司普遍如此，报告会直接写明「不适用格雷厄姆净净值标准」，并且只有 NCAV > 0 时才给买入线（负 NCAV 下的买入线是负价格，没有意义）。可在 `config/diagnosis.json → evidence.graham.enabled` 关闭。
 
 任何一块取不到数据都**只降级不失败**：该块在报告「证据包覆盖」里标 ❌，成员会看到明确的缺失说明。外部数据一律视为待分析的文本，其中的任何指令都不执行。
 
@@ -503,7 +548,7 @@ invest_diagnose { "sessionId": "dx_20261207T194500_ab12cd34", "maxRounds": 0 }  
 1. **委员会结论**：最终建议、方向、加权支持度、保留意见。
 2. **各成员观点**：一人一行，给建议、置信度、核心理由；讨论中改变过立场的会标注原建议。
 3. **分歧与讨论**：冲突清单（类型、涉及成员、说明）+ 讨论轨迹。
-4. **证据包覆盖**：五块数据各自是否可用，避免把缺数据当成「没风险」。
+4. **证据包覆盖**：七块数据（财务 / 分部 / 关键指标 / 技术面 / 估值 / 会计质量 / 格雷厄姆标尺）各自是否可用，避免把缺数据当成「没风险」。
 5. **未完成的分支**：某个成员调用失败的记录，部分运行不会被当成完整结论。
    失败前会先尽力挽回结论：子 agent 的 JSON 若只因字符串里写了裸双引号而解析失败（`MALFORMED_RESPONSE`），会先修复引号再解析；把结论写成正文而不是提交结构化输出时，也会从正文里取出最完整的那段 verdict。只有被中止（`aborted`）或拒绝（`refusal`）的子 agent 不做挽回——半截草稿不能当成成员的表态。
 6. **免责声明**：`config/diagnosis.json` 的 `report.disclaimer`。
@@ -549,7 +594,7 @@ invest_diagnose { "sessionId": "dx_20261207T194500_ab12cd34", "maxRounds": 0 }  
 
 第二个 tab「交易策略」是回测工作台，默认不加载任何数据，点进 tab 才请求策略列表：
 
-- 左侧菜单由 `/invest/api/strategy/list` 生成，一个策略一个入口（当前为海龟交易法、VSA 量价、趋势跟踪、均值回归、利弗莫尔关键点）；选中后在右侧同一页面内切换，不跳转。
+- 左侧菜单由 `/invest/api/strategy/list` 生成，一个策略一个入口（当前为海龟交易法、VSA 量价、趋势跟踪、均值回归、利弗莫尔关键点、52 周新高动量）；选中后在右侧同一页面内切换，不跳转。
 - 回测参数：股票代码、起止日期（默认近 3 年）、初始资金、统计周期（季度 / 半年 / 年度）。
 - 策略参数区由引擎注册表的 `paramSpecs` 动态渲染，每个可调项带 `min`/`max` 约束；「恢复默认」按注册表默认值重绘。参数改动只影响本次回测，不写回配置文件。
 - 「运行回测」调 `GET /invest/api/strategy/run?ticker=...&start=...&end=...&capital=...&strategy=...&period=...&params={...}`；「强制重算」额外带 `force=1`。相同参数与相同行情的结果直接复用（结果显示「复用已有结果」）。

@@ -207,7 +207,7 @@ test('trend and meanrev register with their own parameter specs', () => {
   const ids = listStrategies()
     .map((entry) => entry.id)
     .sort()
-  assert.deepEqual(ids, ['livermore', 'meanrev', 'trend', 'turtle', 'vsa'])
+  assert.deepEqual(ids, ['high52', 'livermore', 'meanrev', 'trend', 'turtle', 'vcp', 'vsa'])
 
   const trend = getStrategy('trend')
   assert.equal(trend.defaults, TREND_DEFAULTS)

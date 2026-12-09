@@ -415,6 +415,38 @@ volRatio  = volume / 均量(N=volumePeriod)   （相对成交量）
 - 开关：`volTargetPct > 0` 时 `sizeUnit` 短路到 `volTargetShares`，否则沿用各策略原有的 ATR 风险预算口径。默认 0（关闭），保证既有回测结果与缓存命中不受影响。
 - 取舍：这是**仓位层**的改动，不改变任何入场/离场规则，因此可以与任意策略组合；但它只调节名义敞口，不做真实杠杆（上限受 `maxPositionPct` 约束）。
 
+### 4.3g 52 周新高动量规则（`high52.js`）
+
+George-Hwang（「52 周新高」）结论：股价接近 52 周新高后仍倾向继续跑赢，因为过去价格成为锚，持有者不愿卖、做空者不敢空。落成日线纯多头规则：
+
+- **入场**：收盘价突破前 `lookbackPeriod` 根（默认 252，一个交易年）的最高价。`priorHigh` 只看当根之前，避免「当根自己的高点算进基准」这种自证式突破。
+  - `requireMomentum`：同时要求收盘 > `tsmomPeriod` 日前收盘（时序动量），这是双确认版本——新高 **且** 过去一年仍为正收益。
+  - `volumeConfirm`：当根量 ≥ 前 `volumePeriod` 日均量 × `volumeMultiple`（基准不含当根），拒绝薄量突破。
+- **离场**：收盘跌破 `exitMaPeriod` 均线（默认 50 日）——「价格领先」这条论点结束。可选 `trailingAtrMultiple > 0` 时改用吊灯止损（自建仓后最高收盘回撤 N 倍 ATR），此时均线离场被短路。
+- **止损与仓位**：保护性止损 = 入场价 − `stopAtrMultiple` × ATR；头寸 = 风险预算 ÷ 止损距离，再受 `maxPositionPct`、现金与每手股数约束。
+- **不加仓**：`addLevel()` 返回 `Infinity`，多头单笔。
+- **未实现的部分**：横截面相对动量（Antonacci 双动量的另一半）需要多标的排名，单标的回测没有横截面，故不做；`requireMomentum` 只覆盖时序那一半。
+
+`explain.js` 的四处按 id 分支中，`snapshotRows` / `entryGates` / `exitGates` 各加 high52 分支（`new_high`、可选的 `momentum` 与 `volume`、`exit_ma` 与可选的 `trailing`），`addGates` 走「不支持加仓」默认分支。
+### 4.3h VCP 波动收缩规则（`vcp.js`）
+
+米内尔维尼（Minervini）的 volatility contraction pattern：一个基底由若干次回撤构成，**后一次回撤必须比前一次更浅**，量能随之萎缩，最后以放量突破最后一次收缩的高点收尾。收窄本身就是信息——供给在被吸收，所以更小的卖压就能让价格停止下跌，最后一次收缩是最紧的弹簧。
+
+- **摆动点**：`buildPivots` 用 `reversalPct`（默认 3%）的 zigzag 识别高低点，每个枢轴带 `confirmedAt`（自该点回落/反弹超过阈值、从而**可被确认**的那一根）。`contractionsAt(pivots, index, params)` 只返回 `confirmedAt <= index` 的枢轴，规则因此看不到当时还不存在的枢轴——不存在未来数据。
+- **入场六道门**：
+  1. 第二阶段模板：收盘 > `trendPeriod`（默认 200）均线，且均线高于 `trendSlopeBars`（默认 20）根前；
+  2. 距 52 周高点不超过 `maxFromHighPct`（默认 25%）；
+  3. 基底窗口 `baseLookback`（默认 120）内至少 `minContractions`（默认 2）次收缩；
+  4. 每次收缩深度 ≤ 前一次的 `contractionRatio`（默认 0.8），且单次 ≤ `maxBaseDepthPct`（默认 35%）；
+  5. 缩量：`dryUpPeriod`（10）日均量 / `volumePeriod`（50）日均量 ≤ `dryUpRatio`（0.8）；
+  6. 收盘 > 最后一次收缩的高点，且当根量比 ≥ `breakoutVolumeMultiple`（1.5）。
+- **离场三条**：收盘跌破 `exitMaPeriod`（50）均线；收盘跌破**入场时冻结的最后一次收缩低点**（形态论点失效）；`trailingAtrMultiple > 0` 时的吊灯止损。
+- **止损与仓位**：保护性止损 = 入场价 − `stopAtrMultiple`（默认 2）× ATR；头寸按风险预算 `riskPerUnitPct` 反推，受 `maxPositionPct` 与每手股数约束。
+- **不加仓**：`addLevel()` 返回 `Infinity`，多头单笔。
+- **稀疏性**：形态成立要求 2–4 次逐次收窄的回撤全部走完，样本期短的标的可能零笔成交——这是设计意图，不是参数错误。
+
+`explain.js` 的四处按 id 分支中，`snapshotRows`（趋势均线 / 52 周最高 / 已确认收缩次数 / 最后一次收缩深度与高点 / 缩量比 / 量比）、`entryGates`（`warmup` / `uptrend` / `near_high` / `contractions` / `shrinking` / `dry_up` / `breakout` / `volume`）、`exitGates`（`exit_ma` / `base_low` / `trailing`）各加 vcp 分支，`addGates` 走「不支持加仓」默认分支。
+
 ### 4.4 撮合与成本 `simulator.js`
 
 ```js
@@ -446,6 +478,11 @@ export function performance(equity, trades, { riskFreeRatePct, tradingDaysPerYea
 - 暴露度 = 持仓 bar 数 / 总 bar 数
 - 基准：同标的买入持有（首个可交易 bar 开盘买入、期末收盘卖出、同费率），同口径指标与超额收益。
 
+补充两个派生指标（`metrics.js`）：
+
+- **波动拖累** `volatilityDragPct = 算术年化收益 − CAGR`（不小于 0）：几何收益低于算术收益的部分，回答「波动吃掉了多少年化」。
+- **Kelly 建议仓位** `kelly = { fraction, halfFraction, hitRatePct, payoffRatio, trades, note }`：`f* = p − q/b`，`p` 为胜率、`b = 平均盈利% / |平均亏损%|`。样本退化时不编数字——无已完成交易、没有亏损单（赔率无穷）、没有盈利单（`f*` 为负）三种情形分别返回 `available:false` 或 `fraction:0`，并在 `note` 里说明原因；正常情形固定提示样本量与外推风险，实务取半凯利以下。
+
 ### 4.5b 分周期切片 `periods.js`
 
 ```js
@@ -473,7 +510,7 @@ export function listStrategies()   // [{id,name,description,defaults,paramSchema
 export function getStrategy(id)    // {id,name,defaults,validate,create}
 ```
 
-- 已注册 `turtle`、`vsa`、`trend`、`meanrev`、`livermore`；后续网格交易等按同一 `Strategy` 契约追加，门面无需改动。
+- 已注册 `turtle`、`vsa`、`trend`、`meanrev`、`livermore`、`high52`、`vcp`；后续网格交易等按同一 `Strategy` 契约追加，门面无需改动。
 - 每个注册项字段：`{id, name, description, defaults, normalizeParams, create, paramSpecs}`；`paramSpecs` 同时驱动 Web 参数表单与 `invest_strategy_detail`，因此新增可调项只需加一条 spec。
 - 约束：`lib/domain/strategy/` 的纯计算模块相对 import 只能指向同目录的纯计算模块（`tests/architecture-layers.test.js` 断言），共享的指标与仓位逻辑必须放该目录内（如 `volatility.js`）。
 - `validate(params)` 做范围与互斥校验（`entryPeriod > exitPeriod`、`maxUnits >= 1`、`allowShort` 必须 false 等），错误信息中文。
@@ -739,6 +776,8 @@ export function renderRunList(runs)    // 运行列表
 | `tests/strategy-backtest.test.js` | 实验层：fake kline provider + 内存 store；复用/改参/改数据/force 四种路径 |
 | `tests/kline.test.js` | 子进程参数拼装、stdout JSON 解析、错误码映射（stub `runFutuScript`） |
 | `tests/strategy-livermore.test.js` | 关键点几何（不含当根）、收盘强势/量能确认、`confirmBars` 分根确认、10% 规则返回 null、持续/反转两类关键点、试探金字塔规模、两种 `stopMode`、撮合端 2N 止损与多单位平仓 |
+| `tests/strategy-high52.test.js` | 52 周新高不含当根、动量/放量两个可选过滤、均线与吊灯止损两种离场、不加仓 |
+| `tests/strategy-vcp.test.js` | 参数校验与注册、摆动点 `confirmedAt`（确认前不可见）、收缩配对与深度、逐次收窄才入场、收缩加深不入场、无放量不入场、均线与基底低点离场、撮合无加仓 |
 | `tests/strategy-facade.test.js` | 工具参数校验、CLI 分发、Web 路由 200/400、Markdown 渲染结构 |
 | `tests/python/test_fetch_kline_py.py` | 参数校验、分页合并、bar 归一化（纯函数，不 import futu） |
 

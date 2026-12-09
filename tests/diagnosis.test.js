@@ -37,6 +37,8 @@ function stubEvidence(ticker) {
     keyMetrics: { available: false, note: 'stub' },
     technical: { available: false, note: 'stub' },
     valuation: { available: false, note: 'stub' },
+    forensics: { available: false, note: 'stub' },
+    graham: { available: false, note: 'stub' },
     warnings: []
   }
 }
@@ -889,6 +891,44 @@ function stubFinancial() {
   return { available: true, periodType: 'SINGLE_Q', currency: 'CNY', periods, rows: [], values }
 }
 
+/** Financial block rich enough for all four forensic scores (two matching quarters). */
+function stubForensicFinancial() {
+  const cells = {
+    REVENUE: { '2026Q3': 1200, '2025Q3': 1000 },
+    GROSS_PROFIT: { '2026Q3': 600, '2025Q3': 450 },
+    NET_INCOME: { '2026Q3': 120, '2025Q3': 100 },
+    OPERATING_CF: { '2026Q3': 200, '2025Q3': 180 },
+    TOTAL_ASSETS: { '2026Q3': 2000, '2025Q3': 1800 },
+    TOTAL_LIABILITIES: { '2026Q3': 800, '2025Q3': 800 },
+    TOTAL_CURRENT_ASSETS: { '2026Q3': 800, '2025Q3': 600 },
+    TOTAL_CURRENT_LIABILITIES: { '2026Q3': 400, '2025Q3': 400 },
+    RETAINED_EARNINGS: { '2026Q3': 500 },
+    OPERATING_INCOME: { '2026Q3': 200 },
+    ACCOUNTS_RECEIVABLE: { '2026Q3': 240, '2025Q3': 200 },
+    PPE: { '2026Q3': 600, '2025Q3': 500 },
+    DEPRECIATION_AMORTIZATION: { '2026Q3': 60, '2025Q3': 50 },
+    SGA_EXPENSE: { '2026Q3': 180, '2025Q3': 150 },
+    LONG_TERM_BORROWING: { '2026Q3': 300, '2025Q3': 400 },
+    SHARE_CAPITAL: { '2026Q3': 120, '2025Q3': 100 }
+  }
+  const values = {}
+  const periods = new Set()
+  for (const [code, byPeriod] of Object.entries(cells)) {
+    for (const [period, value] of Object.entries(byPeriod)) {
+      periods.add(period)
+      values[period + '|' + code] = { value, unit: 'million' }
+    }
+  }
+  return {
+    available: true,
+    periodType: 'SINGLE_Q',
+    currency: 'CNY',
+    periods: [...periods].sort().reverse(),
+    rows: [],
+    values
+  }
+}
+
 /** Snapshot stub in the L4 shape (market cap still in raw currency units). */
 function stubSnapshot(overrides = {}) {
   return {
@@ -1137,5 +1177,146 @@ test('diagnosis: an off-basis flow cell is tagged and the table warns about it',
   const text = renderEvidenceText(evidence)
   assert.match(text, /107163\.00\(累计\)/, text)
   assert.match(text, /不可与同列其它数值直接相减或相加/, text)
+})
+test('diagnosis: the evidence text carries the accounting-quality section', async () => {
+  const { renderEvidenceText } = await import('../lib/application/diagnosis/evidence.js')
+  const { computeForensics } = await import('../lib/application/diagnosis/forensics.js')
+  const evidence = stubEvidence('DIAGX')
+  evidence.financial = stubForensicFinancial()
+  evidence.forensics = {
+    available: true,
+    note: '',
+    computed: computeForensics({ financial: stubForensicFinancial(), marketCap: 4_000_000 })
+  }
+  const text = renderEvidenceText(evidence)
+  assert.match(text, /【会计质量】/)
+  assert.match(text, /Piotroski F = /)
+  assert.match(text, /Altman Z = /)
+  assert.match(text, /Beneish M = /)
+  assert.match(text, /Sloan 应计项/)
+})
+
+test('diagnosis: the council view and the durable report show the accounting-quality scores', async () => {
+  const { computeForensics } = await import('../lib/application/diagnosis/forensics.js')
+  const config = testConfig({ maxSteps: 10, concurrency: 1 })
+  const only = ['fundamental', 'technical']
+  const evidence = stubEvidence('DIAGX')
+  evidence.financial = stubForensicFinancial()
+  evidence.forensics = {
+    available: true,
+    note: '',
+    computed: computeForensics({ financial: stubForensicFinancial(), marketCap: 4_000_000 })
+  }
+  const done = await runDiagnosis(
+    config,
+    { ticker: 'DIAGX', only, maxRounds: 0 },
+    {
+      executorOverride: stubExecutor([{ action: 'hold', confidence: 60, thesis: '观望' }], only),
+      evidenceOverride: evidence
+    }
+  )
+  // The coverage line is what tells a reader the block reached the council at all;
+  // without it an empty section reads as "no risk" instead of "not computed".
+  const view = renderDiagnosis(done)
+  assert.match(view, /会计质量 ✅ F \d+\/\d+/)
+  const saved = saveDiagnosisReport(config, done)
+  const report = readFileSync(saved.path, 'utf8')
+  assert.match(report, /#### 会计质量/)
+  assert.match(report, /Piotroski F = /)
+  assert.match(report, /Beneish M = /)
+})
+
+test('diagnosis: an unavailable accounting-quality block names the reason', async () => {
+  const { renderEvidenceText } = await import('../lib/application/diagnosis/evidence.js')
+  const evidence = stubEvidence('DIAGX')
+  evidence.financial = stubFinancial()
+  evidence.forensics = { available: false, note: '缺上年同期数据' }
+  const text = renderEvidenceText(evidence)
+  assert.match(text, /会计质量评分不可用：缺上年同期数据/)
+})
+
+
+
+/** Financial block rich enough for both Graham screens (four quarters + balance sheet). */
+function stubGrahamFinancial() {
+  const cells = {
+    NET_INCOME: { '2026Q3': 300, '2026Q2': 250, '2026Q1': 200, '2025Q4': 250 },
+    TOTAL_EQUITY: { '2026Q3': 9000 },
+    TOTAL_CURRENT_ASSETS: { '2026Q3': 4000 },
+    TOTAL_LIABILITIES: { '2026Q3': 2500 },
+    ACCOUNTS_RECEIVABLE: { '2026Q3': 800 },
+    INVENTORY: { '2026Q3': 400 }
+  }
+  const values = {}
+  const periods = new Set()
+  for (const [code, byPeriod] of Object.entries(cells)) {
+    for (const [period, value] of Object.entries(byPeriod)) {
+      periods.add(period)
+      values[period + '|' + code] = { value, unit: 'million' }
+    }
+  }
+  return { available: true, periodType: 'SINGLE_Q', currency: 'USD', periods: [...periods].sort().reverse(), rows: [], values }
+}
+
+test('diagnosis: the evidence text carries the Graham section', async () => {
+  const { renderEvidenceText } = await import('../lib/application/diagnosis/evidence.js')
+  const { computeGraham } = await import('../lib/application/diagnosis/graham.js')
+  const evidence = stubEvidence('DIAGX')
+  evidence.financial = stubGrahamFinancial()
+  evidence.graham = {
+    available: true,
+    note: '',
+    computed: computeGraham({
+      financial: stubGrahamFinancial(),
+      marketCap: 12000,
+      marketCapCurrency: 'USD',
+      settings: { netIncomeMetric: 'NET_INCOME', equityMetrics: ['TOTAL_EQUITY'] }
+    })
+  }
+  const text = renderEvidenceText(evidence)
+  assert.match(text, /【格雷厄姆标尺】/)
+  assert.match(text, /NCAV（2026Q3）=/)
+  assert.match(text, /Graham 标尺市值（百万）= √\(22\.5/)
+})
+
+test('diagnosis: the council view and the durable report show the Graham yardsticks', async () => {
+  const { computeGraham } = await import('../lib/application/diagnosis/graham.js')
+  const config = testConfig({ maxSteps: 10, concurrency: 1 })
+  const only = ['fundamental', 'technical']
+  const evidence = stubEvidence('DIAGX')
+  evidence.financial = stubGrahamFinancial()
+  evidence.graham = {
+    available: true,
+    note: '',
+    computed: computeGraham({
+      financial: stubGrahamFinancial(),
+      marketCap: 12000,
+      marketCapCurrency: 'USD',
+      settings: { netIncomeMetric: 'NET_INCOME', equityMetrics: ['TOTAL_EQUITY'] }
+    })
+  }
+  const done = await runDiagnosis(
+    config,
+    { ticker: 'DIAGX', only, maxRounds: 0 },
+    {
+      executorOverride: stubExecutor([{ action: 'hold', confidence: 60, thesis: '观望' }], only),
+      evidenceOverride: evidence
+    }
+  )
+  const view = renderDiagnosis(done)
+  assert.match(view, /格雷厄姆 ✅ NCAV /)
+  const saved = saveDiagnosisReport(config, done)
+  const report = readFileSync(saved.path, 'utf8')
+  assert.match(report, /#### 格雷厄姆标尺/)
+  assert.match(report, /Graham 标尺市值（百万）= √\(22\.5/)
+})
+
+test('diagnosis: an unavailable Graham block names the reason', async () => {
+  const { renderEvidenceText } = await import('../lib/application/diagnosis/evidence.js')
+  const evidence = stubEvidence('DIAGX')
+  evidence.financial = stubFinancial()
+  evidence.graham = { available: false, note: '缺股东权益' }
+  const text = renderEvidenceText(evidence)
+  assert.match(text, /格雷厄姆标尺不可用：缺股东权益/)
 })
 

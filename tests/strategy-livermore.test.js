@@ -78,7 +78,7 @@ test('livermore is registered next to the other rule sets with its own specs', (
     listStrategies()
       .map((entry) => entry.id)
       .sort(),
-    ['livermore', 'meanrev', 'trend', 'turtle', 'vsa']
+    ['high52', 'livermore', 'meanrev', 'trend', 'turtle', 'vcp', 'vsa']
   )
   const livermore = getStrategy('livermore')
   assert.equal(livermore.name, '利弗莫尔关键点')

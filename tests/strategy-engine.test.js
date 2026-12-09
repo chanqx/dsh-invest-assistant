@@ -42,7 +42,7 @@ test('turtle defaults normalize and reject unsupported settings', () => {
 test('strategy catalog exposes metadata and stable parameter hashes', () => {
   const strategies = listStrategies()
   const ids = strategies.map((entry) => entry.id).sort()
-  assert.deepEqual(ids, ['livermore', 'meanrev', 'trend', 'turtle', 'vsa'])
+  assert.deepEqual(ids, ['high52', 'livermore', 'meanrev', 'trend', 'turtle', 'vcp', 'vsa'])
   const turtle = strategies.find((entry) => entry.id === 'turtle')
   assert.ok(turtle.paramSpecs.length >= 10)
   assert.equal(getStrategy('turtle').name, '海龟交易法')
@@ -253,7 +253,38 @@ test('computeMetrics reports return, drawdown, trade stats and benchmark', () =>
   assert.equal(metrics.alphaPct, 0)
   assert.equal(metrics.tradingDays, 4)
   assert.ok(metrics.annualVolPct > 0)
+  // Kelly from the realized sample: p = 0.5, b = 1.2 / 0.2 = 6, so f* = 0.5 - 0.5/6.
+  assert.equal(metrics.kelly.available, true)
+  assert.equal(metrics.kelly.trades, 2)
+  assert.equal(metrics.kelly.hitRatePct, 50)
+  assert.equal(metrics.kelly.payoffRatio, 6)
+  assert.equal(metrics.kelly.fraction, 0.4167)
+  assert.equal(metrics.kelly.halfFraction, 0.2083)
+  // Volatility drag is the gap between the arithmetic annual return and the
+  // geometric one: the number compounding actually pays.
+  assert.ok(metrics.annualReturnPct !== null)
+  assert.ok(metrics.volatilityDragPct >= 0)
   assert.equal(computeMetrics({ equity: [], capital: 100000 }).tradingDays, 0)
+})
+
+test('computeMetrics names the degenerate Kelly cases instead of inventing a fraction', () => {
+  const equity = [
+    { equity: 100000, close: 100, exposure: 1 },
+    { equity: 110000, close: 110, exposure: 0 }
+  ]
+  const winnerOnly = computeMetrics({ equity, roundTrips: [{ pnl: 1000, returnPct: 10, days: 3 }], capital: 100000 })
+  // No losing trade: the payoff ratio is infinite, so f* has no finite value.
+  assert.equal(winnerOnly.kelly.available, false)
+  assert.match(winnerOnly.kelly.note, /没有亏损交易/)
+
+  const loserOnly = computeMetrics({ equity, roundTrips: [{ pnl: -1000, returnPct: -10, days: 3 }], capital: 100000 })
+  assert.equal(loserOnly.kelly.available, true)
+  assert.equal(loserOnly.kelly.fraction, 0)
+  assert.match(loserOnly.kelly.note, /没有优势/)
+
+  const noTrades = computeMetrics({ equity, roundTrips: [], capital: 100000 })
+  assert.equal(noTrades.kelly.available, false)
+  assert.match(noTrades.kelly.note, /无法估计胜率与赔率/)
 })
 
 test('TURTLE_DEFAULTS stay in sync with the documented system-1 values', () => {

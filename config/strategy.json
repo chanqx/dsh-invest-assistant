@@ -163,6 +163,50 @@
         "timeStopMinGainAtr": 1,
         "extensionAtrMultiple": 0
       }
+    },
+    "high52": {
+      "enabled": true,
+      "params": {
+        "lookbackPeriod": 252,
+        "exitMaPeriod": 50,
+        "requireMomentum": false,
+        "tsmomPeriod": 252,
+        "atrPeriod": 20,
+        "atrMethod": "wilder",
+        "stopAtrMultiple": 3,
+        "trailingAtrMultiple": 0,
+        "volumeConfirm": false,
+        "volumePeriod": 20,
+        "volumeMultiple": 1,
+        "riskPerUnitPct": 2,
+        "maxPositionPct": 100
+      }
+    },
+    "vcp": {
+      "enabled": true,
+      "params": {
+        "trendPeriod": 200,
+        "midPeriod": 50,
+        "trendSlopeBars": 20,
+        "maxFromHighPct": 25,
+        "baseLookback": 120,
+        "reversalPct": 3,
+        "minContractions": 2,
+        "maxContractions": 4,
+        "contractionRatio": 0.8,
+        "maxBaseDepthPct": 35,
+        "dryUpPeriod": 10,
+        "volumePeriod": 50,
+        "dryUpRatio": 0.8,
+        "breakoutVolumeMultiple": 1.5,
+        "exitMaPeriod": 50,
+        "atrPeriod": 20,
+        "atrMethod": "wilder",
+        "stopAtrMultiple": 2,
+        "trailingAtrMultiple": 0,
+        "riskPerUnitPct": 2,
+        "maxPositionPct": 100
+      }
     }
   }
 }
