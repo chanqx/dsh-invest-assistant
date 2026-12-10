@@ -7,11 +7,13 @@
  * so the tests pin the orchestration rules rather than a model's behaviour.
  */
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { detectConflicts, stanceOf } from '../lib/application/diagnosis/conflict.js'
 import { normalizeVerdict, parseVerdict, firstRoundPrompt, discussionPrompt, systemPrompt } from '../lib/application/diagnosis/prompt.js'
-import { resolveRoles } from '../lib/application/diagnosis/roles.js'
+import { resolveRoles, personaWarnings } from '../lib/application/diagnosis/roles.js'
 import { runDiagnosis } from '../lib/application/diagnosis/coordinator.js'
 import { loadSession } from '../lib/application/diagnosis/session.js'
 import { diagnose, diagnoseSession, listRoles } from '../lib/application/diagnosis/tools.js'
@@ -46,14 +48,29 @@ function stubEvidence(ticker) {
 /**
  * Executor stub: the i-th role id always gets the i-th canned verdict, so a
  * discussion round does not silently hand the last speaker's view to everyone.
+ *
+ * The closing question round goes through the same executor but asks a different
+ * shape, so the stub answers by `request.contract` and counts the two kinds
+ * separately — otherwise a step/call assertion could not tell a re-asked verdict
+ * from a question.
  */
 function stubExecutor(verdicts, roleIds) {
   return {
     kind: 'stub',
     available: true,
     calls: 0,
+    verdictCalls: 0,
+    questionCalls: 0,
     async run(request) {
       this.calls += 1
+      if (request.contract === 'question') {
+        this.questionCalls += 1
+        return {
+          ok: true,
+          verdict: { agentId: request.agentId, name: request.name, question: '这家公司的护城河还在吗？', why: '决定长期回报' }
+        }
+      }
+      this.verdictCalls += 1
       const index = roleIds ? Math.max(0, roleIds.indexOf(request.agentId)) : 0
       const verdict = verdicts[Math.min(index, verdicts.length - 1)]
       return {
@@ -150,6 +167,37 @@ test('diagnosis: roles come from config and can be filtered', () => {
   assert.ok(!excluded.some((role) => role.id === 'technical'))
 })
 
+test('diagnosis: a role persona may be referenced from a Markdown file', () => {
+  const config = testConfig()
+  const dir = path.join(config.paths.userConfig, 'personas')
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'buffett.md'), '你是沃伦·巴菲特，只买看得懂的生意。\n', 'utf8')
+  config.diagnosis.roles = [
+    // Referenced file wins over the inline text.
+    { id: 'buffett', name: '沃伦·巴菲特', persona: '内联版本', personaFile: 'personas/buffett.md' },
+    // Missing file falls back to the inline persona and warns.
+    { id: 'munger', name: '查理·芒格', persona: '内联版本', personaFile: 'personas/nope.md' },
+    // No reference keeps the plain inline path.
+    { id: 'marks', name: '霍华德·马克斯', persona: '内联版本' },
+    // Escaping the config root is refused, not read.
+    { id: 'lynch', name: '彼得·林奇', persona: '内联版本', personaFile: '../../../etc/passwd' }
+  ]
+  const byId = new Map(resolveRoles(config).map((role) => [role.id, role]))
+  assert.equal(byId.get('buffett').persona, '你是沃伦·巴菲特，只买看得懂的生意。')
+  assert.equal(byId.get('buffett').personaSource, 'file')
+  assert.equal(byId.get('buffett').warning, null)
+  assert.equal(byId.get('munger').persona, '内联版本')
+  assert.equal(byId.get('munger').personaSource, 'fallback')
+  assert.match(byId.get('munger').warning, /nope\.md/)
+  assert.equal(byId.get('marks').personaSource, 'inline')
+  assert.equal(byId.get('lynch').personaSource, 'fallback')
+  assert.match(byId.get('lynch').warning, /越出 config 目录/)
+  // The rendered system prompt uses the file text, not the inline text.
+  assert.match(systemPrompt(byId.get('buffett')), /只买看得懂的生意/)
+  assert.doesNotMatch(systemPrompt(byId.get('buffett')), /内联版本/)
+  assert.equal(personaWarnings(resolveRoles(config)).length, 2)
+})
+
 test('diagnosis: prompts embed the evidence pack and the JSON contract', () => {
   const system = systemPrompt({ id: 'x', name: '测试', focus: '财务', persona: '你是一名测试。' })
   assert.match(system, /测试/)
@@ -168,6 +216,30 @@ test('diagnosis: prompts embed the evidence pack and the JSON contract', () => {
   )
   assert.match(discussion, /方向分裂/)
   assert.match(discussion, /第 1 轮/)
+})
+
+test('diagnosis: the question round asks for one question, not another verdict', async () => {
+  const { questionPrompt, parseQuestion, QUESTION_SCHEMA } = await import('../lib/application/diagnosis/prompt.js')
+  const prompt = questionPrompt(
+    { ticker: 'BABA' },
+    [{ agentId: 'a', name: 'A', action: 'buy', confidence: 80, thesis: '低估' }],
+    [{ detail: '方向分裂' }]
+  )
+  assert.match(prompt, /BABA/)
+  assert.match(prompt, /方向分裂/)
+  // The shape must be the question contract, never the verdict contract.
+  assert.match(prompt, /"question"/)
+  assert.doesNotMatch(prompt, /"action"/)
+  assert.deepEqual(QUESTION_SCHEMA.required, ['question'])
+  assert.equal(QUESTION_SCHEMA.properties.action, undefined)
+  const parsed = parseQuestion(
+    '想了想，还是给出：{"question": "护城河还在吗？", "why": "决定长期回报"}',
+    { agentId: 'a', name: 'A' }
+  )
+  assert.equal(parsed.question, '护城河还在吗？')
+  assert.equal(parsed.why, '决定长期回报')
+  // A reply that restates the verdict without asking anything is not a question.
+  assert.equal(parseQuestion('{"action":"buy","confidence":80,"thesis":"低估"}', { agentId: 'a', name: 'A' }), null)
 })
 
 test('diagnosis: resuming a paused session continues and finishes', async () => {
@@ -322,10 +394,72 @@ test('diagnosis: a discussion round where every speaker fails stops the debate',
     { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
   )
   // One dead round, then stop: replaying it would burn the budget for nothing.
-  assert.ok(result.steps <= 4, 'a failed round must not replay itself to the cap, got ' + result.steps)
+  // Steps cover every member call, so the cap is opening 2 + one dead round 2 +
+  // the closing question round 2.
+  assert.ok(result.steps <= 6, 'a failed round must not replay itself to the cap, got ' + result.steps)
   assert.ok(result.warnings.some((line) => line.includes('全体失败')))
   const discussions = (result.transcript ?? []).filter((entry) => entry.kind === 'discussion')
+  assert.equal(discussions.length, 0, 'a round where nobody spoke must not be recorded as a debate')
   assert.ok(discussions.every((entry) => entry.speakers.length > 0))
+})
+
+test('diagnosis: a discussion round where nobody moves stops the debate early', async () => {
+  const config = testConfig({ maxRounds: 3, concurrency: 1 })
+  const only = ['fundamental', 'technical']
+  // The two members disagree and neither ever budges: the conflict is real, so
+  // conflict detection alone would keep the debate running to the round cap.
+  const split = [
+    { action: 'buy', confidence: 85, thesis: '低估' },
+    { action: 'sell', confidence: 85, thesis: '趋势走坏' }
+  ]
+  const executor = stubExecutor(split, only)
+  const result = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only, maxRounds: 3 },
+    { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
+  )
+  // Opening 2 + one fruitless discussion round 2 + the closing question round 2.
+  // Without the early stop this would be opening 2 + three rounds 6 + questions 2.
+  assert.equal(result.steps, 6, 'a round that changes nothing must not replay itself')
+  const discussions = (result.transcript ?? []).filter((entry) => entry.kind === 'discussion')
+  assert.equal(discussions.length, 1)
+  assert.ok(result.warnings.some((line) => line.includes('无人改变立场')))
+  // The split survives to the report: converging on procedure must not
+  // manufacture agreement on the stock.
+  assert.equal(result.consensus.contested, true)
+})
+
+test('diagnosis: a round that does move the council keeps debating', async () => {
+  const config = testConfig({ maxRounds: 2, concurrency: 1 })
+  const only = ['fundamental', 'technical']
+  const seen = new Map()
+  const executor = {
+    kind: 'stub',
+    available: true,
+    async run(request) {
+      if (request.contract === 'question') {
+        return { ok: true, verdict: { agentId: request.agentId, name: request.name, question: 'q?', why: 'w' } }
+      }
+      const call = (seen.get(request.agentId) ?? 0) + 1
+      seen.set(request.agentId, call)
+      // Opening round: a hard split. Discussion round 1: the bear capitulates, so
+      // the council converges by itself instead of being stopped by the early exit.
+      const action = request.agentId === 'technical' && call === 1 ? 'sell' : 'buy'
+      return {
+        ok: true,
+        verdict: { agentId: request.agentId, name: request.name, action, confidence: 80, thesis: 'ok', keyPoints: [], risks: [], challenges: [] }
+      }
+    }
+  }
+  const result = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only, maxRounds: 2 },
+    { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
+  )
+  const discussions = (result.transcript ?? []).filter((entry) => entry.kind === 'discussion')
+  assert.equal(discussions.length, 1, 'the round that moved the council must be recorded')
+  assert.ok(!result.warnings.some((line) => line.includes('无人改变立场')))
+  assert.equal(result.consensus.unanimous, true, 'the capitulation must show up in the consensus')
 })
 
 test('diagnosis: a partly answered run names the absent members', async () => {
@@ -365,6 +499,9 @@ test('diagnosis: the facade lists roles and reads a session back', async () => {
   assert.equal(listed.ok, true)
   assert.ok(listed.roles.length >= 8)
   assert.equal(listed.settings.executor, 'auto')
+  // The debate rounds default to the cheap executor; the opening round keeps the
+  // tool-capable one. Both are surfaced so a maintainer can see the split.
+  assert.equal(listed.settings.discussionExecutor, 'inline')
   const missing = diagnoseSession(config, { sessionId: 'dx_nope' })
   assert.equal(missing.ok, false)
 })
@@ -441,6 +578,63 @@ test('diagnosis: a finished run keeps every round and writes a durable report', 
   assert.match(link, new RegExp(saved.link.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
 })
 
+test('diagnosis: after the debate every member leaves one question for the investor', async () => {
+  const config = testConfig({ maxSteps: 40, maxRounds: 0, concurrency: 1 })
+  const only = ['fundamental', 'technical', 'industry']
+  const split = [
+    { action: 'buy', confidence: 85, thesis: '低估' },
+    { action: 'sell', confidence: 85, thesis: '趋势走坏' },
+    { action: 'hold', confidence: 55, thesis: '观望' }
+  ]
+  const executor = stubExecutor(split, only)
+  const done = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only, maxSteps: 40, maxRounds: 0 },
+    { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(done.status, 'completed')
+  assert.equal(executor.questionCalls, only.length, 'every seated member is asked exactly once')
+  assert.equal(done.questions.length, only.length)
+  assert.deepEqual(done.questions.map((item) => item.agentId).sort(), [...only].sort())
+  // A question is not a verdict: it must not leak into the positions or the vote.
+  assert.equal(done.verdicts.length, only.length)
+  assert.ok(done.verdicts.every((verdict) => verdict.question === undefined))
+  const text = renderDiagnosis(done)
+  assert.match(text, /专家提问/)
+  assert.match(text, /这家公司的护城河还在吗？/)
+  // The question section sits before the evidence coverage, so the numbered
+  // sections stay in reading order.
+  assert.ok(text.indexOf('专家提问') < text.indexOf('证据包覆盖'))
+})
+
+test('diagnosis: a member that fails to ask costs a warning, not the report', async () => {
+  const config = testConfig({ maxSteps: 40, maxRounds: 0, concurrency: 1 })
+  const only = ['fundamental', 'technical']
+  const split = [
+    { action: 'buy', confidence: 85, thesis: '低估' },
+    { action: 'sell', confidence: 85, thesis: '趋势走坏' }
+  ]
+  const base = stubExecutor(split, only)
+  const executor = {
+    ...base,
+    async run(request) {
+      if (request.contract === 'question' && request.agentId === 'technical') {
+        return { ok: false, error: '模型超时' }
+      }
+      return base.run.call(base, request)
+    }
+  }
+  const done = await runDiagnosis(
+    config,
+    { ticker: 'BABA', only, maxSteps: 40, maxRounds: 0 },
+    { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
+  )
+  assert.equal(done.status, 'completed', 'a failed question must never fail the diagnosis')
+  assert.equal(done.questions.length, 1)
+  assert.ok(done.warnings.some((line) => line.includes('未能给出提问')))
+  assert.ok(done.failures.some((failure) => failure.round === 'question'))
+})
+
 test('diagnosis: a role that declares dimensions gets a scorecard contract and table', async () => {
   const config = testConfig()
   const company = resolveRoles(config).find((role) => role.id === 'company')
@@ -491,6 +685,88 @@ test('diagnosis: a role that declares dimensions gets a scorecard contract and t
   })
   assert.match(text, /公司评估打分/)
   assert.match(text, /\| 公司评估专家 \| 生意模式 \| 100 \| 护城河稳固 \|/)
+})
+
+test('diagnosis: a persona file may declare its own scorecard dimensions', async () => {
+  const home = tempHome('invest-diagnosis-persona-')
+  const personas = path.join(home, 'config', 'personas')
+  fs.mkdirSync(personas, { recursive: true })
+  fs.writeFileSync(
+    path.join(personas, 'scout.md'),
+    [
+      '你是一名侦察员，先看数据再说话。',
+      '',
+      '## 打分维度',
+      '',
+      '- alpha | 阿尔法 | 短期超额收益的可验证性',
+      '- beta | 贝塔 | 与市场同步的程度',
+      '',
+      '## 详述',
+      '这里是正文，不应被当成维度行。'
+    ].join('\n')
+  )
+  const config = loadConfig({
+    home,
+    raw: {
+      diagnosis: {
+        roles: [
+          {
+            id: 'scout',
+            name: '侦察员',
+            focus: '量化',
+            personaFile: 'personas/scout.md',
+            dimensions: [{ id: 'json-only', name: 'JSON 维度', hint: '只应作为回退' }]
+          }
+        ]
+      }
+    }
+  })
+  const [scout] = resolveRoles(config)
+  // The Markdown section wins over the JSON field.
+  assert.deepEqual(
+    scout.dimensions.map((item) => [item.id, item.name, item.hint]),
+    [
+      ['alpha', '阿尔法', '短期超额收益的可验证性'],
+      ['beta', '贝塔', '与市场同步的程度']
+    ]
+  )
+  // It is a declaration, not prose: it must not reach the model as persona text.
+  assert.match(scout.persona, /侦察员/)
+  assert.match(scout.persona, /详述/)
+  assert.doesNotMatch(scout.persona, /打分维度/)
+  assert.doesNotMatch(scout.persona, /alpha/)
+  assert.equal(scout.warning, null)
+  // The shipped company persona owns its three dimensions without any JSON field.
+  const company = resolveRoles(testConfig()).find((role) => role.id === 'company')
+  assert.deepEqual(company.dimensions.map((item) => item.id), ['business', 'management', 'price'])
+  assert.equal(company.dimensions[0].name, '生意模式')
+  assert.doesNotMatch(company.persona, /打分维度/)
+})
+
+test('diagnosis: JSON dimensions stay the fallback for a persona without a section', async () => {
+  const home = tempHome('invest-diagnosis-fallback-')
+  const personas = path.join(home, 'config', 'personas')
+  fs.mkdirSync(personas, { recursive: true })
+  fs.writeFileSync(path.join(personas, 'plain.md'), '你是一名普通顾问。\n\n## 方法\n先看报表。\n')
+  const config = loadConfig({
+    home,
+    raw: {
+      diagnosis: {
+        roles: [
+          {
+            id: 'plain',
+            name: '普通顾问',
+            focus: '财务',
+            personaFile: 'personas/plain.md',
+            dimensions: [{ id: 'json-dim', name: 'JSON 维度', hint: '来自 JSON' }]
+          }
+        ]
+      }
+    }
+  })
+  const [plain] = resolveRoles(config)
+  assert.deepEqual(plain.dimensions.map((item) => item.id), ['json-dim'])
+  assert.match(plain.persona, /方法/)
 })
 
 test('diagnosis: the host executor degrades when the service is missing', async () => {
@@ -795,16 +1071,18 @@ test('diagnosis: a paused opening round resumes with only the silent members', a
   )
   assert.equal(first.status, 'paused')
   assert.equal(first.verdicts.length, 2)
-  const asked = executor.calls
+  // Count verdict turns only: the completed run also asks the closing question,
+  // and that round must not be mistaken for a re-asked opening round.
+  const asked = executor.verdictCalls
   const second = await runDiagnosis(
     config,
     { ticker: 'BABA', sessionId: first.sessionId, continue: true, maxSteps: 20 },
     { executorOverride: executor, evidenceOverride: stubEvidence('BABA') }
   )
   assert.equal(second.status, 'completed')
-  // Exactly one extra call: the two members who already spoke must not be
+  // Exactly one extra verdict call: the two members who already spoke must not be
   // re-asked just because the opening round was interrupted.
-  assert.equal(executor.calls - asked, 1)
+  assert.equal(executor.verdictCalls - asked, 1)
   assert.equal(second.verdicts.length, 3)
 })
 

@@ -1,0 +1,50 @@
+{
+  "companyCode": "09992",
+  "companyName": "泡泡玛特国际集团（POP MART）",
+  "market": "HKEX",
+  "defaultCurrency": "RMB",
+  "defaultUnit": "million",
+  "fiscalYearEndMonth": 12,
+  "includePeriodTypes": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "FY"
+  ],
+  "segments": [
+    {
+      "segmentCode": "china_operations",
+      "segmentName": "中國業務",
+      "aliases": [
+        "中國業務",
+        "中国业务",
+        "PRC operations",
+        "China operations"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "overseas_operations",
+      "segmentName": "海外業務",
+      "aliases": [
+        "海外業務",
+        "海外业务",
+        "Overseas operations"
+      ],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": [
+        "收入",
+        "收益",
+        "Revenue"
+      ]
+    }
+  ]
+}

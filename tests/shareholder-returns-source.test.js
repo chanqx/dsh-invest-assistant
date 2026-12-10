@@ -27,6 +27,8 @@ function stubFetch(byReport) {
 
 test('shareholder returns: A-share plans are reduced to per-share text', () => {
   assert.equal(planStatement('10派256.00元(含税)'), '每10股派256.00元')
+  // A qualified plan ("10特殊派…") must survive; dropping it loses the payout.
+  assert.equal(planStatement('10特殊派191.06元(含税)'), '每10股派191.06元')
   assert.equal(planStatement('每股派0.35元(含税)'), '每股派0.35元')
   assert.equal(planStatement('不分配不转增'), null)
 })

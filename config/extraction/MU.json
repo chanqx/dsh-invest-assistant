@@ -1,0 +1,75 @@
+{
+  "companyCode": "MU",
+  "companyName": "Micron Technology, Inc.",
+  "market": "NASDAQ",
+  "defaultCurrency": "USD",
+  "defaultUnit": "million",
+  "fiscalYearEndMonth": 9,
+  "includePeriodTypes": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "FY"
+  ],
+  "segments": [
+    {
+      "segmentCode": "cmbu",
+      "segmentName": "CMBU",
+      "aliases": [
+        "CMBU",
+        "Cloud Memory Business Unit"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "cdbu",
+      "segmentName": "CDBU",
+      "aliases": [
+        "CDBU",
+        "Core Data Center Business Unit"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "mcbu",
+      "segmentName": "MCBU",
+      "aliases": [
+        "MCBU",
+        "Mobile and Client Business Unit"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "aebu",
+      "segmentName": "AEBU",
+      "aliases": [
+        "AEBU",
+        "Automotive and Embedded Business Unit"
+      ],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": [
+        "Revenues",
+        "Revenue",
+        "收入"
+      ]
+    },
+    {
+      "standardMetricCode": "OPERATING_INCOME",
+      "rawMetricNames": [
+        "Operating income",
+        "Operating Income",
+        "营业利润"
+      ]
+    }
+  ]
+}

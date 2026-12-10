@@ -12,6 +12,7 @@ import { renderBuild as renderEarningsCallBuild, renderQuery as renderEarningsCa
 import { fetchFxRate } from './lib/infra/fx/rate.js'
 import { financialDataQuery } from './lib/application/query.js'
 import { financialSegmentQuery } from './lib/domain/segment/service.js'
+import { generateSegmentConfig, renderSegmentConfigResult } from './lib/application/segmentConfigGenerator.js'
 import { filingQa } from './lib/domain/filingQa/service.js'
 import { keyMetrics } from './lib/application/keyMetrics.js'
 import { createStore, closeStore } from './lib/infra/db/store.js'
@@ -542,6 +543,43 @@ export function apply(ctx, config) {
       }
     }),
     defineTool({
+      name: 'invest_generate_segment_config',
+      description:
+        '输入上市公司 ticker，读取其本地/已下载财报（缺失时自动下载），分析财报中披露的业务分部与指标口径，生成业务分部提取配置文件。默认复用宿主 LLM 做结构化，未配置 LLM 时退回规则抽取；优先生成预览，确认无误后用 save=true 写入 <workspace>/config/extraction/<TICKER>.json（已有文件需 replace=true 覆盖）。输入如 NVDA / MU / FUTU / 09999 / 09992 / 02400。',
+      parameters: {
+        ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. NVDA / 09999 / 600519' },
+        save: { type: 'boolean', description: 'Persist the generated config to workspace (default false, preview only)' },
+        replace: { type: 'boolean', description: 'Overwrite an existing user config (default false)' },
+        download: { type: 'boolean', description: 'Auto-download filings when none exist (default true)' },
+        maxChars: { type: 'number', description: 'Max filing evidence chars sent to LLM (default 24000)' },
+        timeoutMs: { type: 'number', description: 'LLM timeout in milliseconds (default 90000)' }
+      },
+      output: textOutput('Generated segment extraction config as Markdown plus JSON'),
+      async execute(args, exec) {
+        try {
+          const config = cfg()
+          let hostLlm = null
+          try {
+            hostLlm = { llm: ctx.get('llm'), route: ctx.get('agentDefaultModel')?.currentSelection() }
+          } catch {
+            hostLlm = null
+          }
+          const result = await generateSegmentConfig(config, args.ticker, {
+            save: args.save === true,
+            replace: args.replace === true,
+            download: args.download !== false,
+            maxChars: args.maxChars,
+            timeoutMs: args.timeoutMs,
+            signal: exec?.signal,
+            hostLlm
+          })
+          return renderSegmentConfigResult(result)
+        } catch (err) {
+          return 'invest_generate_segment_config failed: ' + String(err?.message ?? err)
+        }
+      }
+    }),
+    defineTool({
       name: 'invest_fx_rate',
       description: '获取实时汇率（1 交易币种 = X 报表币种），来源新浪财经开放接口，Frankfurter 兜底。',
       parameters: {
@@ -624,7 +662,8 @@ export function apply(ctx, config) {
       name: 'invest_diagnose',
       description:
         '个股诊断（多 agent 投资委员会）：协调者组织基本面/技术/行业/公司评估/投资大师顾问团分别给出交易建议，' +
-        '公司评估专家按生意模式、管理层、价格三维打分，冲突时多轮讨论；' +
+        '公司评估专家按生意模式、管理层、价格三维打分，冲突时多轮讨论，讨论结束后每位成员再提出一个' +
+        '最希望投资者想清楚的问题；' +
         '默认 50 步上限，超限暂停并返回进展，用户可用同一 sessionId + continue 续跑。输入裸代码如 BABA / 00700 / 600519。',
       parameters: {
         ticker: { type: 'string', description: 'Bare ticker, e.g. BABA / 00700 / 600519' },
@@ -749,11 +788,23 @@ function withReportLink(config, payload, text) {
 /** Render the role roster for invest_diagnose_roles. */
 function renderDiagnosisRoles(payload) {
   const lines = ['## 个股诊断委员会', '']
-  lines.push('| 角色 id | 名称 | 类型 | 关注点 |', '| --- | --- | --- | --- |')
+  lines.push('| 角色 id | 名称 | 类型 | 关注点 | persona 来源 |', '| --- | --- | --- | --- | --- |')
   for (const role of payload.roles) {
-    lines.push('| ' + role.id + ' | ' + role.name + ' | ' + role.kind + ' | ' + (role.focus || '—') + ' |')
+    // Showing the persona source is what makes a broken `personaFile` visible
+    // from the tool output alone, without reading the config file.
+    const source = role.personaSource === 'file'
+      ? '`' + role.personaFile + '`'
+      : role.personaSource === 'fallback' ? '内联（引用失败）' : '内联'
+    lines.push(
+      '| ' + role.id + ' | ' + role.name + ' | ' + role.kind + ' | ' + (role.focus || '—') + ' | ' + source + ' |'
+    )
   }
   lines.push('')
+  if (payload.warnings?.length) {
+    lines.push('⚠️ persona 引用问题：')
+    for (const warning of payload.warnings) lines.push('- ' + warning)
+    lines.push('')
+  }
   lines.push(
     '执行器：' + payload.settings.executor + ' · 步数上限 ' + payload.settings.maxSteps +
     ' · 讨论轮次上限 ' + payload.settings.maxRounds + ' · 并发 ' + payload.settings.concurrency
