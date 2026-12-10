@@ -46,8 +46,8 @@
     "limit": 24,
     "periodType": "",
     "segment": {
-      "enabled": false,
-      "limit": 4
+      "enabled": true,
+      "limit": 6
     },
     "keyMetrics": {
       "enabled": true
