@@ -1,0 +1,59 @@
+{
+  "companyCode": "02400",
+  "companyName": "心动有限公司（X.D. Inc.）",
+  "market": "HKEX",
+  "defaultCurrency": "RMB",
+  "defaultUnit": "million",
+  "fiscalYearEndMonth": 12,
+  "includePeriodTypes": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "FY"
+  ],
+  "segments": [
+    {
+      "segmentCode": "games",
+      "segmentName": "遊戲分部",
+      "aliases": [
+        "遊戲分部",
+        "游戏分部",
+        "游戏",
+        "Games segment",
+        "Games"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "taptap_platform",
+      "segmentName": "TapTap平台分部",
+      "aliases": [
+        "TapTap平台分部",
+        "TapTap平台",
+        "TapTap platform segment",
+        "TapTap platform"
+      ],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": [
+        "分部收入",
+        "收入",
+        "Revenue"
+      ]
+    },
+    {
+      "standardMetricCode": "GROSS_PROFIT",
+      "rawMetricNames": [
+        "毛利",
+        "Gross profit"
+      ]
+    }
+  ]
+}

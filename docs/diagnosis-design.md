@@ -30,10 +30,11 @@
 | 键 | 默认 | 驱动的逻辑 | 改动影响 |
 | --- | --- | --- | --- |
 | `maxSteps` | 50 | 全会话的**成员调用次数**上限，每次 `executor.run` 记 1 步（`lib/application/diagnosis/coordinator.js:78` `dispatch`） | 调小更容易中途暂停；调大单次运行更完整但更贵。它约束调用次数，**不是 token** |
-| `maxRounds` | 3 | 讨论轮上限；`0` 表示首轮后直接收敛（`lib/application/diagnosis/coordinator.js:265` 的 `while (state.round <= state.maxRounds)`） | `0` 是合法的「不讨论」开关，不会被逻辑或兜底成 3（`lib/application/diagnosis/session.js:58` 专门用 `>= 0` 判定） |
-| `concurrency` | 3 | 一批派发里同时在跑的成员数（`dispatch` 里开 `concurrency` 个 worker） | 调大加速但压 API 并发；调成 1 便于逐条调试 |
-| `maxSpeakersPerRound` | 4 | 每轮讨论最多几位成员发言（`lib/application/diagnosis/coordinator.js:272` 的 `.slice(0, maxSpeakers)`，下限被夹到 2） | 冲突多时轮次成本线性上升 |
-| `executor` | `auto` | 选执行器：`auto` 优先宿主子 agent，否则降级 inline；`host`/`subagent` 与 `inline`/`llm` 为强制指定（`lib/application/diagnosis/coordinator.js:31` `pickExecutor`） | 强制指定但不可用时会**显式报错**而不是静默降级——这是刻意的，配置错了要能被看见 |
+| `maxRounds` | 2 | 讨论轮上限；`0` 表示首轮后直接收敛（`lib/application/diagnosis/coordinator.js:317` 的 `while (state.round <= state.maxRounds)`）。另有**早停**：某一轮所有发言者都没改变 `action`/`confidence` 时立即 `break`（`coordinator.js:385` `if (revised === 0)`），因此上限只是兜底 | `0` 是合法的「不讨论」开关，不会被逻辑或兜底成 2（`lib/application/diagnosis/session.js:58` 专门用 `>= 0` 判定） |
+| `concurrency` | 5 | 一批派发里同时在跑的成员数（`dispatch` 里开 `concurrency` 个 worker） | 调大加速但压 API 并发；调成 1 便于逐条调试 |
+| `maxSpeakersPerRound` | 4 | 每轮讨论最多几位成员发言（`lib/application/diagnosis/coordinator.js:321` 的 `.slice(0, maxSpeakers)`，下限被夹到 2） | 冲突多时轮次成本线性上升 |
+| `executor` | `auto` | 首轮执行器：`auto` 优先宿主子 agent，否则降级 inline；`host`/`subagent` 与 `inline`/`llm` 为强制指定（`lib/application/diagnosis/coordinator.js:31` `pickExecutor`） | 强制指定但不可用时会**显式报错**而不是静默降级——这是刻意的，配置错了要能被看见 |
+| `discussionExecutor` | `inline` | **讨论轮与提问轮**的执行器（`coordinator.js:69` `pickDiscussionExecutor`）。这两轮只重读已冻结的证据包，不需要查数据，走宿主子 agent 要白付一整个子 agent 生命周期 | 设成 `host` 恢复全部轮次走子 agent；`deps.executorOverride` 存在时恒为 null（复用主执行器），避免测试被拆成两个执行器；inline 不可用时自动回落主执行器 |
 
 ### 2.2 执行器与 LLM
 
@@ -123,13 +124,16 @@ invest_diagnose(ticker | sessionId)
         ├─ while round <= maxRounds
         │      ├─ detectConflicts → 无冲突即跳出
         │      ├─ 挑发言者（冲突相关者优先，上限 maxSpeakersPerRound）
-        │      ├─ dispatch，只问本轮未发言者
+        │      ├─ dispatch（走 discussionExecutor），只问本轮未发言者
         │      ├─ 全员失败 → 记警告 + 结束讨论（不空转到预算耗尽）
+        │      ├─ 本轮无人改变立场 → 记警告 + 提前收敛（判据是「没人动」而非「没人反对」）
         │      └─ 预算不够 → pause() 并保留本轮 roundSpeakers
         │
         ├─ verdicts 为空 → status=failed（不伪装成「一致 hold」）
         ├─ 缺席成员 → 警告，共识不含其意见
-        └─ consensusOf → saveSession → completedPayload → 渲染 + 落盘完整报告
+        ├─ consensusOf（先定方向再定动作，标 contested）
+        ├─ 提问轮：每人一个问题（独立 contract，尽力而为，只记警告）
+        └─ saveSession → completedPayload → 渲染 + 落盘完整报告
 ```
 
 ### 3.1 会话状态（`lib/application/diagnosis/session.js`）
@@ -171,6 +175,20 @@ invest_diagnose(ticker | sessionId)
 只有**前四块并行**；估值块需要财务块的现金/负债/EBIT，所以放在并行批之后单独跑（`lib/application/diagnosis/evidence.js:243`）。会计质量块是纯算术（复用财务块已取到的数据，不额外取数），在估值块之后同步执行——Altman 的 X4 需要估值块算出的市值。
 
 任何块取不到都**只降级不失败**：报告在「证据包覆盖」里标 ❌，成员看到的是明确的缺失说明。块内部的洞（例如某期某指标缺数）也会冒泡成 `warnings`，因为「为什么这格是空的」正是成员需要的输入。
+
+**证据块 → 角色使用映射**（角色只应引用自己需要的块，避免「所有块都要用」空话；persona 里点名的块即为该角色的必读块，其余可按需引用）：
+
+| 证据块 | 主要使用角色 | 说明 |
+| --- | --- | --- |
+| 财务（`pivotValues`） | 基本面、公司评估、多数大师 | 所有财务结论的数字底座 |
+| 业务分部 | 公司评估、行业、基本面 | 判断收入结构与增长质量 |
+| 资本配置关键指标 | 公司评估、基本面 | 股息/回购/资本开支，管理层与现金流判断 |
+| 技术面 | 技术分析师、冯柳 | 关键点/止损参照、下行空间参照 |
+| 估值 | 公司评估、冯柳、马克斯、林奇 | 价格贵贱、赔率、周期位置 |
+| 会计质量 | 基本面、冯柳 | 利润质量裁决；冯柳把它当「逻辑坏了」的硬信号 |
+| 格雷厄姆标尺 | 公司评估（价格旁证）、基本面 | NCAV / Graham 数字，仅作便宜的旁证 |
+
+> 注意：证据包**不提供**历史估值分位、卖方覆盖、机构持仓、无风险利率/风险溢价、EPS/每股 FCF、应收/存货/资本化的 Sloan 拆解。凡 persona 要求这些数据时，必须写「数据不足」并说明缺口，不得用常识补齐（见各 persona 文件）。
 
 ### 4.1 交给模型的是纯文本
 
@@ -235,8 +253,9 @@ invest_diagnose(ticker | sessionId)
 - id 统一小写、去重（重复 id 保留第一个）；`only` 非空时先过滤，`exclude` 再排除。
 - 配置文件通篇缺失时才用内置 `FALLBACK`（只有 3 个分析师，无大师团）。
 - `kind`（`analyst` / `master`）只用于展示与角色清单，**不改变任何执行逻辑**。
+- persona 来源二选一：内联 `persona` 字符串，或 `personaFile` 指向 `<config>/` 下的 Markdown 文件。文件优先，读不到则回落到内联文本并记一条 warning（`personaSource` = `file` / `inline` / `fallback`）。路径必须相对 config 目录且不得越界——配置值是用户输入，不能让它把任意系统文件读进提示词。
 
-当前花名册 12 人：四位分析师（基本面 / 技术面 / 行业 / 公司评估）+ 八位大师（巴菲特 / 马克斯 / 欧奈尔 / 西蒙斯 / 格林布拉特 / 林奇 / 芒格 / 冯柳）。加成员只是往 `roles` 里加一条配置，不需要改代码；`resolveRoles` 不认识具体 id。
+当前花名册 10 人：四位分析师（基本面 / 技术面 / 行业 / 公司评估）+ 六位大师（巴菲特 / 马克斯 / 西蒙斯 / 林奇 / 芒格 / 冯柳）。加成员只是往 `roles` 里加一条配置，不需要改代码；`resolveRoles` 不认识具体 id。
 
 两个后加角色的切入点是「别人不容易覆盖的角度」：`lynch` 强制先归入六类公司（缓慢增长 / 稳健增长 / 快速增长 / 周期 / 困境反转 / 资产富余）再用 PEG 判贵贱，盯的是增长何时失速；`munger` 用逆向提问与误判心理学清单，要求输出「最可能让我亏钱的三件事」与「什么信号证明我错了」。`company` 的生意模式维度已改用波特五力（逐力判定）+ 7 Powers（规模经济 / 网络效应 / 反向定位 / 转换成本 / 品牌 / 独占资源 / 流程能力，逐项回答「是否存在、证据、能否维持五年以上」）。
 
@@ -250,6 +269,14 @@ invest_diagnose(ticker | sessionId)
 
 `company` 是当前唯一声明维度的角色（生意模式 / 管理层 / 价格）。解析时**不校验 id 合法性**：模型编一个 id 也是它给出了分，报告照原样渲染而不是藏起来；重复 id 保留第一条，最多 8 条，分数夹到 0-100。
 
+维度有两个来源，**优先 persona 文件**（`lib/application/diagnosis/roles.js` 的 `splitPersonaDimensions`）：
+
+- 文件里写一个 `## 打分维度`（或 `## dimensions`）二级小节，每行一条 `- id | 名称 | 提示`，也接受 `| id | 名称 | 提示 |` 表格行；hint 可省略。
+- 解析成功后该小节从 persona 正文中**剥离**，只作为维度声明并入系统提示——否则同一段定义会在 persona 与「维度打分要求」里出现两次。
+- 文件没有该小节（或一行都没解析出来，视作散文而非声明）时，回落到 JSON 的 `dimensions` 字段；内联 persona 的角色始终走 JSON。
+
+这条链的目的是让「方法论」与「打分口径」同源：以前维度在 JSON、正文在 md，改一边不会提醒你改另一边。
+
 分数**不替角色做决定**：`action` 仍由三维综合给出，提示要求 thesis 里点名哪一维是决定性的、哪一维是主要风险。
 
 ---
@@ -258,7 +285,7 @@ invest_diagnose(ticker | sessionId)
 
 ### 6.1 三段提示
 
-- `systemPrompt(role)`：身份 + persona +（维度规则）+ 公共工作准则。
+- `systemPrompt(role)`：身份 + persona +（维度规则）+ 公共工作准则。persona 可内联在 `config/diagnosis.json` 里，也可用 `personaFile` 引用 `<config>/personas/*.md`——解析在 `resolveRoles` 阶段完成，提示层拿到的始终是纯文本，不感知来源（`personaSource` 只用于诊断与告警）。
 - `firstRoundPrompt`：标的、完整证据包、其他成员名单、要求给出建议。
 - `discussionPrompt`：同一份证据包（明示「未变更」）、各方当前观点、未解决冲突、要求回应或修正。
 
@@ -293,7 +320,9 @@ invest_diagnose(ticker | sessionId)
 | 执行器 | 何时用 | 代价与能力 |
 | --- | --- | --- |
 | `host-subagent`（`lib/application/diagnosis/executors/hostSubagent.js`） | 宿主提供 `subagents` 服务且有父 agent；`auto` 的首选 | 每位成员一个真实子会话，有独立上下文与**完整工具能力**；spawn provider 不继承父上下文，所以整包证据必须走 prompt |
-| `inline-role`（`lib/application/diagnosis/executors/inlineRole.js`） | CLI / 纯 HTTP / 宿主未启用 tool-subagent；`auto` 的兜底 | 一次 LLM 调用一份结论，便宜且到处能用，但没有工具能力；失败会按 `llm.retries` 重试 |
+| `inline-role`（`lib/application/diagnosis/executors/inlineRole.js`） | CLI / 纯 HTTP / 宿主未启用 tool-subagent；`auto` 的兜底；**以及 `discussionExecutor` 默认值下的讨论轮与提问轮** | 一次 LLM 调用一份结论，便宜且到处能用，但没有工具能力；失败会按 `llm.retries` 重试 |
+
+轮次与执行器的分工是刻意的：**首轮**做研究（补采、读证据包、形成立场），值得完整子 agent 的工具能力；**讨论轮和提问轮**拿到的是同一份已冻结的证据包，任务只是「在已知事实下坚持或修正立场」，不需要再查数据。实测一次 10 人诊断里，两轮讨论（零观点变化）耗时超过做研究的首轮，所以这两轮默认换成 `inline-role`。`discussionExecutor: "host"` 可恢复全轮子 agent。
 
 两处实现细节值得记：
 
@@ -354,16 +383,22 @@ invest_diagnose(ticker | sessionId)
 
 ### 11.1 两个渲染器，两种读者
 
-- `renderDiagnosis`（`lib/interaction/view/diagnosisMarkdown.js:190`）：完成态正文。一、委员会结论；二、各成员观点（含公司评估打分表）；三、分歧与讨论；四、证据包覆盖（含估值快照行）；随后是未编号的「未完成的分支」与「数据提示」，最后是免责声明。
+- `renderDiagnosis`（`lib/interaction/view/diagnosisMarkdown.js:190`）：完成态正文。一、委员会结论；二、各成员观点（含公司评估打分表）；三、分歧与讨论；四、专家提问（讨论结束后每人一个问题）；五、证据包覆盖（含估值快照行）；随后是未编号的「未完成的分支」与「数据提示」，最后是免责声明。
 - `renderDiagnosisPause`（同文件 :212）：暂停态。先给 `pauseReason` 与运行头（执行器 / 步数 / 讨论轮次 / 会话 id），再给当前进展、未收敛分歧、阶段性倾向，最后「需要你决定」三条命令。
 
 ### 11.2 完整报告
 
-`saveDiagnosisReport`（`lib/interaction/view/diagnosisReport.js:197`）把**工具正文 + 第五节逐轮完整发言 + 第六节证据包明细**写到 `<workspace>/diagnosis/reports/<TICKER>-diagnosis-<YYYYMMDD-HHMMSS>.md`，文件名取 payload 的 `updatedAt`，因此**每次调用各写一份**——续跑会同时留下暂停快照与完成报告，不会互相覆盖。
+`saveDiagnosisReport`（`lib/interaction/view/diagnosisReport.js:197`）把**工具正文 + 第六节逐轮完整发言 + 第七节证据包明细**写到 `<workspace>/diagnosis/reports/<TICKER>-diagnosis-<YYYYMMDD-HHMMSS>.md`，文件名取 payload 的 `updatedAt`，因此**每次调用各写一份**——续跑会同时留下暂停快照与完成报告，不会互相覆盖。
 
 正文末尾追加两种寻址方式：`dsh-resource://` 链接（Web 客户端可点开）与纯文本绝对路径（终端可用）。
 
-第五节是 `verdicts` 无法还原的信息：每轮每人的核心判断、论据、自陈风险、对他人的质询、维度打分，以及改判标记（「上一轮 清仓离场」）。
+第六节是 `verdicts` 无法还原的信息：每轮每人的核心判断、论据、自陈风险、对他人的质询、维度打分，以及改判标记（「上一轮 清仓离场」）。
+
+### 11.3 提问轮
+
+讨论收敛后，协调者再发一轮「提问」（`questionPrompt`，`lib/application/diagnosis/prompt.js`）：每位成员只回一个 `question` 与可选的 `why`，用独立 schema `QUESTION_SCHEMA`，不参与 `consensusOf` 加权。落点在 state 的 `questions`，与 `verdicts`/`history` 分开存放，因为它不是对标的的头寸判断。
+
+这一轮是**尽力而为**：步数预算耗尽、成员答不出或形状不对，都只记 `warnings`（「有 N 位成员未能给出提问」），不会把已完成的诊断变成 paused 或 failed。用独立 `contract` 参数传给执行器（`runRole` → `executor.run({ contract })`），因此 `hostSubagent` 的 `outputSchema` 与 `inlineRole` 的解析器都跟着这一轮切换。
 
 ---
 

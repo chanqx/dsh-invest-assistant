@@ -1,0 +1,79 @@
+{
+  "companyCode": "09999",
+  "companyName": "网易股份有限公司（NetEase）",
+  "market": "HKEX",
+  "defaultCurrency": "RMB",
+  "defaultUnit": "million",
+  "fiscalYearEndMonth": 12,
+  "includePeriodTypes": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "FY"
+  ],
+  "segments": [
+    {
+      "segmentCode": "games_and_vas",
+      "segmentName": "遊戲及相關增值服務",
+      "aliases": [
+        "遊戲及相關增值服務",
+        "游戏及相关增值服务",
+        "Games and related value-added services"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "youdao",
+      "segmentName": "有道",
+      "aliases": [
+        "有道",
+        "Youdao"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "cloud_music",
+      "segmentName": "網易雲音樂",
+      "aliases": [
+        "網易雲音樂",
+        "网易云音乐",
+        "NetEase Cloud Music"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "innovative_others",
+      "segmentName": "創新及其他業務",
+      "aliases": [
+        "創新及其他業務",
+        "创新及其他业务",
+        "Innovative businesses and others"
+      ],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": [
+        "淨收入",
+        "净收入",
+        "Net revenues",
+        "收入"
+      ]
+    },
+    {
+      "standardMetricCode": "GROSS_PROFIT",
+      "rawMetricNames": [
+        "毛利潤",
+        "毛利",
+        "Gross profit"
+      ]
+    }
+  ]
+}

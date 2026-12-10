@@ -10,6 +10,7 @@
 | invest_build | 采集三大表 N 期数据，归一化入库（幂等；默认只补本地缺失的期间，force=true 时用 startPeriod/endPeriod 限定强制重建范围） |
 | invest_financial_query | 分层指标 × 期间表格；支持别名、派生比率、FCF、口径 |
 | invest_segment_query | 分部 × 指标 × 期间表格（需先下载财报） |
+| invest_generate_segment_config | 输入 ticker，读取其财报自动生成 `config/extraction/<TICKER>.json` 分部提取配置：规则抽取 + 宿主 LLM 结构化 + 模型校验，未配置 LLM 时退回规则结果并标注 needsReview；默认只预览不落盘，确认后传 save=true 写入，已有文件需 replace=true 覆盖。无本地财报时自动下载 |
 | invest_filing_qa | 基于本地财报文件检索问答，带 [Cn] 引用 |
 | invest_key_metrics | 关键业务指标提取：从财报文本抽取三大表之外的指标（默认资本开支、股票回购、股息），默认先构建，无财报文件时自动下载 |
 | invest_download | 官方渠道下载财报（SEC/披露易/巨潮） |
@@ -23,22 +24,22 @@
 | invest_strategy_run | 回测交易策略：ticker + start/end + capital + params；输出收益、回撤、夏普、成交明细；同参数同数据自动复用已存结果，force=true 重算 |
 | invest_strategy_query | 查询已保存回测：runId 取单次明细，或 ticker 取最近若干次摘要 |
 | invest_strategy_explain | 策略诊断：给定 ticker + 单个观察日 date + 期望动作（buy/add/exit/hold），输出各策略横向对照 + 每个策略在观察日的关键指标 vs 阈值 + 未执行的原因 + 需要改的配置项（含建议值）。窗口由 lookbackYears 反推（默认 2 年）。CLI 同命令 `strategy-explain`，Web 同路由 `GET /invest/api/strategy/explain`，页面入口是交易策略 tab 的「动作偏差分析」切换 |
-| invest_diagnose | 个股诊断（多 agent 投资委员会）：协调者装配证据包（财务/分部/关键指标/技术面/估值/会计质量/格雷厄姆标尺）后，让基本面分析师、技术分析师、行业专家、公司评估专家（生意模式/管理层/价格三维打分）与八位投资大师（巴菲特、马克斯、欧奈尔、西蒙斯、格林布拉特、林奇、芒格、冯柳）各自给交易建议；方向或置信度冲突时开多轮讨论；默认 50 步预算，到顶暂停并返回进展报告，用同一 sessionId + continue=true 续跑。roles/exclude 可按 id 裁剪成员，maxRounds=0 表示不再讨论直接收敛；输出首行给「完整报告」链接与绝对路径，完整报告（含逐轮发言原文与证据包明细）落盘 `<workspace>/diagnosis/reports/<TICKER>-diagnosis-<时间戳>.md` |
+| invest_diagnose | 个股诊断（多 agent 投资委员会）：协调者装配证据包（财务/分部/关键指标/技术面/估值/会计质量/格雷厄姆标尺）后，让基本面分析师、技术分析师、行业专家、公司评估专家（生意模式/管理层/价格三维打分）与六位投资大师（巴菲特、马克斯、西蒙斯、林奇、芒格、冯柳），共 10 名成员，实际清单以 `invest_diagnose_roles` 为准各自给交易建议；方向或置信度冲突时开多轮讨论，讨论结束后每位成员再提出一个「最希望投资者想清楚的问题」（独立一轮，不参与共识加权）；默认 50 步预算，到顶暂停并返回进展报告，用同一 sessionId + continue=true 续跑。roles/exclude 可按 id 裁剪成员，maxRounds=0 表示不再讨论直接收敛，某一轮讨论无人改变立场时也会自动提前收敛（报告标注「无人改变立场」并保留未解分歧）；输出首行给「完整报告」链接与绝对路径，完整报告（含逐轮发言原文与证据包明细）落盘 `<workspace>/diagnosis/reports/<TICKER>-diagnosis-<时间戳>.md` |
 | invest_diagnose_session | 只读查看已保存的诊断会话（进度、各成员观点、未收敛分歧），不消耗步数 |
-| invest_diagnose_roles | 列出诊断委员会的角色清单（id、名称、类型、关注点）与当前步数/轮次/执行器设置 |
+| invest_diagnose_roles | 列出诊断委员会的角色清单（id、名称、类型、关注点、persona 来源）与当前步数/轮次/执行器设置 |
 
 ## 标准工作流
 
 1. 用户问"X 的股票代码/财报类型" → invest_get_stock_ticker。
 2. 用户问财务数据 → invest_financial_query；本地无数据时会自动补采一次。
-3. 用户问分部数据 → invest_download(types=ANNUAL,10-Q 等) → invest_build（best-effort 分部提取）→ invest_segment_query。
+3. 用户问分部数据 → invest_download(types=ANNUAL,10-Q 等) → invest_build（best-effort 分部提取）→ invest_segment_query。若用户要为新公司生成分部提取配置 → invest_generate_segment_config(ticker)（先预览；用户确认后再 save=true 落盘，已存在配置要 replace=true 才覆盖）。
 4. 用户问财报细节（回购/分红/口径） → invest_download → invest_filing_qa。
 5. 用户问电话会/业绩会说了什么 → invest_earnings_call（默认 build：先查本地纪要、只补缺失季度，默认只取英文原文；用户明确要中译时传 translate=true）；要把已存季度重新抓一遍时才用 mode=force + startPeriod/endPeriod。
 6. 用户要求导出或核对原始数值 → invest_sql。
 7. 实时三大表取数失败、关键指标（资本开支/回购/股息）提示"未定位到数值"、或用户问"为什么取不到数据/装不上依赖" → 先跑 invest_env_check，把诊断结论反馈给用户；需要自动安装时再传 install: true（会创建 <workspace>/.futu-venv 与 <workspace>/.filing-venv）。默认数据源是东方财富，此时 futu 不是必需项，不要因为没装 OpenD 就判定环境异常。提示"PDF 解析依赖缺失"时，说明是缺 pdfplumber/pypdf 而不是财报里没这个词；业务分部构建报 `No module named 'bs4'` 或提示 `HTML_DEPS_MISSING` 同理，缺的是 beautifulsoup4 + lxml（分部引擎导入期就要加载 HTML 解析器），补装后重建即可。
 8. 用户问"用海龟/VSA/趋势/均值回归/利弗莫尔/52 周新高/VCP/某策略回测某标的" → 先 invest_strategy_list 确认策略 id 与参数，再 invest_strategy_run（strategy 默认 turtle；vsa/trend/meanrev/livermore/high52/vcp 显式传 strategy=；默认参数与 config/strategy.json 一致）；用户关心已有结果时用 invest_strategy_query。K 线来自本地 futu OpenD 缓存，OpenD 不可用时明确说明并建议 invest_env_check，不要用编造的行情假装回测成功。VSA 是量价确认类策略，信号稀疏、仓位暴露常低于趋势策略，解读时同时给出笔数、暴露度与 alpha，不要把低暴露策略的收益与满仓趋势策略直接对比。海龟默认带量能确认（`volumeConfirm: true`、`volumeMultiple: 1`，量比基准不含当根），即要求突破不缩量；调高 `volumeMultiple`（1.5–2.0）会明显减少笔数与暴露，同时显著降低收益，两种口径的收益不可混谈。用户想要裸通道突破时传 `volumeConfirm: false`。trend 的 `mode` 可选 dual_ma/tsmom/both，meanrev 的 `mode` 可选 bollinger/rsi2/either；livermore 的 `entries` 可选 continuation（上升趋势中突破整固箱体）/reversal（下跌趋势中破最近反弹高点）/either，它是唯一"试探建仓 + 金字塔加码"的多单位策略，解读时须同时给出 `units`（成交单位数）与 `maxLossPct`（10% 规则会在波动过大时直接放弃交易，笔数偏低是设计意图而非缺陷）；turtle 与 vsa 还支持 `volTargetPct`（年化波动率目标，>0 时按目标波动缩放头寸，0 沿用原口径）；high52 的 `requireMomentum`（新高的同时要求 12 个月动量为正，双确认）与 `volumeConfirm`（突破须放量）是两个独立过滤，解读时说明它们各砍掉了多少笔。vcp 要求基底内回撤逐次收窄（`contractionRatio`）且突破放量，形态成立本身就很稀有，样本期短的标的可能零笔成交，这是设计意图；解读时给出收缩次数与各次深度，不要把"没信号"当成参数配错。同一标的同一窗口下各策略表现差异很大，不要把单一窗口的优劣当作普适结论。
 9. 用户问"为什么策略没买入/没加仓/没卖出""某天为什么没触发""我把参数改成 X 会不会就成交了" → 用 invest_strategy_explain（ticker + date 单个观察日 + action=buy/add/exit/hold，lookbackYears 控制回看年限、params 覆盖参数）。它给出每个策略在观察日的"条件 vs 阈值"对照表与差距，回答时直接引用未满足的那几条和对应参数，不要自己重算门槛；"改配置能不能成交"看建议表里的建议值是否落在参数可调范围（价格类差距靠调周期/阈值未必够），纯行情型差距要说明放宽参数也没用，只能换观察日或换策略。
-10. 用户要"诊断某只股票/给个综合判断/多角度看看这只票" → invest_diagnose（ticker 必填；想快就用 maxSteps 调小或 maxRounds=0；只想听某几位就用 roles）。它内部会自己补采财务数据、取分部与关键指标、拉技术面快照与估值快照，不需要先手动 invest_build，但**首次运行较慢**，可先告诉用户正在采集。报告结构固定：委员会结论 → 各成员观点（公司评估专家在场时，其后附「公司评估打分」表）→ 分歧与讨论 → 证据包覆盖 → 未完成的分支 → 免责声明。回答时直接引用成员观点与委员会加权结论，不要自己另起一套判断。
+10. 用户要"诊断某只股票/给个综合判断/多角度看看这只票" → invest_diagnose（ticker 必填；想快就用 maxSteps 调小或 maxRounds=0；只想听某几位就用 roles）。它内部会自己补采财务数据、取分部与关键指标、拉技术面快照与估值快照，不需要先手动 invest_build，但**首次运行较慢**，可先告诉用户正在采集。报告结构固定：委员会结论 → 各成员观点（公司评估专家在场时，其后附「公司评估打分」表）→ 分歧与讨论 → 专家提问 → 证据包覆盖 → 未完成的分支 → 免责声明。回答时直接引用成员观点与委员会加权结论，不要自己另起一套判断；「专家提问」一节是每位成员留给用户的一个问题，转述时保持原问题，不要替用户作答。
 11. invest_diagnose 返回「诊断已暂停」时，**必须把暂停报告转述给用户并让用户决定**：继续（同 sessionId + continue=true）、加预算（再传 maxSteps）、或直接收敛（maxRounds=0）。不要自动续跑，也不要替用户判断"再跑几轮就够"。用户要查某次会话进度用 invest_diagnose_session（不耗步数）。
 12. 诊断结论的解读口径：结论是成员判断的汇总而非可复现信号，同一标的多次运行可能不同；「证据包覆盖」里标 ❌ 的板块说明该成员**没看到**那块数据，不能当成"这块没问题"；「未完成的分支」表示部分成员调用失败，属部分运行；技术面依赖本地 futu OpenD 日线，不可用时技术分析师只看到「技术面不可用」。任何情况下都不把诊断报告表述为投资建议。
 

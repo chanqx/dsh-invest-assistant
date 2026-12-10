@@ -37,7 +37,7 @@ invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断
 ## 能力概览
 
 - **三大表**：取数、指标映射、累计差分还原单季、财年跨年对齐、派生比率与 FCF。默认走东方财富，**推荐改用 futu**：东财港股报表存在上游覆盖缺口。
-- **业务分部**：由 `config/extraction/<TICKER>.json` 驱动的 PDF/HTML 分部提取，别名与指标映射、期间转换、层级归并、单季派生、父分部聚合。
+- **业务分部**：由 `config/extraction/<TICKER>.json` 驱动的 PDF/HTML 分部提取，别名与指标映射、期间转换、层级归并、单季派生、父分部聚合。新上市公司可用 `invest_generate_segment_config` 读取其财报自动生成该配置文件（默认预览，`save: true` 落盘）。
 - **股东回报**：股息与回购默认来自东方财富 datacenter；配置为 futu 时改取富途企业行动；回购两边都取不到时回落财报正文关键字提取。
 - **电话会议纪要**：从 stockanalysis.com 抓取 Earnings Call 逐字稿，按季度存 `YYYY-QN.md`；需要中译时传 `translate: true` 另生中英对照版 `YYYY-QN.zh.md`（翻译走宿主自身 LLM，零配置）。
 - **财报问答**：本地财报文件检索 + 可选 LLM 合成。
@@ -58,14 +58,14 @@ invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断
 | `config/eastmoney-statements.json` | 东方财富三大表网关：接口地址、report 名（A股/港股/美股各一套）、中文币种 → ISO、字段码 → 标准 fieldId 映射 |
 | `config/earnings-call.json` | 电话会数据源与 `translate` 参数（`enabled` 默认 **false**、`lang`、`concurrency`、`chunkChars`、`maxRetries`） |
 | `config/strategy.json` | 交易策略：K 线取数（`ktype`/`autype`/分页/缓存天数）、回测成本（佣金、滑点、印花税、无风险利率、每手股数）、海龟参数默认值 |
-| `config/diagnosis.json` | 个股诊断：步数预算（`maxSteps` 默认 50）、讨论轮次、执行器（`auto`/`host`/`inline`）、证据包范围、冲突判定阈值、9 个角色的 persona（公司评估专家另带维度定义） |
+| `config/diagnosis.json` | 个股诊断：步数预算（`maxSteps` 默认 50）、讨论轮次与并发、执行器（`executor` 首轮、`discussionExecutor` 讨论/提问轮，均支持 `auto`/`host`/`inline`）、证据包范围、冲突判定阈值、10 个角色（persona 可内联，也可用 `personaFile` 指向 `config/personas/*.md`；维度可写在 persona 文件的 `## 打分维度` 小节，JSON `dimensions` 作回退） |
 | `config/web.json` | Web 服务监听地址与端口 |
 
 用户覆盖可用 `invest_config_get` / `invest_config_set`（一期支持 `segment-extraction`），或直接写入 `<workspace>/config/` 下的同名文件。`invest_sql` 的允许策略不占配置文件。
 
 ## 工具
 
-invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set / invest_strategy_list / invest_strategy_detail / invest_strategy_run / invest_strategy_query / invest_strategy_explain / invest_diagnose / invest_diagnose_session / invest_diagnose_roles
+invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_generate_segment_config / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set / invest_strategy_list / invest_strategy_detail / invest_strategy_run / invest_strategy_query / invest_strategy_explain / invest_diagnose / invest_diagnose_session / invest_diagnose_roles
 
 ## 数据与隐私
 
@@ -467,7 +467,7 @@ invest_diagnose { "ticker": "BABA", "maxSteps": 20, "maxRounds": 0 }   # 只跑�
 
 诊断只提供工具入口（无 CLI / Web 路由）：它需要 LLM 与宿主子 agent，两者都来自当前 DSH 会话。
 
-工具输出的正文只是摘要版；每次运行结束后插件会把**完整报告**写到 `<workspace>/diagnosis/reports/<TICKER>-diagnosis-<YYYYMMDD-HHMMSS>.md`，并在正文首行给出 `dsh-resource` 链接与纯文本绝对路径。完整报告 = 工具正文（结论 / 各成员观点 / 分歧 / 证据包覆盖）+ 第五节「逐轮完整发言」（第 0 轮起逐人原文：核心判断、论据、自陈风险、对他人的质询、维度打分）+ 第六节「证据包明细」（财务 指标×期间、技术面门条件、估值快照、分部与关键指标可用性）。写入失败不会吞掉正文，只在文末提示原因。
+工具输出的正文只是摘要版；每次运行结束后插件会把**完整报告**写到 `<workspace>/diagnosis/reports/<TICKER>-diagnosis-<YYYYMMDD-HHMMSS>.md`，并在正文首行给出 `dsh-resource` 链接与纯文本绝对路径。完整报告 = 工具正文（结论 / 各成员观点 / 分歧 / 专家提问 / 证据包覆盖）+ 第六节「逐轮完整发言」（第 0 轮起逐人原文：核心判断、论据、自陈风险、对他人的质询、维度打分）+ 第七节「证据包明细」（财务 指标×期间、技术面门条件、估值快照、分部与关键指标可用性）。写入失败不会吞掉正文，只在文末提示原因。
 
 ### 委员会成员
 
@@ -475,20 +475,41 @@ invest_diagnose { "ticker": "BABA", "maxSteps": 20, "maxRounds": 0 }   # 只跑�
 | --- | --- | --- |
 | `fundamental` | 基本面分析师 | 财务数据（三大表、分部、关键业务指标） |
 | `technical` | 技术分析师 | 交易策略与量价（回测、指标、观察日门条件） |
-| `industry` | 行业专家 | 行业格局、TAM、竞争位置 |
+| `industry` | 行业专家 | 行业格局、竞争位置与分部结构迁移（TAM、份额证据包不提供，须写「数据不足」） |
 | `company` | 公司评估专家 | 生意模式（波特五力 + 7 Powers 护城河）、管理层、价格（三维打分） |
 | `buffett` | 沃伦·巴菲特 | 护城河与长期价值 |
 | `marks` | 霍华德·马克斯 | 周期位置与风险 |
-| `oneil` | 威廉·欧奈尔 | CANSLIM 与相对强度 |
-| `simons` | 吉姆·西蒙斯 | 统计规律与量化风控 |
-| `greenblatt` | 乔尔·格林布拉特 | 神奇公式与估值 |
-| `lynch` | 彼得·林奇 | 成长分类与 PEG（先归六类，再看增长来源与天花板） |
+| `simons` | 吉姆·西蒙斯 | 证据充分性与量化风控审计（n=1 的读数不构成统计优势） |
+| `lynch` | 彼得·林奇 | 成长分类与分类主尺子（先归六类，再按类别选 PEG / 周期 / 资产尺子） |
 | `munger` | 查理·芒格 | 逆向思维与误判清单（什么会让本金亏一半、什么信号证明我错了） |
 | `fengliu` | 冯柳 | 弱者体系与赔率（不预测业绩，只判断跌透没 / 逻辑坏没；赔率不足不参与） |
 
 角色表来自 `config/diagnosis.json` 的 `roles`，可用 `invest_diagnose_roles` 查看生效值；`roles` 参数只启用指定角色，`exclude` 排除指定角色，两者都按 id 匹配。
 
+角色的 `persona` 可以直接写在 JSON 里，也可以改用 `personaFile` 引用一个 Markdown 文件——persona 往往有几百字，写在 JSON 字符串里既难读也难改：
+
+```json
+{ "id": "buffett", "name": "沃伦·巴菲特", "personaFile": "personas/buffett.md" }
+```
+
+- 路径**相对 config 目录**，且不允许越出该目录（`../` 越界会被拒绝，不会去读工作区外的文件）。解析顺序与配置覆盖链一致：先找 `<workspace>/config/`，再找插件自带的 `config/`，所以你可以只在自己的工作区重写某个角色的 persona，没写就回落到随包版本。
+- 文件里就是纯 Markdown 正文，会被整段拼进该角色的系统提示；文件开头的 BOM 会被去掉，空文件视为不可用。
+- `personaFile` 与 `persona` 可以同时存在：文件读不到时**回落到 `persona` 的内联文本**，并在 `invest_diagnose_roles` 的 `warnings` 里给出原因（找不到 / 为空 / 越界）。`personaSource` 会显示每个角色实际用的是 `file`、`inline` 还是 `fallback`。
+
 角色可以声明 `dimensions`（维度 id / 名称 / 提示）。声明了维度的角色（目前是 `company`）除了给交易建议，还要逐维打 0-100 分，报告在「各成员观点」下方多出一张「公司评估打分」表（成员 / 维度 / 分数 / 要点）；没声明维度的角色保持原来的单一结论形态。
+
+维度可以写在 JSON 里，也可以写在 persona 文件里——和正文放在一起，改方法论时不会漏掉打分口径。文件里给一个 `## 打分维度`（或 `## dimensions`）二级小节，每行一条 `- id | 名称 | 提示`（也接受 `| id | 名称 | 提示 |` 表格行）：
+
+```markdown
+## 打分维度
+
+- business | 生意模式 | 需求刚性；波特五力逐力判定；7 Powers 逐项判定…
+- price | 价格 | 先看净利润与 FCF 的增长，再外推 10 年并与市值比较…
+```
+
+- 该小节会被**解析出来并从正文剥离**：模型看到的 persona 里没有这段定义，维度以「维度打分要求」的形式单独追加，同一份内容不会被喂两遍。
+- 文件里声明了维度就**以文件为准**，JSON 的 `dimensions` 只在文件没有该小节时生效（内联 persona 的角色继续用 JSON）。
+- 小节里一行都解析不出来时按普通正文处理，不剥离——避免把讲维度的散文当成声明吞掉。
 
 `company` 的「价格」维度口径：先看公司 3~5 年的**净利润与自由现金流**增长（不是过去 3~5 年的股价涨幅），据此外推未来 10 年 FCF/净利润增速（含大环境与行业竞争，分乐观/中性/悲观），再用当前市值与该增速折现后的价值对比机会成本，判断是不是好价格。
 
@@ -502,6 +523,8 @@ invest_diagnose { "ticker": "BABA", "maxSteps": 20, "maxRounds": 0 }   # 只跑�
 - `inline`：插件内角色化 LLM 调用（`lib/infra/llm/chat.js`），一次请求一个结论，不占用宿主子 agent 名额。
 
 `executor` 默认 `auto`：优先宿主子 agent，宿主没有 `subagents` 服务时自动降级为 `inline`。两种执行器都不可用时，工具**显式报错**并提示怎么配置，不会静默返回空报告。
+
+`discussionExecutor`（默认 `inline`）单独控制**讨论轮与提问轮**用哪个执行器。这两轮拿到的是同一份已冻结的证据包，任务只是「在已知事实下坚持或修正立场」，不需要再去查数据；走宿主子 agent 要付一整个子 agent 生命周期（spawn、工具、层级、回收），实测讨论轮的总耗时甚至超过真正做研究的首轮，因此默认换成一次普通 LLM 调用。设成 `host` 可恢复全部轮次都走子 agent；没有配置 LLM 时自动回落到主执行器，不会因此失败。
 
 ### 证据包
 
@@ -527,11 +550,17 @@ invest_diagnose { "ticker": "BABA", "maxSteps": 20, "maxRounds": 0 }   # 只跑�
 - `confidence`：方向相同但置信度差距超过阈值。
 - `challenge`：成员在 `challenges` 里点名质疑了其他人的论点。
 
-有冲突就开新一轮，只让冲突相关成员发言（每轮最多 `maxSpeakersPerRound` 个），其余成员保留原结论；最多 `maxRounds` 轮（默认 3）。收敛后按 `action` 做置信度加权投票得出委员会结论，并列出保留意见。
+有冲突就开新一轮，只让冲突相关成员发言（每轮最多 `maxSpeakersPerRound` 个），其余成员保留原结论；最多 `maxRounds` 轮（默认 2）。
+
+**收敛的判据是「没人动」，不是「没人反对」**：只要某一轮讨论里所有发言者都没有改变 `action` 或 `confidence`，就立即停止讨论——委员会完全可以在持续分歧中把同样的理由重复三轮。此时报告照常给出加权结论并标记分歧未解（`contested`），只多一条「第 N 轮讨论无人改变立场，已提前收敛」的提示。这既不影响结论质量，也避免了实测中出现过的「两轮讨论零观点变化、却仍占掉一半以上耗时」。
+
+收敛后按 `action` 做置信度加权投票得出委员会结论，并列出保留意见。
 
 ### 50 步预算与暂停续跑
 
 每个成员的每次调用记 1 步，预算由 `maxSteps` 控制（默认 50，来自 `config/diagnosis.json`）。**预算总在整批派发的边界处检查**，所以暂停不会把某一轮切一半。
+
+提问轮同样按人计步。它排在讨论收敛之后，若此时预算已用尽，报告照常输出，只多一条「步数预算已用尽，未收集成员提问」的提示——已经完成的诊断不会因为少一组提问而变成暂停。
 
 到达上限时工具**不报错**，而是返回一份暂停报告：当前各成员观点、尚未收敛的分歧、阶段性倾向、已用步数与会话 id，并给出三条续跑指引。会话状态落盘在 `<workspace>/diagnosis/<sessionId>.json`，续跑用同一个 `sessionId`：
 
@@ -548,10 +577,11 @@ invest_diagnose { "sessionId": "dx_20261207T194500_ab12cd34", "maxRounds": 0 }  
 1. **委员会结论**：最终建议、方向、加权支持度、保留意见。
 2. **各成员观点**：一人一行，给建议、置信度、核心理由；讨论中改变过立场的会标注原建议。
 3. **分歧与讨论**：冲突清单（类型、涉及成员、说明）+ 讨论轨迹。
-4. **证据包覆盖**：七块数据（财务 / 分部 / 关键指标 / 技术面 / 估值 / 会计质量 / 格雷厄姆标尺）各自是否可用，避免把缺数据当成「没风险」。
-5. **未完成的分支**：某个成员调用失败的记录，部分运行不会被当成完整结论。
+4. **专家提问**：讨论结束后每位成员留下的一个问题——它最希望你在动手之前想清楚的那件事，附一句「为什么关键」。这一节不是建议的重述：提问轮在共识已经形成之后才发出，所以问题指向的正是报告结论里最不确定、最容易被忽略的前提。
+5. **证据包覆盖**：七块数据（财务 / 分部 / 关键指标 / 技术面 / 估值 / 会计质量 / 格雷厄姆标尺）各自是否可用，避免把缺数据当成「没风险」。
+6. **未完成的分支**：某个成员调用失败的记录，部分运行不会被当成完整结论。
    失败前会先尽力挽回结论：子 agent 的 JSON 若只因字符串里写了裸双引号而解析失败（`MALFORMED_RESPONSE`），会先修复引号再解析；把结论写成正文而不是提交结构化输出时，也会从正文里取出最完整的那段 verdict。只有被中止（`aborted`）或拒绝（`refusal`）的子 agent 不做挽回——半截草稿不能当成成员的表态。
-6. **免责声明**：`config/diagnosis.json` 的 `report.disclaimer`。
+7. **免责声明**：`config/diagnosis.json` 的 `report.disclaimer`。
 
 ### 口径与局限
 
