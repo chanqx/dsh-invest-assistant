@@ -1,0 +1,78 @@
+{
+  "companyCode": "TSM",
+  "companyName": "Taiwan Semiconductor Manufacturing Company Limited",
+  "market": "NYSE",
+  "defaultCurrency": "TWD",
+  "defaultUnit": "million",
+  "fiscalYearEndMonth": 12,
+  "htmlLayout": "SEGMENT_ROWS_PERIOD_COLUMNS",
+  "includePeriodTypes": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "FY"
+  ],
+  "segments": [
+    {
+      "segmentCode": "HPC",
+      "segmentName": "High Performance Computing",
+      "aliases": [
+        "High Performance Computing",
+        "HPC"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "SMARTPHONE",
+      "segmentName": "Smartphone",
+      "aliases": [
+        "Smartphone",
+        "Smartphones"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "IOT",
+      "segmentName": "Internet of Things",
+      "aliases": [
+        "Internet of Things",
+        "IoT"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "AUTOMOTIVE",
+      "segmentName": "Automotive",
+      "aliases": [
+        "Automotive"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "DCE",
+      "segmentName": "Digital Consumer Electronics",
+      "aliases": [
+        "Digital Consumer Electronics",
+        "DCE"
+      ],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": [
+        "Net Revenue",
+        "Net revenue",
+        "Revenue",
+        "收入"
+      ]
+    }
+  ]
+}

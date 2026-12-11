@@ -1,0 +1,52 @@
+{
+  "companyCode": "TSLA",
+  "companyName": "Tesla, Inc.",
+  "market": "US",
+  "defaultCurrency": "USD",
+  "defaultUnit": "million",
+  "fiscalYearEndMonth": 12,
+  "includePeriodTypes": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "FY"
+  ],
+  "segments": [
+    {
+      "segmentCode": "AUTOMOTIVE_SEGMENT",
+      "segmentName": "Automotive segment",
+      "aliases": [
+        "Automotive segment"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "ENERGY_GENERATION_AND_STORAGE_SEGMENT",
+      "segmentName": "Energy generation and storage segment",
+      "aliases": [
+        "Energy generation and storage segment"
+      ],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": [
+        "Revenues",
+        "Revenue",
+        "收入"
+      ]
+    },
+    {
+      "standardMetricCode": "GROSS_PROFIT",
+      "rawMetricNames": [
+        "Gross profit",
+        "毛利"
+      ]
+    }
+  ]
+}

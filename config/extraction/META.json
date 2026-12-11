@@ -1,29 +1,45 @@
 {
-  "companyCode": "AAPL",
-  "companyName": "APPLE",
+  "companyCode": "META",
+  "companyName": "Meta Platforms, Inc.",
   "market": "NASDAQ",
   "defaultCurrency": "USD",
   "defaultUnit": "million",
-  "includePeriodTypes": ["Q1","Q2","Q3","Q4","FY"],
+  "includePeriodTypes": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "FY"
+  ],
+  "fiscalYearEndMonth": 12,
   "segments": [
     {
       "segmentCode": "FAMILY_APPS",
-      "segmentName": "FAMILY_APPS",
-      "aliases": ["Family of Apps"],
+      "segmentName": "Family of Apps",
+      "aliases": [
+        "Family of Apps",
+        "Family of Apps (FoA)",
+        "FoA"
+      ],
       "level": 1,
       "parentCode": null
     },
     {
-      "segmentCode": "Advertising",
+      "segmentCode": "ADVERTISING",
       "segmentName": "Advertising",
-      "aliases": ["Advertising"],
+      "aliases": [
+        "Advertising"
+      ],
       "level": 2,
       "parentCode": "FAMILY_APPS"
     },
     {
       "segmentCode": "REALITY_LABS",
-      "segmentName": "REALITY_LABS",
-      "aliases": ["Reality Labs"],
+      "segmentName": "Reality Labs",
+      "aliases": [
+        "Reality Labs",
+        "Reality Labs (RL)"
+      ],
       "level": 1,
       "parentCode": null
     }
@@ -31,15 +47,31 @@
   "metricMappingRules": [
     {
       "standardMetricCode": "REVENUE",
-      "rawMetricNames": ["Revenues", "Revenue", "收入", "Net sales"]
+      "rawMetricNames": [
+        "Revenue",
+        "Revenues",
+        "Net sales",
+        "收入"
+      ]
     },
     {
       "standardMetricCode": "OPERATING_EXPENSES",
-      "rawMetricNames": ["Operating expenses"]
+      "rawMetricNames": [
+        "Costs and expenses",
+        "Operating expenses",
+        "费用"
+      ]
     },
     {
       "standardMetricCode": "OPERATING_INCOME",
-      "rawMetricNames": ["Operating income", "Operating Income", "Operating income (loss):", "经营利润", "营业利润"]
+      "rawMetricNames": [
+        "Income from operations",
+        "Loss from operations",
+        "Income (loss) from operations",
+        "Operating income",
+        "营业利润",
+        "经营利润"
+      ]
     }
   ]
 }

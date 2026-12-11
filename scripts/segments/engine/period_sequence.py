@@ -55,7 +55,63 @@ def build(table: FinancialTable, defaultQuarter: str, fiscal_year_end_month: int
 
 def buildCurrencies(table: FinancialTable, defaultQuarter: str, fiscal_year_end_month: int = 12) -> List[str]:
     cols = _collect_year_columns(table, defaultQuarter, fiscal_year_end_month)
-    return [c.currency or "" for c in cols]
+    # 数字列各自的币种优先于列标签里推断的币种：混币种报表（RMB 列 + USD 列）只有
+    # 按列绑定才能避免把 USD 数字并进人民币列。
+    by_column = currency_columns(table)
+    return [by_column.get(c.columnIdx) or c.currency or "" for c in cols]
+
+
+# 币种记号：整格只含其一（可带括号/星号装饰）才算币种行的一格。
+_CURRENCY_TOKENS = {
+    "rmb": "RMB", "cny": "RMB", "人民币": "RMB",
+    "usd": "USD", "us$": "USD", "美元": "USD", "$": "USD",
+    "hkd": "HKD", "hk$": "HKD", "港元": "HKD",
+    "eur": "EUR", "eur$": "EUR", "欧元": "EUR",
+    "gbp": "GBP", "£": "GBP", "英镑": "GBP",
+    "jpy": "JPY", "¥": "JPY", "日元": "JPY",
+}
+
+
+def _currency_token(text: str) -> Optional[str]:
+    token = (text or "").replace("\u200b", "").replace("\xa0", " ").strip().strip("*").strip()
+    if not token or len(token) > 12:
+        return None
+    return _CURRENCY_TOKENS.get(token.lower())
+
+
+def currency_columns(table: FinancialTable) -> Dict[int, str]:
+    """Map column index -> currency for a table with a per-column currency row.
+
+    Multi-currency income statements print a unit row of the form
+    ``RMB | RMB | RMB | USD`` directly under the year row (ATAT 20-F table_325).
+    The year columns then carry different currencies, and mixing them would
+    silently blend USD figures into RMB ones. The row is identified structurally:
+    a label-less row whose non-empty cells are *all* currency tokens and which
+    holds no numbers.
+    """
+    out: Dict[int, str] = {}
+    if table is None or not table.getRows():
+        return out
+    for row in table.getRows()[:HEADER_SCAN_ROWS]:
+        if row is None or not row.getCells():
+            continue
+        if (row.getLabel() or "").replace("\u200b", "").strip():
+            continue
+        cells = row.getCells()
+        found: Dict[int, str] = {}
+        for c_idx, cell in enumerate(cells):
+            if cell is None:
+                continue
+            code = _currency_token(cell.getText())
+            if code:
+                found[c_idx] = code
+            elif (cell.getText() or "").replace("\u200b", "").replace("\xa0", " ").strip():
+                found = {}
+                break
+        if len(found) >= 2:
+            out = found
+            break
+    return out
 
 
 def _collect_year_columns(table: FinancialTable, defaultQuarter: str,
@@ -320,6 +376,43 @@ def _collect_year_columns(table: FinancialTable, defaultQuarter: str,
                     out.append(_Column(col_idx, f"{fy}{s}", year_currencies_sorted[i]))
 
     out.extend(self_contained)
+    out.sort(key=lambda c: c.columnIdx)
+    if not out:
+        out = _columns_from_headers(table)
+    return out
+
+
+def _columns_from_headers(table: FinancialTable) -> List[_Column]:
+    """Derive columns from ``table.headers`` when no header row survives in rows.
+
+    Some filings (ATAT 6-K press releases) put the period labels in the HTML
+    ``<thead>``, which the parser stores in ``table.headers`` and skips from
+    ``getRows()``. Those labels already read ``Q3 2025`` / ``Q3 2026``, so the
+    period is explicit and needs no month/fiscal inference. Values are matched
+    by order rather than by column index because header cell counts can differ
+    from data cell counts when the filing uses colspan.
+    """
+    out: List[_Column] = []
+    for idx, raw in enumerate(getattr(table, "headers", None) or []):
+        text = (raw or "").replace("\u200b", "").replace("\xa0", " ").strip()
+        if not text:
+            continue
+        m = YEAR_PATTERN.search(text)
+        if not m:
+            continue
+        lower = text.lower()
+        q = re.search(r"\bq([1-4])\b", lower)
+        h = re.search(r"\bh([12])\b", lower)
+        fy = re.search(r"\bfy\b", lower)
+        if q:
+            suffix = f"Q{q.group(1)}"
+        elif h:
+            suffix = "QTD6" if h.group(1) == "1" else "QTD9"
+        elif fy:
+            suffix = "FY"
+        else:
+            continue
+        out.append(_Column(idx, f"{m.group(1)}{suffix}", _detect_currency(lower)))
     out.sort(key=lambda c: c.columnIdx)
     return out
 

@@ -37,6 +37,18 @@ TITLE_KEYWORDS = [
     "收入", "利润", "分部", "营业", "经营", "成本", "费用", "EBIT", "EBITDA",
 ]
 
+# 显式单位声明：把单位绑定到数字的说法，而不是散文里顺带提到的 "million"。
+# 币种前缀可有可无（"(in thousands)" / "(RMB in thousands)"）。
+_EXPLICIT_UNIT_PATTERNS = (
+    (re.compile(r"\(\s*(?:[a-z$]{2,4}\s+)?in\s+thousands?\b"), "thousand"),
+    (re.compile(r"\(\s*(?:[a-z$]{2,4}\s+)?in\s+millions?\b"), "million"),
+    (re.compile(r"\(\s*(?:[a-z$]{2,4}\s+)?in\s+billions?\b"), "billion"),
+    (re.compile(r"unit\s*:\s*thousands?\b"), "thousand"),
+    (re.compile(r"unit\s*:\s*millions?\b"), "million"),
+    (re.compile(r"单位\s*[:：]\s*千"), "thousand"),
+    (re.compile(r"单位\s*[:：]\s*百万"), "million"),
+)
+
 
 class HtmlReportParser:
     """Parses HTML financial reports and yields a list of FinancialTable."""
@@ -421,6 +433,16 @@ class HtmlReportParser:
         if surrounding:
             combined += " " + surrounding.lower()
 
+        # 显式单位声明优先于叙述文字：标题里的 "…was RMB1,362 million…" 是描述某个
+        # 数字的散文，不是整表的单位；真正决定单位的是表头/表体的括号声明
+        # "(RMB in thousands)"。之前 million 判在 thousand 之前，ATAT 的 6-K 因此
+        # 被标成 million，数值整体放大 1000 倍。
+        explicit_unit = None
+        for source in (all_headers,) + tuple(body_parts) + (title, surrounding or ""):
+            explicit_unit = self._explicit_unit(source)
+            if explicit_unit:
+                break
+
         if "rmb" in combined or "人民币" in combined or "元" in combined:
             table.currency = "RMB"
         elif "us$" in combined or "us dollar" in combined or "美元" in combined:
@@ -428,12 +450,30 @@ class HtmlReportParser:
         elif "$" in combined:
             table.currency = "USD"
 
-        if "million" in combined or "百万" in combined:
+        if explicit_unit:
+            table.unit = explicit_unit
+        elif "million" in combined or "百万" in combined:
             table.unit = "million"
         elif "billion" in combined or "十亿" in combined:
             table.unit = "billion"
         elif "thousand" in combined or "千" in combined:
             table.unit = "thousand"
+
+    @staticmethod
+    def _explicit_unit(text: str) -> Optional[str]:
+        """Return the unit declared by an explicit phrase, else ``None``.
+
+        Only declarations that bind the unit to the figures qualify:
+        ``(in thousands)``, ``(RMB in millions)``, ``单位：千元``. A bare mention of
+        "million" inside narrative prose does not.
+        """
+        if not text:
+            return None
+        lower = text.replace("\xa0", " ").lower()
+        for pattern, unit in _EXPLICIT_UNIT_PATTERNS:
+            if pattern.search(lower):
+                return unit
+        return None
 
     def _extract_surrounding_text(self, table_el: Tag) -> str:
         """提取 table 前后的文本，用于上下文识别。"""

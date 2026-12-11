@@ -30,7 +30,8 @@ logger = logging.getLogger(__name__)
 _METRIC_KEYWORDS = {
     "REVENUE": ("revenue", "revenues", "net sales", "sales", "收入", "营收", "营业额"),
     "OPERATING_INCOME": ("operating income", "operating profit", "income from operations",
-                         "经营利润", "营业利润", "经营溢利"),
+                         "loss from operations", "operating loss",
+                         "经营利润", "营业利润", "经营溢利", "经营亏损", "营业亏损"),
     "COST_OF_REVENUE": ("cost of revenue", "cost of sales", "成本", "营业成本"),
     "OPERATING_EXPENSES": ("operating expenses", "operating expense", "费用", "营业费用",
                            "销售及营销", "研发", "一般及行政"),
@@ -40,6 +41,31 @@ _METRIC_KEYWORDS = {
 # Skip labels (totals, subtotals, unrelated)
 _SKIP_KEYWORDS = ("total", "subtotal", "other", "corporate", "reconciliation",
                   "unallocated", "elimination")
+
+# Bare labels that start a totals/summary block running to the end of the table.
+# Such a block must never be attributed to the segment that precedes it -- e.g. the
+# Meta segment table ends with "Total:" whose "Income from operations" row is the
+# group total, not the last segment's.
+_TOTALS_HEADER_LABELS = ("total", "totals", "subtotal", "consolidated", "combined",
+                         "eliminations", "合计", "总计", "合并")
+
+
+def _is_totals_header(lower_label: str) -> bool:
+    """True only for a bare totals header such as "Total:" / "Consolidated:".
+
+    Deliberately strict: "Total costs and expenses" is an ordinary metric row inside
+    a segment block and must not terminate the block.
+    """
+    lbl = (lower_label or "").strip()
+    had_colon = lbl.endswith(":")
+    lbl = lbl.rstrip(":").strip()
+    if not lbl:
+        return False
+    if lbl in _TOTALS_HEADER_LABELS:
+        return True
+    # "Total segment operating income:" style headers still end with a colon and
+    # begin with a totals word.
+    return had_colon and any(lbl.startswith(kw + " ") for kw in _TOTALS_HEADER_LABELS)
 
 
 class SegmentBlocksHandler:
@@ -127,6 +153,10 @@ class SegmentBlocksHandler:
                 lower = label.lower()
                 # Stop if we hit another segment title row
                 if self._match_segment(lower, cfg) is not None and self._row_non_numeric(row):
+                    break
+                # Stop if we hit a totals/summary block header ("Total:", "Consolidated").
+                # Everything after it belongs to the group, not to this segment.
+                if self._row_non_numeric(row) and _is_totals_header(lower):
                     break
                 if any(sk in lower for sk in _SKIP_KEYWORDS):
                     continue
