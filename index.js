@@ -35,6 +35,7 @@ import {
   summary as userConfigSummary
 } from './lib/interaction/config/userConfig.js'
 import { STRATEGY_TOOL_SPECS } from './lib/application/strategy/tools.js'
+import { OPTION_TOOL_SPECS } from './lib/application/option/tools.js'
 import { diagnose, diagnoseSession, listRoles as listDiagnosisRoles } from './lib/application/diagnosis/tools.js'
 import { resolveChatClient } from './lib/infra/llm/chat.js'
 import { renderDiagnosis, renderDiagnosisPause } from './lib/interaction/view/diagnosisMarkdown.js'
@@ -45,6 +46,12 @@ import {
   renderQuery as renderStrategyQuery,
   renderRun as renderStrategyRun
 } from './lib/interaction/view/backtestMarkdown.js'
+import {
+  renderOptionChain,
+  renderOptionRecommendation,
+  renderOptionRuns,
+  renderOptionStrategies
+} from './lib/interaction/view/optionMarkdown.js'
 
 export const name = 'dsh-invest-assistant'
 export const inject = ['tools', 'webServer']
@@ -57,6 +64,7 @@ export const Config = Schema.object({
   storage: Schema.object({}).description('Storage medium settings: {medium: "sqlite", path}'),
   strategy: Schema.object({}).description('Trading-strategy settings (config/strategy.json): kline/backtest/strategies'),
   diagnosis: Schema.object({}).description('Stock-diagnosis council settings (config/diagnosis.json): roles/budget/executor'),
+  option: Schema.object({}).description('Option recommendation settings (config/option.json): chain/history/kelly/strategies'),
   sql: Schema.object({}).description('Read-only SQL policy for invest_sql: {enabled, tables} (off by default)'),
   llm: Schema.object({}).description('Optional OpenAI-compatible LLM settings'),
   registerTools: Schema.boolean().default(true).description('Register the invest-assistant tools'),
@@ -84,6 +92,7 @@ export function apply(ctx, config) {
     storage: config.storage,
     strategy: config.strategy,
     diagnosis: config.diagnosis,
+    option: config.option,
     sql: config.sql,
     llm: config.llm,
     web: { host: config.webHost, port: config.webPort }
@@ -731,6 +740,19 @@ export function apply(ctx, config) {
           return renderStrategyPayload(spec.name, await spec.run(cfg(), args))
         }
       })
+    ),
+    // Option recommendation facade: same split as the strategy tools — specs and
+    // payloads live in lib/application/option/, the host only adds the renderer.
+    ...OPTION_TOOL_SPECS.map((spec) =>
+      defineTool({
+        name: spec.name,
+        description: spec.description,
+        parameters: spec.parameters,
+        output: textOutput(spec.output),
+        async execute(args) {
+          return renderOptionPayload(spec.name, await spec.run(cfg(), args))
+        }
+      })
     )
   ]
 
@@ -823,6 +845,17 @@ function renderStrategyPayload(toolName, payload) {
   if (toolName === 'invest_strategy_run') return renderStrategyRun(payload.run)
   if (toolName === 'invest_strategy_explain') return renderStrategyExplain(payload)
   return renderStrategyQuery(payload)
+}
+
+/**
+ * Pick the renderer for an `invest_option_*` tool result.
+ * @param {string} toolName @param {any} payload
+ */
+function renderOptionPayload(toolName, payload) {
+  if (toolName === 'invest_option_strategies') return renderOptionStrategies(payload)
+  if (toolName === 'invest_option_chain') return renderOptionChain(payload)
+  if (toolName === 'invest_option_runs') return renderOptionRuns(payload)
+  return renderOptionRecommendation(payload)
 }
 
 /**

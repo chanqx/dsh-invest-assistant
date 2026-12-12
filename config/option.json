@@ -1,0 +1,53 @@
+{
+  "chain": {
+    "expiryWindowDays": 60,
+    "expiryPolicy": "nearest_after",
+    "maxStrikesPerSide": 12,
+    "deltaMin": 0.05,
+    "deltaMax": 0.95,
+    "minVolume": 10,
+    "minOpenInterest": 100,
+    "maxSpreadPct": 15,
+    "maxContracts": 40,
+    "subscribeDelayMs": 1200,
+    "timeoutMs": 180000
+  },
+  "history": {
+    "quoteDays": 10,
+    "klineDays": 20,
+    "enabled": true,
+    "maxAgeDays": 1
+  },
+  "kelly": {
+    "fraction": 0.25,
+    "maxFraction": 0.35,
+    "gridPoints": 1000,
+    "volSource": "iv",
+    "ivBlendWeight": 0.7,
+    "driftCapAnnualPct": 150,
+    "minExpectedReturn": 0.05,
+    "topN": 5,
+    "minContracts": 1
+  },
+  "strategies": {
+    "input": { "enabled": true, "deltaTiers": [0.3, 0.5, 0.7] },
+    "vertical": { "enabled": true, "widthTiers": [1, 2, 3], "shortDelta": 0.3 },
+    "straddle": { "enabled": true },
+    "strangle": { "enabled": true, "putDelta": 0.3, "callDelta": 0.3 },
+    "iron_condor": { "enabled": true, "shortDelta": 0.25, "wingDelta": 0.1, "wingWidthPct": 2 },
+    "butterfly": { "enabled": true, "wingWidthPct": 3 },
+    "classic": {
+      "enabled": true,
+      "families": ["vertical", "straddle", "strangle", "iron_condor", "butterfly"]
+    }
+  },
+  "recommend": {
+    "defaultCapital": 100000,
+    "maxLossPct": 5,
+    "allowNakedShort": false,
+    "keepRuns": 50,
+    "ivCheapRatio": 0.9,
+    "ivRichRatio": 1.1,
+    "trendLookbackDays": 5
+  }
+}
