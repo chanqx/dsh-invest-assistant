@@ -43,6 +43,7 @@ invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断
 - **财报问答**：本地财报文件检索 + 可选 LLM 合成。
 - **财报下载**：SEC EDGAR、披露易、巨潮，直连官方渠道。
 - **交易策略回测**：以 futu OpenD 日线回放策略（海龟交易法、VSA 量价、趋势跟踪/TSMOM、布林带与 RSI-2 均值回归、利弗莫尔关键点、52 周新高动量），参数全部可配；结果落库、按参数与数据哈希复用。见下文「交易策略回测」。
+- **期权组合推荐**：给定目标日、目标价与信心指数（0–100），把观点校准成到期价格的对数正态分布，用凯利公式在期权链上挑选组合并给出建议张数；另有垂直价差、跨式/宽跨式、铁鹰式、蝶式等经典族可并行比较。见下文「期权组合推荐」。
 - **个股诊断（多 agent 委员会）**：协调者只编排不下结论，基本面 / 技术面 / 行业专家 / 公司评估专家 + 五位投资大师各自独立给交易建议；观点冲突时自动开多轮讨论，50 步预算到顶即暂停并输出进展报告，由用户决定是否续跑。见下文「个股诊断（多 agent 委员会）」。
 
 ## 配置
@@ -58,6 +59,7 @@ invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断
 | `config/eastmoney-statements.json` | 东方财富三大表网关：接口地址、report 名（A股/港股/美股各一套）、中文币种 → ISO、字段码 → 标准 fieldId 映射 |
 | `config/earnings-call.json` | 电话会数据源与 `translate` 参数（`enabled` 默认 **false**、`lang`、`concurrency`、`chunkChars`、`maxRetries`） |
 | `config/strategy.json` | 交易策略：K 线取数（`ktype`/`autype`/分页/缓存天数）、回测成本（佣金、滑点、印花税、无风险利率、每手股数）、海龟参数默认值 |
+| `config/option.json` | 期权组合推荐：链筛选（`deltaMin`/`deltaMax`/`minVolume`/`minOpenInterest`/`maxSpreadPct`/到期日策略）、快照历史天数、凯利参数（`fraction`/`maxFraction`/`gridPoints`/`volSource`/`ivBlendWeight`/`driftCapAnnualPct`/`minExpectedReturn`/`topN`）、风控（`maxLossPct`/`allowNakedShort`/`keepRuns`）、各策略族开关与参数 |
 | `config/diagnosis.json` | 个股诊断：步数预算（`maxSteps` 默认 50）、讨论轮次与并发、执行器（`executor` 首轮、`discussionExecutor` 讨论/提问轮，均支持 `auto`/`host`/`inline`）、证据包范围、冲突判定阈值、10 个角色（persona 可内联，也可用 `personaFile` 指向 `config/personas/*.md`；维度可写在 persona 文件的 `## 打分维度` 小节，JSON `dimensions` 作回退） |
 | `config/web.json` | Web 服务监听地址与端口 |
 
@@ -65,7 +67,7 @@ invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断
 
 ## 工具
 
-invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_generate_segment_config / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set / invest_strategy_list / invest_strategy_detail / invest_strategy_run / invest_strategy_query / invest_strategy_explain / invest_diagnose / invest_diagnose_session / invest_diagnose_roles
+invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_generate_segment_config / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set / invest_strategy_list / invest_strategy_detail / invest_strategy_run / invest_strategy_query / invest_strategy_explain / invest_option_strategies / invest_option_chain / invest_option_recommend / invest_option_runs / invest_diagnose / invest_diagnose_session / invest_diagnose_roles
 
 ## 数据与隐私
 
@@ -455,7 +457,99 @@ node lib/interaction/api/cli.js strategy-explain --ticker AAPL --date 2024-06-28
 
 两处口径值得注意：诊断看的是**观察日单根**的门条件，与回测「信号次日开盘成交」一致，所以条件全过但窗口已到末根时不会有成交记录，`notes` 会写明；加仓/离场在空仓时最先卡在「已有持仓」，`notes` 会提示先看「买入建仓」。
 
-## 个股诊断（多 agent 委员会）
+## 期权组合推荐（凯利公式定仓）
+
+给定「某股票在未来某日会到什么价格」以及「你有多确定」，在期权链上找出期望最高的组合并给出建议张数。期权数据来自 futu OpenD（`get_option_expiration_date` + `get_option_chain` + `get_market_snapshot` 批量取价），落 `option/` 目录下的 JSON，不进 `fin.db`。
+
+| 层 | 目录 | 职责 |
+| --- | --- | --- |
+| L4 基建 | `lib/infra/futu/option.js`、`lib/infra/option/store.js` | OpenD 期权链与批量快照（`scripts/fetch_option_chain_json.py`）、合约池落盘与历史快照读取 |
+| L3 领域 | `lib/domain/option/` | 纯计算：`normal.js`（正态/对数正态）、`probability.js`（信心指数 → 漂移）、`payoff.js`（BS 定价、组合估值、最大盈亏/盈亏平衡）、`kelly.js`（凯利分数与定仓）、`strikes.js`（合约池、流动性筛选、ATM IV）、`strategies.js`（七族候选生成）+ `recommend.js`（服务，`queryRecommendations` / `buildRecommendation` / `forceBuildRecommendation` 三态） |
+| L2 业务 | `lib/application/option/` | `routes.js` 参数组装与结果信封、`tools.js` 工具描述 |
+| L1 交互 | `lib/interaction/` | `api/cli.js` 的 `option-*` 命令、`api/webApi.js` 的 `/invest/api/option/*` 路由、`view/optionMarkdown.js` 渲染 |
+
+### 信心指数怎么变成概率
+
+`confidence` 是一个**分位数**，不是波动率倍数：`confidence = 80` 表示你认为标的在目标日达到（看涨）或跌破（看跌）目标价的概率是 80%。市场给出分布的形状（年化波动率，取 IV 与 HV 的加权），你给出中位数落在哪里——两者的差额就是这个推荐的全部 alpha。
+
+由此反解年化漂移：
+
+```
+ln(P/S0) = (mu - sigma^2/2) * tau + sigma * sqrt(tau) * z
+z = invPhi(1 - score)   // 看涨：P(S_T >= P) = score
+z = invPhi(score)       // 看跌：P(S_T <= P) = score
+```
+
+解出的漂移按 `kelly.driftCapAnnualPct`（默认 150%/年）截断，截断时会明确写进 warnings——「我 99% 确定它会翻十倍」不该悄悄变成夸张的仓位。信心分低于 50 视为没有方向性观点，`input` 族会直接报错并建议改用 `classic`。
+
+### 七个策略族
+
+| id | 名称 | 说明 | 需要用户输入 |
+| --- | --- | --- | --- |
+| `input` | 用户观点推荐 | 按目标日/目标价/信心分挑最优单腿与方向性价差 | ✅ |
+| `vertical` | 垂直价差 | 牛市看涨价差、熊市看跌价差，以及同向的两种信用价差 | — |
+| `straddle` | 跨式 | 同价买 Call + Put，博大幅波动 | — |
+| `strangle` | 宽跨式 | 虚值买 Call + Put，成本更低但需要更大幅度 | — |
+| `iron_condor` | 铁鹰式 | 卖两侧虚值、买更虚的翼部，博区间震荡与波动率回落 | — |
+| `butterfly` | 蝶式 | 买两端、卖两倍中心，博落在中心行权价 | — |
+| `classic` | 经典编排 | 按 IV/HV 环境在上面几族里自动挑 | — |
+| `all` | 全族并行 | 所有族一起跑，结构相同的合并成一条并标注来源族 | — |
+
+七个"族"与 `all` 的选择器是平级的：`vertical`/`straddle` 等经典族**不依赖**用户的观点输入，`input` 才是由观点驱动的那个——这正是"经典策略推荐"与"基于用户输入的推荐"平行的含义。结构完全相同的候选（例如牛市看涨价差既是 `input` 的模板也是 `vertical` 的产出）会合并成一条，`families` 字段列出所有提出的族。
+
+### 凯利定仓
+
+组合的盈亏在到期价格网格（`kelly.gridPoints` 个点，按校准后的分布加权）上估值，得到胜率 `p`、赔率 `b`：
+
+```
+f* = (p(b+1) - 1) / b
+实际比例 = f* × kelly.fraction（默认 0.25 季度凯利），上限 kelly.maxFraction（默认 35%）
+张数 = floor(资金 × 实际比例 / 每张最大亏损)
+```
+
+`f* ≤ 0`、期望收益率低于 `kelly.minExpectedReturn`、或按比例算出的资金买不起一张时，候选会被拒绝并写明原因——被拒列表会出现在报告里，「本次没有推荐」和「你的筛选条件把一切都过滤掉了」是两件事。
+
+### 用法
+
+```sh
+invest_option_chain { "ticker": "AAPL" }                       # 看本地有没有链
+invest_option_chain { "ticker": "AAPL", "build": true }        # 缺失时采集
+invest_option_recommend {
+  "ticker": "AAPL", "date": "2027-01-15", "price": 220, "confidence": 80, "capital": 100000
+}
+invest_option_recommend { "ticker": "AAPL", "strategy": "classic" }   # 不需要观点
+invest_option_recommend { "ticker": "AAPL", "strategy": "iron_condor", "force": true }
+invest_option_runs { "ticker": "AAPL" }                        # 历史推荐
+invest_option_runs { "runId": "opt_..." }                      # 单次明细
+```
+
+```sh
+# CLI
+node lib/interaction/api/cli.js option-strategies
+node lib/interaction/api/cli.js option-recommend --ticker AAPL --date 2027-01-15 --price 220 --confidence 80
+node lib/interaction/api/cli.js option-runs --ticker AAPL
+
+# Web
+# GET /invest/api/option/strategies
+# GET /invest/api/option/recommend?ticker=AAPL&date=2027-01-15&price=220&confidence=80
+# GET /invest/api/option/runs?ticker=AAPL
+```
+
+相同输入 + 相同的期权快照会复用已存结果（`cached: true`），`force: true` 强制重算。推荐结果按凯利分数排序，`topN`（默认 5）进主表，其余进 `candidates`。
+
+### 报告包含什么
+
+输入与市场快照（现价、IV/HV/混合波动率、到期日、合约池规模）、校准后的价格分布（漂移、达标概率、5/25/50/75/95 分位）、推荐组合主表（族、结构、腿、最大盈亏、盈亏平衡、胜率、赔率、`f*`、建议张数、期望收益、净 delta）、策略族横向对比、逐条明细与推荐理由、被拒候选与原因。
+
+### 口径与局限
+
+- 组合在**目标日**按 Black-Scholes 估值，不是在到期日——离到期不足一天时退化为内在价值。这是刻意的：你关心的是"到那天我能赚多少"，而不是"拿到到期"。
+- 波动率默认取 IV（`kelly.volSource`），IV 缺失时回落 HV，两者都没有就报错而不是硬算。
+- 合约池会按成交额、持仓量、买卖价差、delta 区间筛选（`config/option.json → chain.*`），被过滤的合约数与原因会写进报告。
+- 裸卖空默认禁止（`recommend.allowNakedShort: false`），因为凯利公式在无界亏损上的定仓没有意义。
+- 这是**决策辅助**，不是投资建议；概率来自你自己的信心分，模型误差与滑点都会让实际结果偏离。
+
+
 
 `invest_diagnose` 输出一份指定个股的诊断报告：先由**协调者**装配统一证据包，再让委员会成员各自独立给出交易建议，检出分歧时开多轮讨论，最后汇总成一份带结论、分歧记录与证据覆盖说明的 Markdown 报告。
 

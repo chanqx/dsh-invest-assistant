@@ -131,10 +131,22 @@ const DOMAIN_SERVICES = {
   filing: { module: 'filing/service.js', roles: { query: 'query', build: 'ensure' } },
   earningsCall: { module: 'earningsCall/service.js', roles: { query: 'query', build: 'build', forceBuild: 'forceBuild' } },
   filingQa: { module: 'filingQa/service.js', roles: { query: 'filingQa' } },
-  strategy: { module: 'strategy/backtest.js', roles: { query: 'query', build: 'build', forceBuild: 'forceBuild' } }
+  strategy: { module: 'strategy/backtest.js', roles: { query: 'query', build: 'build', forceBuild: 'forceBuild' } },
+  option: {
+    module: 'option/recommend.js',
+    roles: { query: 'queryRecommendations', build: 'buildRecommendation', forceBuild: 'forceBuildRecommendation' }
+  }
 }
 /** Domains that own a stored dataset and therefore owe the full lifecycle. */
-const LIFECYCLE_DOMAINS = ['statement', 'shareholderReturn', 'segment', 'keywordMetrics', 'earningsCall', 'strategy']
+const LIFECYCLE_DOMAINS = [
+  'statement',
+  'shareholderReturn',
+  'segment',
+  'keywordMetrics',
+  'earningsCall',
+  'strategy',
+  'option'
+]
 const REQUIRED_ROLES = ['query', 'build', 'forceBuild']
 
 test('architecture: every domain directory declares its lifecycle roles', () => {
