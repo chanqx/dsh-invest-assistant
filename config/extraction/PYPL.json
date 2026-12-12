@@ -1,0 +1,47 @@
+{
+  "companyCode": "PYPL",
+  "companyName": "PayPal Holdings, Inc.",
+  "market": "US",
+  "defaultCurrency": "USD",
+  "defaultUnit": "million",
+  "fiscalYearEndMonth": 12,
+  "includePeriodTypes": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "FY"
+  ],
+  "segments": [
+    {
+      "segmentCode": "TRANSACTION_REVENUES",
+      "segmentName": "Transaction revenues",
+      "aliases": [
+        "Transaction revenues"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "OTHER_VALUE_ADDED_SERVICES",
+      "segmentName": "Revenues from other value added services",
+      "aliases": [
+        "Revenues from other value added services",
+        "other value added services"
+      ],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": [
+        "Transaction revenues",
+        "Revenues from other value added services",
+        "Total net revenues",
+        "收入"
+      ]
+    }
+  ]
+}

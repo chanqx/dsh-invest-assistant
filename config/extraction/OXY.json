@@ -1,0 +1,41 @@
+{
+  "companyCode": "OXY",
+  "companyName": "Occidental Petroleum Corporation",
+  "market": "US",
+  "defaultCurrency": "USD",
+  "defaultUnit": "million",
+  "fiscalYearEndMonth": 12,
+  "includePeriodTypes": [
+    "FY"
+  ],
+  "segments": [
+    {
+      "segmentCode": "OIL_AND_GAS",
+      "segmentName": "Oil and gas",
+      "aliases": [
+        "Oil and gas"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "MIDSTREAM_AND_MARKETING",
+      "segmentName": "Midstream and marketing",
+      "aliases": [
+        "Midstream and marketing"
+      ],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": [
+        "Net sales",
+        "NET SALES",
+        "收入"
+      ]
+    }
+  ]
+}
