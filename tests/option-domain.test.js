@@ -22,7 +22,7 @@ import {
   directionOf,
   validateCalibration
 } from '../lib/domain/option/probability.js'
-import { atmIv, buildPool, screenPool } from '../lib/domain/option/strikes.js'
+import { atmIv, buildPool, nearestCommonStrike, screenPool } from '../lib/domain/option/strikes.js'
 import { listStrategies, OPTION_STRATEGY_IDS, runStrategies } from '../lib/domain/option/strategies.js'
 
 // ---------------------------------------------------------------- normal / lognormal
@@ -377,4 +377,78 @@ test('strategy registry: every row has an id, a name and a description', () => {
 
 test('strategies: an unknown family id is a caller error and throws', () => {
   assert.throws(() => runStrategies('does-not-exist', {}), /strategy|unknown|不支持/i)
+})
+
+// ---------------------------------------------------------------- straddle strike pairing
+
+/**
+ * A chain whose put ladder is sparser than the call ladder, which is what a real
+ * thin expiry looks like (PDD 2026-12-31 quoted puts at 79–87 but calls at 87–100).
+ */
+function lopsidedChain() {
+  const contracts = []
+  const quotes = []
+  const add = (type, strike, price) => {
+    const code = `${type}-${strike}`
+    contracts.push({ optionCode: code, strikePrice: strike, optionType: type })
+    quotes.push({
+      optionCode: code,
+      midPrice: price,
+      bid: price * 0.95,
+      ask: price * 1.05,
+      volume: 500,
+      openInterest: 5000,
+      impliedVolatility: 35,
+      delta: type === 'CALL' ? 0.5 : -0.5,
+      daysToExpiry: 18
+    })
+  }
+  for (const strike of [85, 86, 87]) add('PUT', strike, 2)
+  for (const strike of [87, 90, 91, 93]) add('CALL', strike, 3)
+  return buildPool(contracts, quotes, { defaultSigma: 0.35 })
+}
+
+test('strategies: a straddle sits on one strike that both ladders quote', () => {
+  const pool = lopsidedChain()
+  // 91.52 is nearest the 91 call, but the put ladder has no 91. The only shared
+  // strike is 87, so that is where the straddle has to sit.
+  const { candidates } = runStrategies('straddle', { pool, spot: 91.52, settings: {} })
+  assert.equal(candidates.length, 1, 'expected exactly one straddle')
+  const [straddle] = candidates
+  assert.deepEqual(
+    [...new Set(straddle.legs.map((row) => row.leg.strike))],
+    [87],
+    `straddle legs must share a strike, got ${straddle.legs
+      .map((row) => `${row.side > 0 ? '+' : '-'}${row.leg.type}${row.leg.strike}`)
+      .join(' ')}`
+  )
+  assert.deepEqual(
+    straddle.legs.map((row) => row.leg.type).sort(),
+    ['CALL', 'PUT'],
+    'a straddle needs one call and one put'
+  )
+})
+
+test('strategies: no shared strike means no straddle, not a mislabelled strangle', () => {
+  // Disjoint ladders: a call at 100 and a put at 90 share no strike at all.
+  const contracts = [
+    { optionCode: 'CALL-100', strikePrice: 100, optionType: 'CALL' },
+    { optionCode: 'PUT-90', strikePrice: 90, optionType: 'PUT' }
+  ]
+  const quotes = [
+    { optionCode: 'CALL-100', midPrice: 3, bid: 2.9, ask: 3.1, volume: 100, openInterest: 100 },
+    { optionCode: 'PUT-90', midPrice: 2, bid: 1.9, ask: 2.1, volume: 100, openInterest: 100 }
+  ]
+  const pool = buildPool(contracts, quotes, { defaultSigma: 0.3 })
+  const { candidates, skipped } = runStrategies('straddle', { pool, spot: 95, settings: {} })
+  assert.equal(candidates.length, 0)
+  assert.equal(skipped.length, 1)
+})
+
+test('strikes: nearestCommonStrike returns the closest strike quoted on both sides', () => {
+  const pool = lopsidedChain()
+  assert.equal(nearestCommonStrike(pool, 91.52), 87)
+  assert.equal(nearestCommonStrike(pool, 85), 87, 'only 87 is shared, so it wins from any price')
+  assert.equal(nearestCommonStrike(pool, 200), 87)
+  assert.equal(nearestCommonStrike([], 100), null)
 })
