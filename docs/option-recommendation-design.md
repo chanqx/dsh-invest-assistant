@@ -255,7 +255,7 @@ lib/
 
 ```
 <workspace>/option/
-├── chains/<TICKER>/<YYYY-MM-DD>.json        期权链静态信息快照（每次采集覆盖当日）
+├── chains/<TICKER>/<expiry>/<YYYY-MM-DD>.json  期权链静态信息快照（按到期日分文件，同日多到期日互不覆盖）
 │     { ticker, market, code, capturedAt, expiries: [...],
 │       contracts: [{ optionCode, name, optionType, strikePrice, strikeTime,
 │                     lotSize, expirationCycle, suspension, stockOwner }] }
@@ -438,6 +438,17 @@ GET /invest/api/option/runs?ticker=AAPL&runId=opt_xxx
 | 3 | 希腊值用 `targetDate` 到 `expiry` 的 `tau` 计算 | 目标日 = 到期日时 `tau = 0`，所有腿 delta/gamma/vega/theta 归零，卡片「净 delta」恒为 0 | 改为以观察日（`chain.tradeDate`）起算 `tau`；同时 `netDelta` 由「累加各腿 delta」改为「按 side × quantity × multiplier 的带符号求和」，短腿不再被当成多头 |
 
 回归测试：`tests/python/test_fetch_option_chain_json.py`（缺陷 1、2，5 例）、`tests/option-facade.test.js`（缺陷 3，2 例）。
+
+### 9.2 后续修复：跨式行权价错配与链文件按到期日分片
+
+| # | 缺陷 | 症状 | 修复 |
+| --- | --- | --- | --- |
+| 4 | `buildStraddleCandidates` 取「最近 CALL」再取「离该 CALL 行权价最近的 PUT」 | PUT 阶梯稀疏时（PDD 12-31 有 87 无 91）两腿落到不同行权价，`91C + 87P` 仍被称为「跨式」并按跨式估值，p/b/f\* 全错 | `strikes.js` 新增 `nearestCommonStrike(pool, price)`：取 CALL/PUT **共同拥有**的行权价中离现价最近者；无共同行权价返回 `null`（模板落空，不错标为宽跨式） |
+| 5 | `chains/<TICKER>/<date>.json` 一天只存一份 | 同一会话切换到期日抓取互相覆盖：抓完 12-31 再抓 1-15，12-31 的合约元数据消失，只剩 snapshot 里的 quotes | 改为 `chains/<TICKER>/<expiry>/<date>.json`，与 snapshots 同构；`writeOptionChain` 无 expiry 直接拒绝；`queryChain` 改为两段式（先列已采集到期日再选，再读该系列），契约与 quotes 永远同源 |
+
+回归测试：`tests/option-domain.test.js`（缺陷 4，3 例）、`tests/option-store.test.js`（缺陷 5，8 例）。
+
+旧格式扁平文件仍可读（只读兜底），但只能服务它自身记录的 `expiry`，不会把 A 系列的合约配给 B 系列的 quotes。
 
 ---
 
