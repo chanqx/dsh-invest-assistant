@@ -120,6 +120,13 @@ class RepairGlitchedNumbersTest(unittest.TestCase):
             '(74,880,316)',
         )
 
+    def test_space_after_opening_paren_is_removed(self):
+        # 右对齐负数：pdfplumber 会在 "(" 后插入空格，导致该行数字 token 切不出来
+        self.assertEqual(
+            ept._repair_glitched_numbers('有道 (561,420) (741,720) (710,356) ( 98,383)'),
+            '有道 (561,420) (741,720) (710,356) (98,383)',
+        )
+
     def test_normal_line_is_untouched(self):
         line = '增值服務 58,623 47,513'
         self.assertEqual(ept._repair_glitched_numbers(line), line)

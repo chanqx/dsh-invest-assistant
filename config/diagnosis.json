@@ -4,7 +4,7 @@
   "concurrency": 5,
   "maxSpeakersPerRound": 4,
   "executor": "auto",
-  "discussionExecutor": "host",
+  "discussionExecutor": "inline",
   "subagent": {
     "provider": "spawn",
     "maxDepth": 1,

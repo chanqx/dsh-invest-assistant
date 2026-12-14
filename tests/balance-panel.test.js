@@ -12,7 +12,7 @@ function clientScope() {
   const html = renderInteractivePage(null, 't')
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
   let main = scripts[scripts.length - 1]
-  main += '\n;globalThis.__T={compBase,compRoot,balanceCards,render,setRich:(v)=>{S.rich=v},setN:(v)=>{N=v},setData:(v)=>{S.data=v},drawComp,compTree:()=>document.querySelector("#compTree").innerHTML,dash:()=>document.querySelector("#dashboard").innerHTML,setComp:(v)=>{S.comp=v}};'
+  main += '\n;globalThis.__T={compBase,compRoot,balanceCards,normalize,render,setRich:(v)=>{S.rich=v},setN:(v)=>{N=v},setData:(v)=>{S.data=v},drawComp,compTree:()=>document.querySelector("#compTree").innerHTML,dash:()=>document.querySelector("#dashboard").innerHTML,setComp:(v)=>{S.comp=v}};'
   const noop = () => {}
   const els = {}
   const el = (id) =>
@@ -94,20 +94,46 @@ function richProfile() {
   }
 }
 
-test('the 资产表 panel renders 资产 / 负债 cards in the same row as 股东回报', () => {
+/** Cash cards that make the 自由现金流 / 现金流 panels render their bodies. */
+function cashMetrics() {
+  const one = (code, name, values) => ({
+    code,
+    name,
+    unit: 'million',
+    series: PERIODS.map((p, i) => ({ period: p, value: values[i], yoy: null }))
+  })
+  return [
+    one('OPERATING_CF', '经营净额', [300, 280]),
+    one('INVESTING_CF', '投资净额', [-120, -100]),
+    one('FINANCING_CF', '融资净额', [-60, -50]),
+    one('FREE_CASH_FLOW', '自由现金流', [180, 180]),
+    one('CAPEX', '资本开支', [120, 100])
+  ]
+}
+
+test('the 资产表 panel renders 资产 / 负债 cards in the same row as 现金流', () => {
   const T = clientScope()
   const rich = richProfile()
+  rich.cashMetrics = cashMetrics()
   T.setRich(rich)
   T.setData(rich.profile)
-  T.setN({ periods: PERIODS, returns: [], cash: [], segments: [], compositions: rich.compositions, p: rich.profile, cd: rich.profile.cashDebt, sr: {} })
+  T.setN(T.normalize())
   T.render()
   const dash = T.dash()
-  assert.ok(dash.includes('class="panel-row"'), '股东回报 / 资产表 must share a row container')
-  assert.ok(dash.indexOf('股东回报') < dash.indexOf('资产表'), '股东回报 comes first in the row')
-  const names = [...dash.matchAll(/<span class="name">([^<]+)<\/span>/g)].map((m) => m[1])
-  assert.ok(names.includes('资产'))
-  assert.ok(names.includes('负债'))
-  assert.ok(dash.includes('资产负债表'), 'each card opens the whole balance sheet')
+  const rows = dash.split('<div class="panel-row')
+  assert.equal(rows.length, 3, 'two panel rows: 股东回报 / 自由现金流, then 资产表 / 现金流')
+  const first = rows[1]
+  const second = rows[2]
+  assert.ok(first.indexOf('股东回报') < first.indexOf('自由现金流'), 'row 1 is 股东回报 | 自由现金流')
+  assert.ok(!first.includes('资产表'), '资产表 leaves the 股东回报 row')
+  assert.ok(second.indexOf('资产表') < second.indexOf('<h3>现金流<span'), 'row 2 is 资产表 | 现金流')
+  const names2 = [...second.matchAll(/<span class="name">([^<]+)<\/span>/g)].map((m) => m[1])
+  assert.ok(names2.includes('资产') && names2.includes('负债'))
+  assert.equal((second.match(/🧩 构成/g) || []).length, 5, '资产表 cards use the plain 构成 label too')
+  // 两个板块共用默认卡片样式，只有列数不同：资产表 2 列、现金流 3 列。
+  assert.equal((second.match(/class="cards cols-2"/g) || []).length, 1, '资产表 uses the two-column grid')
+  assert.equal((second.match(/class="cards cols-3"/g) || []).length, 1, '现金流 uses the three-column grid')
+  assert.ok(second.startsWith(' panels-2-3"'), 'the row splits panel widths 2:3, not 5:5')
 })
 
 test('both 资产表 cards open the whole balance sheet, not a single subtree', () => {
@@ -143,4 +169,31 @@ test('资产表 without local rows still renders its guidance instead of a blank
   assert.ok(dash.includes('资产表'))
   assert.ok(dash.includes('暂无资产负债表数据'))
   assert.equal(dash.includes('资产负债表'), true)
+})
+
+test('card buttons keep their labels on every panel (map must not pass the index)', () => {
+  const T = clientScope()
+  const series = (code, name, unit, values) => ({
+    code,
+    label: name,
+    unit,
+    series: PERIODS.map((p, i) => ({ period: p, value: values[i], yoy: 1.5 }))
+  })
+  const rich = richProfile()
+  rich.returns = [{ code: 'buyback', name: '回购', unit: 'million', series: PERIODS.map((p, i) => ({ period: p, value: [10, 8][i], yoy: null })) }]
+  rich.cashMetrics = cashMetrics()
+  rich.profile.revenueProfit.trend.metrics = [
+    series('REVENUE', '营业收入', 'million', [500, 460]),
+    series('GROSS_MARGIN', '毛利率', 'percent', [42, 41])
+  ]
+  T.setRich(rich)
+  T.setData(rich.profile)
+  T.setN(T.normalize())
+  T.render()
+  const dash = T.dash()
+  assert.ok(!dash.includes('[object Object]'), 'card buttons must never stringify an array as their label')
+  // 所有卡片统一用「🧩 构成」，资产表也不例外。
+  // income 2 + 股东回报 1 + 自由现金流 2 + 资产表 2 + 现金流 3
+  assert.equal((dash.match(/🧩 构成/g) || []).length, 10, 'every card uses the same 构成 label')
+  assert.equal((dash.match(/🧩 资产负债表/g) || []).length, 0, '资产表 no longer has a dedicated button label')
 })
