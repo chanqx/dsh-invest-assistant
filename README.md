@@ -807,3 +807,8 @@ invest_diagnose { "sessionId": "dx_20261207T194500_ab12cd34", "maxRounds": 0 }  
   - 期间标签一律是自然日历季度（`2025Q1` = 2025 年 1–3 月），年报值单独记 `FY{年}`。财年结束月取自个股配置 > `extraction.config.fiscalYearEndMonth` > 12（空值、空串、0、越界或非数字一律回落 12，统一走 `normalizeFyeMonth()`，JSON 里的字符串 `"6"` 与数字 `6` 等价），一个财年的四个季度由 `fiscalYearQuarters()` 推出：结束月 12 月 → FY2026 即 2026Q1–2026Q4；9 月（AAPL）→ 2025Q4 + 2026Q1–2026Q3；6 月（MSFT）→ 2025Q3、2025Q4 + 2026Q1、2026Q2，即 Q2 = FY − 上年Q3 − 上年Q4 − 今年Q1；1/3 月（NVDA/BABA）→ 2025Q2–2025Q4 + 2026Q1。
   - **缺口补齐规则**：某财年恰好缺一个季度时，缺失季度 = `FY(该财年) − 该财年另外三个自然季度之和`，source=DERIVED/confidence=60。已披露的季度优先、永不覆盖；缺两个及以上季度时跳过（不猜分摊）；仅当某季度的值与全年值完全相同（同一张表被记了两种期间标签）时才用派生值替换并记 `duplicateOfFY`，派生不出来则丢弃这条脏行，不保留全年值冒充单季。
   - 映射与勾稽结果写入 fin.db（fin_segment / fin_segment_value），持久化复用。
+- **一张表内多个指标：`tableMode: "MULTI_METRIC"`**。默认 `SINGLE_METRIC` 下一条 `pdfColumnMapping` 只描述一个 `metricCode`，且一张表被某条映射消费后对后续映射关闭（`consumed` 集合）；当发行人在同一张表里按「指标区块 × 分部行」列出收入、成本、毛利（网易 09999 的季度业绩公告就是这种结构），单指标模式无法表达，只能靠拆分多个物理表版本（plaintext / text）绕开独占消费。
+  - `MULTI_METRIC` 下用 `metricBlocks` 声明区块头关键字与指标码（`keywords` 前缀匹配，可带 `negate` 把以正数列示的成本取负），用 `segmentCodesByRow` 声明区块内数据行的分部归属顺序；引擎按区块头切换当前指标、按行的先后顺序把数值归属到分部，遇到「合計/Total/小计」行则结束当前区块。
+  - 落库前做三处勾稽才接受结果：至少命中 2 个指标区块、每个区块覆盖同一批分部且不少于 2 个、各区块的分部合计与表内合计行/恒等式一致；任一不满足就整表放弃，避免把合并利润表误认成分部表。
+  - PDF 侧 `layout: "METRIC_BLOCKS"`（`pdfColumnMappings`），HTML 侧由 `MetricBlocksHtmlHandler` 处理，且 `MULTI_METRIC` 下只启用该 handler，其余通用 handler 不参与——通用布局识别曾把综合收益表当成分部表，导致 `OPERATING_INCOME` 与 `REVENUE` 逐条相同。
+  - 分部毛利只披露合并口径、分部级只有收入与成本时（理想汽车 LI 的 20-F），配置里不写 `GROSS_PROFIT` 区块，由应用层 `deriveGrossProfit()` 按 `REVENUE − |COST_OF_REVENUE|` 派生，source=DERIVED/confidence=60，已披露的毛利永不覆盖。

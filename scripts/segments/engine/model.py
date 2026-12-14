@@ -238,6 +238,16 @@ class Layout(Enum):
     SEGMENTS_AS_COLUMNS = "SEGMENTS_AS_COLUMNS"
     SEGMENTS_AS_ROWS = "SEGMENTS_AS_ROWS"
     SUBSEGMENT_MATRIX = "SUBSEGMENT_MATRIX"
+    METRIC_BLOCKS = "METRIC_BLOCKS"
+
+
+@dataclass
+class MetricBlock:
+    """多指标同表模式下，一个指标区块的头行关键字 → 标准指标码。"""
+    keywords: List[str] = field(default_factory=list)
+    metricCode: Optional[str] = None
+    # 该区块数值在原始报表里以正数列示、需要取负（如部分报表成本行为正数）。默认不改符号。
+    negate: bool = False
 
 
 @dataclass
@@ -310,6 +320,9 @@ class CompanyConfig:
     defaultUnit: Optional[str] = None
     includePeriodTypes: List[str] = field(default_factory=list)
     htmlLayout: Optional[str] = None
+    # SINGLE_METRIC：一张表只承载一个指标（历史默认）。
+    # MULTI_METRIC：一张表按区块头切换多个指标，区块内按行顺序归属分部。
+    tableMode: str = "SINGLE_METRIC"
     fiscalYearEndMonth: int = 12
     """Fiscal year end month (1-12). Default 12 = December (calendar year).
        June FY-end companies (e.g. MSFT) use 6; March FY-end (e.g. BABA) use 3.
@@ -317,3 +330,5 @@ class CompanyConfig:
     segments: List[SegmentConfig] = field(default_factory=list)
     metricMappingRules: List[MetricMappingRule] = field(default_factory=list)
     pdfColumnMappings: List[PdfColumnMapping] = field(default_factory=list)
+    metricBlocks: List[MetricBlock] = field(default_factory=list)
+    segmentCodesByRow: List[str] = field(default_factory=list)

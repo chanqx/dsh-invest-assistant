@@ -75,5 +75,42 @@
         "Gross profit"
       ]
     }
+  ],
+  "tableMode": "MULTI_METRIC",
+  "metricBlocks": [
+    {
+      "keywords": ["淨收入", "净收入", "Net revenues"],
+      "metricCode": "REVENUE"
+    },
+    {
+      "keywords": ["營業成本", "营业成本", "Cost of revenues"],
+      "metricCode": "COST_OF_REVENUE"
+    },
+    {
+      "keywords": ["毛利潤", "毛利润", "Gross profit"],
+      "metricCode": "GROSS_PROFIT"
+    }
+  ],
+  "segmentCodesByRow": [
+    "games_and_vas",
+    "youdao",
+    "cloud_music",
+    "innovative_others"
+  ],
+  "pdfColumnMappings": [
+    {
+      "_comment": "季度业绩公告分部表（8 列：标签 + 三个月[上年同期/上季/本季/美元] + 年度累计[上年/本年/美元]）。一张表内含 淨收入 / 營業成本 / 毛利潤 三个指标区块，由 tableMode=MULTI_METRIC 按区块头切换指标、按 segmentCodesByRow 顺序归属分部；本季在 dataRows 第 3 列 → periodCodesByColumn 索引 2。",
+      "layout": "METRIC_BLOCKS",
+      "columnCount": 7,
+      "periodCodesByColumn": ["", "", "CURRENT_Q", "", "", "", ""],
+      "filingPeriods": ["Q1", "Q2", "Q3", "Q4"]
+    },
+    {
+      "_comment": "Q1 型季度公告分部表（5 列：标签 + 三个月[上年同期/上季/本季/美元]）；本季同样在第 3 列。",
+      "layout": "METRIC_BLOCKS",
+      "columnCount": 4,
+      "periodCodesByColumn": ["", "", "CURRENT_Q", ""],
+      "filingPeriods": ["Q1", "Q2", "Q3", "Q4"]
+    }
   ]
 }

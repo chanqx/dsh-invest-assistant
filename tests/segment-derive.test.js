@@ -5,6 +5,7 @@ import {
   deriveQuarterFromAnnual,
   fiscalYearQuarters,
   aggregateChildMetrics,
+  deriveGrossProfit,
   filterSegmentPeriodTypes,
   SEGMENT_RULES
 } from '../lib/domain/segment/segmentDerive.js'
@@ -209,6 +210,33 @@ test('aggregateChildMetrics: parent only when it has no direct metrics', () => {
   const parent = values.find((r) => r.segment_code === 'P')
   assert.equal(parent.value, 30)
   assert.equal(parent.source, 'AGGREGATED')
+})
+
+test('deriveGrossProfit: REVENUE - |COST_OF_REVENUE|, never overwrites reported gross profit', () => {
+  const values = [
+    { segment_code: 'Vehicle', metric_code: 'REVENUE', fiscal_period: 'FY2024', value: 138538, ticker: 'LI' },
+    { segment_code: 'Vehicle', metric_code: 'COST_OF_REVENUE', fiscal_period: 'FY2024', value: -111121, ticker: 'LI' },
+    // Cost printed positive by the issuer must give the same gross profit.
+    { segment_code: 'Other', metric_code: 'REVENUE', fiscal_period: 'FY2024', value: 5921, ticker: 'LI' },
+    { segment_code: 'Other', metric_code: 'COST_OF_REVENUE', fiscal_period: 'FY2024', value: 3682, ticker: 'LI' },
+    // A segment with only revenue cannot produce gross profit.
+    { segment_code: 'Lonely', metric_code: 'REVENUE', fiscal_period: 'FY2024', value: 10, ticker: 'LI' },
+    // Reported gross profit wins over derivation.
+    { segment_code: 'Reported', metric_code: 'REVENUE', fiscal_period: 'FY2024', value: 100, ticker: 'LI' },
+    { segment_code: 'Reported', metric_code: 'COST_OF_REVENUE', fiscal_period: 'FY2024', value: -40, ticker: 'LI' },
+    { segment_code: 'Reported', metric_code: 'GROSS_PROFIT', fiscal_period: 'FY2024', value: 61, ticker: 'LI' }
+  ]
+  assert.equal(deriveGrossProfit(values), 2)
+  const gp = values.filter((r) => r.metric_code === 'GROSS_PROFIT')
+  assert.equal(gp.length, 3)
+  assert.equal(gp.find((r) => r.segment_code === 'Vehicle').value, 27417)
+  assert.equal(gp.find((r) => r.segment_code === 'Other').value, 2239)
+  assert.equal(gp.find((r) => r.segment_code === 'Lonely'), undefined)
+  assert.equal(gp.find((r) => r.segment_code === 'Reported').value, 61)
+  const derived = gp.find((r) => r.segment_code === 'Vehicle')
+  assert.equal(derived.source, 'DERIVED')
+  assert.equal(derived.confidence, 60)
+  assert.equal(derived.unit, 'million')
 })
 
 test('filterSegmentPeriodTypes keeps Q periods, drops QTD', () => {
