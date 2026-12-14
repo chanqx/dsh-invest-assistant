@@ -160,7 +160,7 @@ test('a ticker without local data still renders all panels with build buttons', 
   T.setN(T.normalize())
   T.render()
   const dash = T.dash()
-  for (const title of ['收入和利润', '业务分部', '股东回报', '自由现金流']) {
+  for (const title of ['收入和利润', '业务分部', '股东回报', '资产表', '自由现金流']) {
     assert.ok(dash.includes(title), title + ' panel must render')
   }
   for (const id of [

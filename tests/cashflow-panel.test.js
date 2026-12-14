@@ -1,6 +1,6 @@
 /**
- * 自由现金流 panel contract: two card rows, and each row's 构成 drills into
- * its own indicators rather than the whole cash-flow statement tree.
+ * 自由现金流 panel contract: one row of four cards, and each card's 构成
+ * drills into its own indicators rather than the whole cash-flow statement tree.
  * @module tests/cashflow-panel
  */
 import test from 'node:test'
@@ -120,19 +120,17 @@ function richTree() {
   ]
 }
 
-test('the 自由现金流 panel renders two card rows in the requested order', () => {
+test('the 自由现金流 panel renders one row of four cards in the requested order', () => {
   const T = clientScope()
   const html = T.cashRows(cash())
-  assert.ok(html.includes('class="cash-rows"'), 'the two rows need a stacking container')
-  const rowSplit = html.split('<div class="cards">').slice(1)
-  assert.equal(rowSplit.length, 2)
+  assert.ok(html.includes('class="cash-rows"'))
   const names = (chunk) => [...chunk.matchAll(/<span class="name">([^<]+)<\/span>/g)].map((m) => m[1])
-  assert.deepEqual(plain(names(rowSplit[0])), ['经营现金流净额', '投资现金流净额', '融资现金流净额'])
-  assert.deepEqual(plain(names(rowSplit[1])), ['自由现金流', '资本开支'])
+  const cards = html.split('<div class="cards">')[1]
+  assert.deepEqual(plain(names(cards)), ['经营现金流净额', '投资现金流净额', '自由现金流', '资本开支'])
   assert.ok(html.includes('派生：经营现金流净额 − 资本开支'))
 })
 
-test('row 1 构成 shows the trees of the three activities', () => {
+test('活动卡片构成 shows the trees of the three activities, including 融资现金流', () => {
   const T = clientScope()
   T.setRich({ compositions: { cashflow: richTree() }, compositionPeriods: PERIODS })
   T.setN({ periods: [...PERIODS].reverse(), returns: [], segments: [], cash: cash() })
@@ -144,7 +142,7 @@ test('row 1 构成 shows the trees of the three activities', () => {
   assert.equal(root.tree[0].children.length, 3, '经营活动的子项必须保留')
 })
 
-test('row 2 构成 shows FCF backed by operating cash flow and capex', () => {
+test('FCF / 资本开支卡片构成 shows FCF backed by operating cash flow and capex', () => {
   const T = clientScope()
   T.setRich({ compositions: { cashflow: richTree() }, compositionPeriods: PERIODS })
   T.setN({ periods: [...PERIODS].reverse(), returns: [], segments: [], cash: cash() })
