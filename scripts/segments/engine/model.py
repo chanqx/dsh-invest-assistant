@@ -239,6 +239,10 @@ class Layout(Enum):
     SEGMENTS_AS_ROWS = "SEGMENTS_AS_ROWS"
     SUBSEGMENT_MATRIX = "SUBSEGMENT_MATRIX"
     METRIC_BLOCKS = "METRIC_BLOCKS"
+    # 行=分部、列=期间，但分部靠**行标签**（配置里的 segmentName/code/aliases）归属，
+    # 不依赖行序。港股 MD&A 的「按業務線劃分的收入 / 收入成本」表属于这一类：
+    # 同一张表里混着合计行、明细行（遊戲運營 / 網絡遊戲）与分部行，只能按标签挑。
+    SEGMENTS_BY_LABEL = "SEGMENTS_BY_LABEL"
 
 
 @dataclass
@@ -276,6 +280,10 @@ class PdfColumnMapping:
     discardValues: bool = False
     rowDescriptors: List[RowDescriptor] = field(default_factory=list)
     periodCode: Optional[str] = None
+    # SEGMENTS_BY_LABEL 专用：合计行的标签（如 總收入 / 總計）。命中后既用来校验
+    # 各分部之和等于合计，也用于把同页形状相同的其它表（如"按總額/淨額確認的收入"）
+    # 挡在映射之外——那些表没有合计行，或合计行名称不同。
+    totalLabelAliases: List[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------

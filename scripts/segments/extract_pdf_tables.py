@@ -212,20 +212,11 @@ def get_table_context(page_text):
     year = extract_year(page_text)
 
     currency = "RMB"
-    # 优先级：从大到小 —— billion > million > thousand
-    # 港股 PDF 常见形式：（人民幣百萬元） / （人民幣千元） / (in millions) / (in thousands)
     text = page_text or ""
     lower = text.lower()
     # 读不到单位关键字时（港股 PDF 中文字体常乱码，整页为 (cid:xxx)）返回 None，
     # 由调用方（pdf_parser）按报告类型兜底，不能在这里武断默认 million
-    unit = None
-    if "billion" in lower or "十亿" in text or "十億" in text:
-        unit = "billion"
-    elif "百萬" in text or "百万" in text or "million" in lower:
-        unit = "million"
-    elif "千元" in text or "千港元" in text or "千人民幣" in text or "千美元" in text \
-            or "in thousands" in lower or "thousand" in lower:
-        unit = "thousand"
+    unit = _detect_unit(text)
 
     if "hkd" in lower or "hk$" in lower or "港元" in text:
         currency = "HKD"
@@ -238,6 +229,46 @@ def get_table_context(page_text):
         "currency": currency,
         "unit": unit,
     }
+
+
+def _detect_unit(text):
+    """从一段文字里识别金额单位；识别不到返回 None。
+
+    优先级：从大到小 —— billion > million > thousand。
+    港股 PDF 常见形式：（人民幣百萬元） / （人民幣千元） / (in millions) / (in thousands)。
+    **必须作用在表格的表头上，而不是整页文字**：港股 MD&A 表头写「人民幣千元」，
+    而同一页的叙述文字写「人民幣1,509.2百萬元」，整页识别会把千元表误放大 1000 倍。
+    """
+    if not text:
+        return None
+    lower = text.lower()
+    if "billion" in lower or "十亿" in text or "十億" in text:
+        return "billion"
+    if "百萬" in text or "百万" in text or "million" in lower:
+        return "million"
+    if "千元" in text or "千港元" in text or "千人民幣" in text or "千美元" in text \
+            or "in thousands" in lower or "thousand" in lower:
+        return "thousand"
+    return None
+
+
+_UNIT_LINE_NUM_RE = re.compile(r"(?:^|\s)[\(\-]?\d[\d,]*(?:\.\d+)?%?")
+
+
+def _detect_unit_in_table_lines(page_text):
+    """只在"看起来是表格行"（含多个数字 token）的文字里找单位标记。
+
+    plaintext 兜底抽出的表没有独立的表头行，单位标记与首个数据行同处一行
+    （``（未經審核） （人民幣千元，百分比除外） 遊戲 2,317,903 70.0 …``）；
+    而同页的叙述段落只含 1 个数字，不会被误用。
+    """
+    for line in (page_text or "").split("\n"):
+        if len(_UNIT_LINE_NUM_RE.findall(line)) < 2:
+            continue
+        unit = _detect_unit(line)
+        if unit:
+            return unit
+    return None
 
 
 def _split_header_data(clean_rows):
@@ -434,6 +465,12 @@ def _repair_glitched_numbers(line):
     line = re.sub(r"(\d{1,3}(?:,\d{3})*)\s+\)", r"\1)", line)
     # 左括号后的空格："( 907,900)" → "(907,900)"（右对齐负数，pdfplumber 逐列切词时插入）
     line = re.sub(r"\(\s+(?=[\d])", "(", line)
+    # 千分位逗号前的空格："1 ,509,184" → "1,509,184"
+    # 港股年报合计行（如 02400 收入成本表「總 計」行）常被拆成
+    # "1" + ",509,184"，不粘合则 _tokenize_line_for_table 返回 None，整张表少一行。
+    line = re.sub(r"(\d)\s+(?=,\d{3}(?!\d))", r"\1", line)
+    # 小数内部断裂："2 6.2" → "26.2"（整数部分个位与小数部分被空格切开）
+    line = re.sub(r"(?<![\d,.])(\d)\s+(\d+\.\d)(?![\d])", r"\1\2", line)
     return line
 
 
@@ -617,6 +654,14 @@ def extract_tables(pdf_path, max_pages=0):
         header_rows, data_rows = _split_header_data(clean_rows)
         if not data_rows:
             continue
+        # 单位以"本表"为准：表头单元格（如「人民幣千元，百分比除外」）优先，其次
+        # 同页的表格行文字，最后才回落到整页推断。整页推断会把千元表放大 1000 倍，
+        # 因为 MD&A 正文常以「人民幣1,509.2百萬元」复述同一个数。
+        table_unit = _detect_unit(
+            " ".join(c for row in (header_rows + data_rows) for c in row if c)
+        ) or _detect_unit_in_table_lines(page_text)
+        if table_unit:
+            context["unit"] = table_unit
 
         # 指纹用"数据行"计算，避开不同引擎在表头识别上的差异
         fp = _table_fingerprint(page_num, data_rows)

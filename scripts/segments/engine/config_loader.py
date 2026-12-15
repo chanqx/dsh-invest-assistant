@@ -109,4 +109,5 @@ class CompanyConfigLoader:
             discardValues=bool(m.get("discardValues", False)),
             rowDescriptors=row_descs,
             periodCode=m.get("periodCode"),
+            totalLabelAliases=[str(a) for a in (m.get("totalLabelAliases") or []) if a],
         )
