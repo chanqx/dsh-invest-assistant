@@ -254,4 +254,52 @@ test('statement rows are never read as a period figure', async () => {
   assert.ok(result.warnings.some((warning) => warning.includes('ICS_CAPEX')))
 })
 
+test('an HTML table with period headers yields capex figures per column and currency', async () => {
+  // Vipshop's 6-K states capex only in its non-GAAP free-cash-flow table:
+  // 'Capital expenditures | (333,464) | (481,300) | (71,788)'. Flattened, the
+  // row loses both its period and its currency; read by column from the header
+  // it names Sept 30, 2025 RMB'000 / Sept 30, 2026 RMB'000 / Sept 30, 2026 US$'000.
+  const config = workspace()
+  const dir = path.join(config.paths.reports, 'VIPS')
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(
+    path.join(dir, 'VIPS_2026-11-24_6-K.html'),
+    `<html><body><p>For the three months ended</p>
+    <table>
+      <tr><td colspan="13">For the three months ended</td></tr>
+      <tr><td></td><td></td><td></td><td>Sept 30, 2025 RMB&#146;000</td><td></td><td></td>
+        <td></td><td>Sept 30, 2026 RMB&#146;000</td><td></td><td></td><td></td>
+        <td>Sept 30, 2026 US$&#146;000</td><td></td></tr>
+      <tr><td>Capital expenditures</td><td></td><td></td><td>(333,464)</td><td></td><td></td>
+        <td></td><td>(481,300)</td><td></td><td></td><td></td><td>(71,788)</td><td></td></tr>
+    </table>`
+  )
+  const result = await build(config, 'VIPS', { codes: ['ICS_CAPEX'], download: false })
+  assert.equal(result.success, true)
+  const cny = result.rows.filter((row) => row.currency === 'CNY').sort((a, b) => a.fiscal_period.localeCompare(b.fiscal_period))
+  assert.deepEqual(cny.map((r) => [r.fiscal_period, r.value]), [
+    ['2025Q3', 333.46],
+    ['2026Q3', 481.3]
+  ])
+  const usd = result.rows.find((row) => row.currency === 'USD')
+  assert.equal(usd.value, 71.79)
+})
+
+test('an HTML table without a period caption is not read', async () => {
+  // A balance sheet repeats date columns ('Dec 31, 2025 | Sept 30, 2026') and
+  // carries 'Property and equipment, net', which matches the capex keyword.
+  const config = workspace()
+  const dir = path.join(config.paths.reports, 'VIPS')
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(
+    path.join(dir, 'VIPS_2026-11-24_6-K.html'),
+    `<html><body><table>
+      <tr><td></td><td>Dec 31, 2025</td><td>Sept 30, 2026</td></tr>
+      <tr><td></td><td>RMB'000</td><td>RMB'000</td></tr>
+      <tr><td>Property and equipment, net</td><td>18,311,530</td><td>18,311,530</td></tr>
+    </table></body></html>`
+  )
+  const result = await build(config, 'VIPS', { codes: ['ICS_CAPEX'], download: false })
+  assert.deepEqual(result.rows, [])
+})
 
