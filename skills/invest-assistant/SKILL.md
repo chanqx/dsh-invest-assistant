@@ -28,7 +28,7 @@
 | invest_option_chain | 期权链查询/采集（futu OpenD）：默认只查本地，build=true 缺失时采集、force=true 强制刷新；返回到期日列表、选定到期日、合约数与快照日期 |
 | invest_option_recommend | 期权组合推荐（凯利公式定仓）：ticker + date + price + confidence（0–100，90 非常有信心 / 80 相当 / 70 比较 / 60 较低）+ capital，结合当前与近几日期权量价，输出按凯利分数排序的组合建议（腿、最大盈亏、盈亏平衡、胜率、赔率、f*、建议张数、期望收益、净 delta）。strategy=input 必须给齐 date/price/confidence；其余族可只给 ticker。CLI `option-recommend`，Web `GET /invest/api/option/recommend` |
 | invest_option_runs | 已保存的期权推荐：runId 取单次明细，或 ticker 取最近若干次摘要 |
-| invest_diagnose | 个股诊断（多 agent 投资委员会）：协调者装配证据包（财务/分部/关键指标/技术面/估值/会计质量/格雷厄姆标尺）后，让基本面分析师、技术分析师、行业专家、公司评估专家（生意模式/管理层/价格三维打分）与六位投资大师（巴菲特、马克斯、西蒙斯、林奇、芒格、冯柳），共 10 名成员，实际清单以 `invest_diagnose_roles` 为准各自给交易建议；方向或置信度冲突时开多轮讨论，讨论结束后每位成员再提出一个「最希望投资者想清楚的问题」（独立一轮，不参与共识加权）；默认 50 步预算，到顶暂停并返回进展报告，用同一 sessionId + continue=true 续跑。roles/exclude 可按 id 裁剪成员，maxRounds=0 表示不再讨论直接收敛，某一轮讨论无人改变立场时也会自动提前收敛（报告标注「无人改变立场」并保留未解分歧）；输出首行给「完整报告」链接与绝对路径，完整报告（含逐轮发言原文与证据包明细）落盘 `<workspace>/diagnosis/reports/<TICKER>-diagnosis-<时间戳>.md` |
+| invest_diagnose | 个股诊断（多 agent 投资委员会）：协调者装配证据包（财务/分部/关键指标/技术面/估值/会计质量/格雷厄姆标尺/基础数据五年表）后，让基本面分析师、技术分析师、行业专家、公司评估专家（生意模式/管理层/价格三维打分）与六位投资大师（巴菲特、马克斯、西蒙斯、林奇、芒格、冯柳），共 10 名成员，实际清单以 `invest_diagnose_roles` 为准各自给交易建议；方向或置信度冲突时开多轮讨论，讨论结束后每位成员再提出一个「最希望投资者想清楚的问题」（独立一轮，不参与共识加权）；默认 50 步预算，到顶暂停并返回进展报告，用同一 sessionId + continue=true 续跑。roles/exclude 可按 id 裁剪成员，maxRounds=0 表示不再讨论直接收敛，某一轮讨论无人改变立场时也会自动提前收敛（报告标注「无人改变立场」并保留未解分歧）；基本面分析师（`dataReport: true` 的角色）首轮额外返回过去 5 年基础数据报告（`dataReport`：利润表/现金流/运营效率/股东回报，含同比、不满一年标注），报告中渲染为「基础数据报告」表；输出首行给「完整报告」链接与绝对路径，完整报告（含逐轮发言原文与证据包明细）落盘 `<workspace>/diagnosis/reports/<TICKER>-diagnosis-<时间戳>.md` |
 | invest_diagnose_session | 只读查看已保存的诊断会话（进度、各成员观点、未收敛分歧），不消耗步数 |
 | invest_diagnose_roles | 列出诊断委员会的角色清单（id、名称、类型、关注点、persona 来源）与当前步数/轮次/执行器设置 |
 

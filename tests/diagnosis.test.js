@@ -41,6 +41,7 @@ function stubEvidence(ticker) {
     valuation: { available: false, note: 'stub' },
     forensics: { available: false, note: 'stub' },
     graham: { available: false, note: 'stub' },
+    basics: { available: false, note: 'stub' },
     warnings: []
   }
 }
@@ -1598,3 +1599,190 @@ test('diagnosis: an unavailable Graham block names the reason', async () => {
   assert.match(text, /格雷厄姆标尺不可用：缺股东权益/)
 })
 
+
+
+function stubBasicsRows() {
+  const rows = []
+  const add = (code, period, periodType, value, currency = 'CNY') =>
+    rows.push({ metric_code: code, fiscal_period: period, period_type: periodType, value, currency })
+  const quarters = ['2022Q1', '2022Q2', '2022Q3', '2022Q4', '2023Q1', '2023Q2', '2023Q3', '2023Q4']
+  for (const period of quarters) {
+    const base = period.startsWith('2023') ? 110 : 100
+    add('REVENUE', period, 'SINGLE_Q', base)
+    add('GROSS_PROFIT', period, 'SINGLE_Q', base / 2)
+    add('OPERATING_INCOME', period, 'SINGLE_Q', base / 10)
+    add('NET_INCOME', period, 'SINGLE_Q', base / 20)
+    add('OPERATING_CF', period, 'SINGLE_Q', base / 4)
+    add('CAPEX', period, 'SINGLE_Q', -base / 20)
+    add('SHARE_BUYBACK', period, 'SINGLE_Q', base / 50)
+  }
+  for (const quarter of ['2024Q1', '2024Q2', '2024Q3']) {
+    add('REVENUE', quarter, 'SINGLE_Q', 120)
+  }
+  add('DIVIDENDS_PAID', 'FY2022', 'FY', 200)
+  add('DIVIDENDS_PAID', 'FY2023', 'FY', 220)
+  add('DIVIDENDS_PAID', '2024Q1', 'SINGLE_Q', 60, 'HKD')
+  return rows
+}
+
+test('diagnosis: the basic-data block builds five fiscal years with yoy and partial marking', async () => {
+  const { computeBasics, basicsText } = await import('../lib/application/diagnosis/basics.js')
+  const block = computeBasics({
+    rows: stubBasicsRows(),
+    company: { fy_end_month: 12, currency: 'CNY' },
+    valuation: { computed: { roe: 18.5, peTtm: 12.3, pb: 2.1 } }
+  })
+  assert.equal(block.available, true)
+  assert.deepEqual(block.periods.map((item) => item.label), ['FY2022', 'FY2023', 'FY2024'])
+  // FY2024 has only Q1-Q3, so it must be flagged and marked partial.
+  assert.equal(block.periods[2].partial, true)
+  assert.equal(block.periods[2].covered, 3)
+  const revenue = block.rows.find((row) => row.metric === '收入')
+  assert.equal(revenue.values[0].value, 400)
+  assert.equal(revenue.values[1].value, 440)
+  assert.equal(revenue.values[1].yoy, 10)
+  // A partial year compares the same leading quarters (Q1-Q3 2024 vs Q1-Q3 2023).
+  assert.equal(revenue.values[2].value, 360)
+  assert.equal(revenue.values[2].yoy, 9.1)
+  // CapEx is stored negative and compared by absolute value.
+  const capex = block.rows.find((row) => row.metric === '资本开支 CapEx')
+  assert.equal(capex.values[0].value, -20)
+  assert.equal(capex.values[1].yoy, 10)
+  const margin = block.rows.find((row) => row.metric === '运营利润率')
+  assert.equal(margin.values[1].yoy, 0)
+  assert.equal(margin.values[1].yoyUnit, 'pp')
+  const roe = block.rows.find((row) => row.metric === 'ROE')
+  assert.equal(roe.values[0].value, null)
+  assert.equal(roe.values[2].value, 18.5)
+  const dividend = block.rows.find((row) => row.metric === '股息')
+  assert.equal(dividend.values[0].value, 200)
+  assert.equal(dividend.values[1].value, 220)
+  assert.equal(dividend.values[1].yoy, 10)
+  assert.match(block.notes.join('\n'), /FY2024 不满一年：仅有 3\/4 个季度/)
+  assert.match(block.notes.join('\n'), /HKD/)
+  const text = basicsText(block)
+  assert.match(text, /FY2024（不满一年 3\/4季）/)
+  assert.match(text, /FY2024（不满一年 3\/4季）[\s\S]*\n/)
+})
+
+test('diagnosis: only the fundamental role is asked for dataReport', async () => {
+  const config = testConfig({})
+  const roles = resolveRoles(config)
+  const fundamental = roles.find((role) => role.id === 'fundamental')
+  const others = roles.filter((role) => role.id !== 'fundamental')
+  assert.equal(fundamental.dataReport, true)
+  assert.ok(others.every((role) => !role.dataReport))
+  const prompt = systemPrompt(fundamental)
+  assert.match(prompt, /dataReport/)
+  const contract = firstRoundPrompt({ ticker: 'DIAGX', market: 'US' }, '证据', [], fundamental)
+  assert.match(contract, /"dataReport"/)
+  const plain = firstRoundPrompt({ ticker: 'DIAGX', market: 'US' }, '证据', [], others[0])
+  assert.doesNotMatch(plain, /"dataReport"/)
+})
+
+test('diagnosis: normalizeVerdict keeps a well-formed dataReport and drops an empty one', async () => {
+  const parsed = normalizeVerdict({
+    action: 'hold',
+    confidence: 60,
+    thesis: '观察',
+    dataReport: {
+      periods: ['FY2023', 'FY2024'],
+      rows: [{ group: '利润表', metric: '收入', unit: '百万 CNY', values: ['440', '360（同比 +9.1%）'] }]
+    }
+  }, { agentId: 'fundamental', name: '基本面分析师' })
+  assert.equal(parsed.dataReport.periods.length, 2)
+  assert.equal(parsed.dataReport.rows[0].metric, '收入')
+  const empty = normalizeVerdict(
+    { action: 'hold', confidence: 60, thesis: '观察', dataReport: { periods: [], rows: [] } },
+    { agentId: 'fundamental', name: '基本面分析师' }
+  )
+  assert.equal(empty.dataReport, null)
+})
+
+test('diagnosis: the report renders the basic-data table and its evidence section', async () => {
+  const { computeBasics } = await import('../lib/application/diagnosis/basics.js')
+  const { renderEvidenceText } = await import('../lib/application/diagnosis/evidence.js')
+  const config = testConfig({ maxSteps: 10, concurrency: 1 })
+  const only = ['fundamental']
+  const evidence = stubEvidence('DIAGX')
+  evidence.basics = computeBasics({
+    rows: stubBasicsRows(),
+    company: { fy_end_month: 12, currency: 'CNY' },
+    valuation: { computed: { roe: 18.5, peTtm: 12.3, pb: 2.1 } }
+  })
+  const dataReport = {
+    periods: ['FY2022', 'FY2023', 'FY2024（不满一年 3/4季）'],
+    rows: [
+      { group: '利润表', metric: '收入', unit: '百万 CNY', values: ['400.0', '440.0（+10.0%）', '360.0（+9.1%）'] },
+      { group: '运营效率', metric: 'ROE', unit: '百万 CNY', values: ['—', '—', '18.50%'] }
+    ]
+  }
+  const done = await runDiagnosis(
+    config,
+    { ticker: 'DIAGX', only, maxRounds: 0 },
+    {
+      executorOverride: stubExecutor(
+        [{ action: 'hold', confidence: 60, thesis: '观察', dataReport }],
+        only
+      ),
+      evidenceOverride: evidence
+    }
+  )
+  const view = renderDiagnosis(done)
+  assert.match(view, /\*\*基础数据报告\*\*/)
+  assert.match(view, /FY2024（不满一年 3\/4季）/)
+  assert.match(view, /440\.0（\+10\.0%）/)
+  assert.match(view, /基础数据 ✅ 3 年/)
+  const report = readFileSync(saveDiagnosisReport(config, done).path, 'utf8')
+  assert.match(report, /#### 基础数据（五年）/)
+  assert.match(report, /FY2024（不满一年 3\/4季）/)
+  const text = renderEvidenceText(done.evidence)
+  assert.match(text, /【基础数据（五年，基本面报告用）】/)
+  assert.match(text, /利润表\/收入 \| 400\.0/)
+})
+
+test('diagnosis: a discussion round without dataReport keeps the opening-round table', async () => {
+  const config = testConfig({ maxSteps: 20, maxRounds: 1, concurrency: 1 })
+  const only = ['fundamental', 'technical']
+  const dataReport = {
+    periods: ['FY2022', 'FY2023'],
+    rows: [{ group: '利润表', metric: '收入', unit: '百万 CNY', values: ['400.0', '440.0（+10.0%）'] }]
+  }
+  const evidence = stubEvidence('DIAGX')
+  let calls = 0
+  const executor = {
+    kind: 'stub',
+    available: true,
+    async run(request) {
+      calls += 1
+      // First round: fundamental returns dataReport; every later verdict omits it.
+      if (calls <= 2) {
+        return {
+          ok: true,
+          verdict: {
+            agentId: request.agentId,
+            name: request.name,
+            ...(request.agentId === 'fundamental'
+              ? { action: 'hold', confidence: 60, thesis: '观察', dataReport }
+              : { action: 'sell', confidence: 60, thesis: '看空' })
+          }
+        }
+      }
+      return {
+        ok: true,
+        verdict: request.contract === 'question'
+          ? { agentId: request.agentId, name: request.name, question: '问？' }
+          : { agentId: request.agentId, name: request.name, action: 'hold', confidence: 55, thesis: '讨论后' }
+      }
+    }
+  }
+  const done = await runDiagnosis(
+    config,
+    { ticker: 'DIAGX', only, maxRounds: 1 },
+    { executorOverride: executor, evidenceOverride: evidence }
+  )
+  const fundamental = done.verdicts.find((verdict) => verdict.agentId === 'fundamental')
+  assert.ok(fundamental.dataReport)
+  assert.equal(fundamental.dataReport.periods.length, 2)
+  assert.match(renderDiagnosis(done), /\*\*基础数据报告\*\*/)
+})

@@ -96,6 +96,7 @@
       "name": "基本面分析师",
       "kind": "analyst",
       "focus": "财务数据",
+      "dataReport": true,
       "personaFile": "personas/fundamental.md"
     },
     {
