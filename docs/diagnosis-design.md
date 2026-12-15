@@ -390,7 +390,7 @@ invest_diagnose(ticker | sessionId)
 
 `saveDiagnosisReport`（`lib/interaction/view/diagnosisReport.js:197`）把**工具正文 + 第六节逐轮完整发言 + 第七节证据包明细**写到 `<workspace>/diagnosis/reports/<TICKER>-diagnosis-<YYYYMMDD-HHMMSS>.md`，文件名取 payload 的 `updatedAt`，因此**每次调用各写一份**——续跑会同时留下暂停快照与完成报告，不会互相覆盖。
 
-正文末尾追加两种寻址方式：`dsh-resource://` 链接（Web 客户端可点开）与纯文本绝对路径（终端可用）。
+正文末尾追加两种寻址方式：`dsh-resource://file/session/<sessionId>/<path>` 链接（Web 客户端可点开，sessionId 取自工具执行上下文的 `exec.agent.session.id`；不带 session 的 `absolute/<path>` 形式文件提供器无法读取）与纯文本绝对路径（终端可用）。
 
 第六节是 `verdicts` 无法还原的信息：每轮每人的核心判断、论据、自陈风险、对他人的质询、维度打分，以及改判标记（「上一轮 清仓离场」）。
 

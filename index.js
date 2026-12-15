@@ -700,7 +700,7 @@ export function apply(ctx, config) {
         }
         return withReportLink(current, payload, payload.status === 'paused'
           ? renderDiagnosisPause(payload)
-          : renderDiagnosis(payload, { disclaimer: current.diagnosis?.report?.disclaimer }))
+          : renderDiagnosis(payload, { disclaimer: current.diagnosis?.report?.disclaimer }), exec?.agent?.session?.id)
       }
     }),
     defineTool({
@@ -710,13 +710,13 @@ export function apply(ctx, config) {
         sessionId: { type: 'string', required: true, description: '诊断会话 id' }
       },
       output: textOutput('会话快照（Markdown）'),
-      async execute(args) {
+      async execute(args, exec) {
         const payload = diagnoseSession(cfg(), args)
         if (!payload.ok) return 'invest_diagnose_session failed: ' + String(payload.error)
         // Anything that is not a finished run still owes the reader a decision.
         return withReportLink(cfg(), payload, payload.status === 'completed'
           ? renderDiagnosis(payload)
-          : renderDiagnosisPause(payload))
+          : renderDiagnosisPause(payload), exec?.agent?.session?.id)
       }
     }),
     defineTool({
@@ -797,10 +797,11 @@ function diagnosisDeps(ctx, config, exec) {
  * @param {any} config resolved plugin config
  * @param {any} payload diagnosis payload
  * @param {string} text rendered Markdown answer
+ * @param {string} [sessionId] host session id authorizing the report read
  */
-function withReportLink(config, payload, text) {
+function withReportLink(config, payload, text, sessionId) {
   try {
-    const saved = saveDiagnosisReport(config, payload)
+    const saved = saveDiagnosisReport(config, payload, sessionId)
     return text + '\n\n---\n\n' + renderReportLink(saved)
   } catch (error) {
     return text + '\n\n---\n\n完整报告写入失败：' + String(error?.message ?? error)

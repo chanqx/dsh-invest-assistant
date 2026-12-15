@@ -564,10 +564,10 @@ test('diagnosis: a finished run keeps every round and writes a durable report', 
   const firstRound = done.history.filter((entry) => entry.round === 0)
   assert.equal(firstRound.length, only.length)
 
-  const saved = saveDiagnosisReport(config, done)
+  const saved = saveDiagnosisReport(config, done, 'sess-test')
   assert.ok(existsSync(saved.path), 'report file must exist')
   assert.match(saved.path, /diagnosis[\\/]reports[\\/]BABA-diagnosis-\d{8}-\d{6}\.md$/)
-  assert.match(saved.link, /^dsh-resource:\/\/file\/absolute\//)
+  assert.match(saved.link, /^dsh-resource:\/\/file\/session\/sess-test\//)
   const report = readFileSync(saved.path, 'utf8')
   assert.match(report, /逐轮完整发言/)
   assert.match(report, /第 0 轮/)

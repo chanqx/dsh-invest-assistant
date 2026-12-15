@@ -87,9 +87,12 @@ test('composition trees respect statement scoping', async (t) => {
   // Income composition holds no balance-sheet / cash-flow items.
   assert.ok(!incomeCodes.includes('TOTAL_ASSETS'))
   assert.ok(!incomeCodes.includes('OPERATING_CF'))
-  // Free-cash-flow composition holds balance sheet AND cash flow.
-  assert.ok(cashCodes.includes('TOTAL_ASSETS'))
+  // Cash-flow compositions keep only the three activity net amounts and capex;
+  // balance-sheet rows (资产 / 负债 / 股东权益) are excluded.
   assert.ok(cashCodes.includes('OPERATING_CF'))
+  assert.ok(!cashCodes.includes('TOTAL_ASSETS'))
+  assert.ok(!cashCodes.includes('TOTAL_LIABILITIES'))
+  assert.ok(!cashCodes.includes('TOTAL_EQUITY'))
   assert.ok(balanceCodes.length > 0)
 })
 
