@@ -18,6 +18,9 @@ test('webApi: registers health, profile and ui routes', () => {
     '/invest/api/profile',
     '/invest/api/returns/build',
     '/invest/api/segments/build',
+    '/invest/api/stock-screen/fields',
+    '/invest/api/stock-screen/run',
+    '/invest/api/stock-screen/runs',
     '/invest/api/strategy/explain',
     '/invest/api/strategy/list',
     '/invest/api/strategy/periods',
@@ -45,6 +48,9 @@ test('webApi: ui page includes ticker, quarter, search and section controls', as
   const html = await res.text()
   assert.match(html, /id="tickerInput"/)
   assert.match(html, /id="searchBtn"/)
+  assert.match(html, /id="tab-stockscreen"/)
+  assert.match(html, /data-tab="stockscreen"/)
+  assert.match(html, /id="ssRunBtn"/)
   assert.match(html, /id="incomeBuildBtn"/)
   assert.match(html, /id="retBuildBtn"/)
   assert.match(html, /id="retForceBtn"/)

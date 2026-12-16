@@ -67,7 +67,19 @@ invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断
 
 ## 工具
 
-invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_generate_segment_config / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set / invest_strategy_list / invest_strategy_detail / invest_strategy_run / invest_strategy_query / invest_strategy_explain / invest_option_strategies / invest_option_chain / invest_option_recommend / invest_option_runs / invest_diagnose / invest_diagnose_session / invest_diagnose_roles
+invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_generate_segment_config / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set / invest_strategy_list / invest_strategy_detail / invest_strategy_run / invest_strategy_query / invest_strategy_explain / invest_option_strategies / invest_option_chain / invest_option_recommend / invest_option_runs / invest_diagnose / invest_diagnose_session / invest_diagnose_roles / invest_stock_screen / invest_stock_screen_fields / invest_stock_screen_runs
+
+### 条件选股（get_stock_screen）
+
+依赖富途 OpenD + futu-api（仅此能力需要；默认不探测 futu）。三个工具：
+
+```
+invest_stock_screen_fields { "category": "SimpleProperty" }       # 列出/刷新因子目录（离线可用）
+invest_stock_screen { "description": "港股市值大于100亿，按市值降序" }   # 自然语言或结构化 filters
+invest_stock_screen_runs { "runId": "ss_0123456789abcdef" }        # 查询历史选股记录
+```
+
+`invest_stock_screen` 也可直接传 `market`（HK/US/CN/SG）、`filters`（simple/cumulative/financial/indicatorPositional/indicatorPattern/featured/broker/klineShape/option 等）、`retrieve`、`sort`（`[{field,direction}]` 或 `{field,direction}`）、`allPages`；字段名从 `invest_stock_screen_fields` 查。每次实时查询并落一条 `run`，不做历史复用；市场作为 `simpleField(MARKET)` 条件传给 SDK，市值/成交额的单位用 `unit`（Billion/Million 等）而非字符串。详见 `docs/stock-screen-design.md`。
 
 ## 数据与隐私
 

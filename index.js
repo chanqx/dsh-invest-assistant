@@ -36,6 +36,7 @@ import {
 } from './lib/interaction/config/userConfig.js'
 import { STRATEGY_TOOL_SPECS } from './lib/application/strategy/tools.js'
 import { OPTION_TOOL_SPECS } from './lib/application/option/tools.js'
+import { STOCK_SCREEN_TOOL_SPECS } from './lib/application/stockScreen/tools.js'
 import { diagnose, diagnoseSession, listRoles as listDiagnosisRoles } from './lib/application/diagnosis/tools.js'
 import { resolveChatClient } from './lib/infra/llm/chat.js'
 import { renderDiagnosis, renderDiagnosisPause } from './lib/interaction/view/diagnosisMarkdown.js'
@@ -52,6 +53,7 @@ import {
   renderOptionRuns,
   renderOptionStrategies
 } from './lib/interaction/view/optionMarkdown.js'
+import { renderPayload as renderStockScreenPayload } from './lib/interaction/view/stockScreenMarkdown.js'
 
 export const name = 'dsh-invest-assistant'
 export const inject = ['tools', 'webServer']
@@ -65,6 +67,7 @@ export const Config = Schema.object({
   strategy: Schema.object({}).description('Trading-strategy settings (config/strategy.json): kline/backtest/strategies'),
   diagnosis: Schema.object({}).description('Stock-diagnosis council settings (config/diagnosis.json): roles/budget/executor'),
   option: Schema.object({}).description('Option recommendation settings (config/option.json): chain/history/kelly/strategies'),
+  stockScreen: Schema.object({}).description('Stock screen settings (config/stock-screen.json): query/catalog/output'),
   sql: Schema.object({}).description('Read-only SQL policy for invest_sql: {enabled, tables} (off by default)'),
   llm: Schema.object({}).description('Optional OpenAI-compatible LLM settings'),
   registerTools: Schema.boolean().default(true).description('Register the invest-assistant tools'),
@@ -93,6 +96,7 @@ export function apply(ctx, config) {
     strategy: config.strategy,
     diagnosis: config.diagnosis,
     option: config.option,
+    stockScreen: config.stockScreen,
     sql: config.sql,
     llm: config.llm,
     web: { host: config.webHost, port: config.webPort }
@@ -751,6 +755,19 @@ export function apply(ctx, config) {
         output: textOutput(spec.output),
         async execute(args) {
           return renderOptionPayload(spec.name, await spec.run(cfg(), args))
+        }
+      })
+    ),
+    // Stock-screen facade: specs/payloads live in lib/application/stockScreen/,
+    // the host only wraps them with defineTool + the Markdown renderer.
+    ...STOCK_SCREEN_TOOL_SPECS.map((spec) =>
+      defineTool({
+        name: spec.name,
+        description: spec.description,
+        parameters: spec.parameters,
+        output: textOutput(spec.output),
+        async execute(args) {
+          return renderStockScreenPayload(spec.name, await spec.run(cfg(), args))
         }
       })
     )

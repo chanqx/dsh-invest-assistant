@@ -135,6 +135,12 @@ const DOMAIN_SERVICES = {
   option: {
     module: 'option/recommend.js',
     roles: { query: 'queryRecommendations', build: 'buildRecommendation', forceBuild: 'forceBuildRecommendation' }
+  },
+  // Live OpenD query + run-store; runs are point-in-time snapshots, not an
+  // incrementally built dataset, so no build/forceBuild lifecycle here.
+  stockScreen: {
+    module: 'stockScreen/service.js',
+    roles: { query: 'listRuns', run: 'runScreen', fields: 'ensureCatalog' }
   }
 }
 /** Domains that own a stored dataset and therefore owe the full lifecycle. */

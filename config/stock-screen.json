@@ -1,0 +1,17 @@
+{
+  "query": {
+    "defaultMarket": ["HK"],
+    "pageSize": 50,
+    "maxPages": 10,
+    "maxRecords": 1000,
+    "timeoutMs": 120000,
+    "keepRuns": 50
+  },
+  "catalog": {
+    "cacheDays": 7
+  },
+  "output": {
+    "markdownRows": 100,
+    "defaultRetrieve": ["basic.CODE", "basic.NAME", "simple.MARKET_CAP", "simple.PE_TTM", "financial.ROE"]
+  }
+}
