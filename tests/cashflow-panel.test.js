@@ -1,6 +1,6 @@
 /**
- * 自由现金流 panel contract: two card rows, and each row's 构成 drills into
- * its own indicators rather than the whole cash-flow statement tree.
+ * 现金流面板契约：自由现金流面板只放 FCF / 资本开支两卡；现金流面板放经营 / 投资 / 融资
+ * 三卡并排（等宽），每张卡的构成下钻到自己的指标。
  * @module tests/cashflow-panel
  */
 import test from 'node:test'
@@ -13,7 +13,7 @@ function clientScope() {
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
   let main = scripts[scripts.length - 1]
   main +=
-    '\n;globalThis.__T={compRoot,cashRows,cashFocusedTree,' +
+    '\n;globalThis.__T={compRoot,cashFlowRows,freeCashFlowRows,cashFocusedTree,' +
     'setRich:(v)=>{S.rich=v},setN:(v)=>{N=v},setComp:(v)=>{S.comp=v}};'
   const noop = () => {}
   const el = () => ({
@@ -64,9 +64,9 @@ function cash(overrides = {}) {
     CAPEX: [120, 100]
   }
   const names = {
-    OPERATING_CF: '经营现金流净额',
-    INVESTING_CF: '投资现金流净额',
-    FINANCING_CF: '融资现金流净额',
+    OPERATING_CF: '经营净额',
+    INVESTING_CF: '投资净额',
+    FINANCING_CF: '融资净额',
     FREE_CASH_FLOW: '自由现金流',
     CAPEX: '资本开支'
   }
@@ -120,19 +120,24 @@ function richTree() {
   ]
 }
 
-test('the 自由现金流 panel renders two card rows in the requested order', () => {
+const names = (chunk) => [...chunk.matchAll(/<span class="name">([^<]+)<\/span>/g)].map((m) => m[1])
+
+test('the 自由现金流 panel renders only FCF and capex', () => {
   const T = clientScope()
-  const html = T.cashRows(cash())
-  assert.ok(html.includes('class="cash-rows"'), 'the two rows need a stacking container')
-  const rowSplit = html.split('<div class="cards">').slice(1)
-  assert.equal(rowSplit.length, 2)
-  const names = (chunk) => [...chunk.matchAll(/<span class="name">([^<]+)<\/span>/g)].map((m) => m[1])
-  assert.deepEqual(plain(names(rowSplit[0])), ['经营现金流净额', '投资现金流净额', '融资现金流净额'])
-  assert.deepEqual(plain(names(rowSplit[1])), ['自由现金流', '资本开支'])
+  const html = T.freeCashFlowRows(cash())
+  assert.deepEqual(plain(names(html)), ['自由现金流', '资本开支'])
   assert.ok(html.includes('派生：经营现金流净额 − 资本开支'))
 })
 
-test('row 1 构成 shows the trees of the three activities', () => {
+test('the 现金流 panel renders the three activities in one row without build controls', () => {
+  const T = clientScope()
+  const html = T.cashFlowRows(cash())
+  assert.deepEqual(plain(names(html)), ['经营净额', '投资净额', '融资净额'])
+  assert.ok(html.includes('class="cards cols-3"'), 'three cards share one equal-width row')
+  assert.ok(!/构建|季度数/.test(html), 'the panel is read-only')
+})
+
+test('活动卡片构成 shows the trees of the three activities, including 融资现金流', () => {
   const T = clientScope()
   T.setRich({ compositions: { cashflow: richTree() }, compositionPeriods: PERIODS })
   T.setN({ periods: [...PERIODS].reverse(), returns: [], segments: [], cash: cash() })
@@ -144,7 +149,7 @@ test('row 1 构成 shows the trees of the three activities', () => {
   assert.equal(root.tree[0].children.length, 3, '经营活动的子项必须保留')
 })
 
-test('row 2 构成 shows FCF backed by operating cash flow and capex', () => {
+test('FCF / 资本开支卡片构成 shows FCF backed by operating cash flow and capex', () => {
   const T = clientScope()
   T.setRich({ compositions: { cashflow: richTree() }, compositionPeriods: PERIODS })
   T.setN({ periods: [...PERIODS].reverse(), returns: [], segments: [], cash: cash() })

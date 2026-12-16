@@ -75,5 +75,42 @@
         "Gross profit"
       ]
     }
+  ],
+  "tableMode": "MULTI_METRIC",
+  "metricBlocks": [
+    {
+      "keywords": ["淨收入", "净收入", "Net revenues"],
+      "metricCode": "REVENUE"
+    },
+    {
+      "keywords": ["營業成本", "营业成本", "Cost of revenues"],
+      "metricCode": "COST_OF_REVENUE"
+    },
+    {
+      "keywords": ["毛利潤", "毛利润", "Gross profit"],
+      "metricCode": "GROSS_PROFIT"
+    }
+  ],
+  "segmentCodesByRow": [
+    "games_and_vas",
+    "youdao",
+    "cloud_music",
+    "innovative_others"
+  ],
+  "pdfColumnMappings": [
+    {
+      "_comment": "季度业绩公告分部表（8 列：标签 + 三个月[上年同期/上季/本季/美元] + 年度累计[上年/本年/美元]）。一张表内含 淨收入 / 營業成本 / 毛利潤 三个指标区块，由 tableMode=MULTI_METRIC 按区块头切换指标、按 segmentCodesByRow 顺序归属分部。索引 0 = 上年同期 → PRIOR_Q，索引 2 = 本季 → CURRENT_Q；同一 mapping 同时取两列，使任一季度公告都能补齐本季与上年同期两个自然季度（2025Q2 / 2025Q3 公告的分部表是图片，其数据由 2026Q2 / 2026Q3 公告的上年同期列补齐）。",
+      "layout": "METRIC_BLOCKS",
+      "columnCount": 7,
+      "periodCodesByColumn": ["PRIOR_Q", "", "CURRENT_Q", "", "", "", ""],
+      "filingPeriods": ["Q1", "Q2", "Q3", "Q4"]
+    },
+    {
+      "_comment": "Q1 型季度公告分部表（5 列：标签 + 三个月[上年同期/上季/本季/美元]）。索引 0 = 上年同期 → PRIOR_Q，索引 2 = 本季 → CURRENT_Q，口径与 8 列表一致。",
+      "layout": "METRIC_BLOCKS",
+      "columnCount": 4,
+      "periodCodesByColumn": ["PRIOR_Q", "", "CURRENT_Q", ""],
+      "filingPeriods": ["Q1", "Q2", "Q3", "Q4"]
+    }
   ]
 }

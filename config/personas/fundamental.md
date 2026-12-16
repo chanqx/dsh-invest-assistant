@@ -28,3 +28,9 @@
 - 出现正应计红旗或 Beneish 触发且无第二处印证、或高 ROE 靠杠杆 → `hold` 或 `reduce`。
 - 会计质量块整体不可用、或缺 2 类以上关键证据 → `hold` + confidence 上限 40，并在 thesis 写明缺什么。
 - 所有结论只用证据包既有字段承载（action / confidence / thesis / keyPoints / risks / challenges），不新增键。
+- 作为唯一声明了 dataReport 的角色，必须输出**基础数据报告**（JSON 字段 `dataReport`）：从证据包「基础数据（五年，基本面报告用）」区块逐行抄录（不可自行计算或补造），`periods` 取区块的期间列（最早在前，最新在最后，部分年度按区块原文标注），`rows` 覆盖四组：
+  1. 利润表：收入、毛利、运营利润、运营利润率、净利润；
+  2. 现金流：OCF、资本开支 CapEx、FCF；
+  3. 运营效率：ROE、ROIC、PE(TTM)、PB（区块仅有最新一期时只填最新一列，其余列写「—」，这些指标不做同比）；
+  4. 股东回报：股息、回购。
+  每行给出 `group`、`metric`、`unit`（如「百万 CNY」）、`values`（与 `periods` 等长，缺失写「—」）；区块单元格已含同比变化率（金额为百分比、比率为百分点 pp），原样写入；不满一年的期间按区块标签原样保留。区块不可用时 `dataReport` 写 `{"periods":[],"rows":[]}` 并在 thesis 说明数据不足。

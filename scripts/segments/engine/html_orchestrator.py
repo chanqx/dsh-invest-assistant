@@ -7,6 +7,7 @@ from typing import Dict, List, Optional
 
 from .data_extractor import DataExtractor
 from .handlers.generic_html import GenericHtmlLayoutHandler
+from .handlers.metric_blocks_html import MetricBlocksHtmlHandler
 from .handlers.segment_blocks import SegmentBlocksHandler
 from .handlers.segment_contribution import SegmentContributionHandler
 from .handlers.segment_row_period_column import SegmentRowPeriodColumnHandler
@@ -26,6 +27,7 @@ class HtmlReportOrchestrator:
                  recognizer: SegmentRecognizer,
                  data_extractor: DataExtractor) -> "HtmlReportOrchestrator":
         return HtmlReportOrchestrator([
+            MetricBlocksHtmlHandler(support),
             SegmentContributionHandler(support, recognizer),
             SegmentRowPeriodColumnHandler(support),
             SegmentBlocksHandler(support),
@@ -37,8 +39,15 @@ class HtmlReportOrchestrator:
         sink: Dict[str, Segment] = {}
         if not tables:
             return []
+        # MULTI_METRIC（一表多指标）模式下只允许声明了 multi_metric_only 的 handler 参与：
+        # 其余 handler 会按单指标语义抢走同一张表（历史污染：GenericHtmlLayoutHandler 把
+        # 综合收益表当成 OPERATING_INCOME 段），而该模式的匹配本身就要求区块覆盖一致，
+        # 不存在需要兜底的场景。
+        handlers = self.handlers
+        if cfg is not None and (cfg.tableMode or "").upper() == "MULTI_METRIC":
+            handlers = [h for h in handlers if getattr(h, "multi_metric_only", False)]
         for table in tables:
-            for handler in self.handlers:
+            for handler in handlers:
                 if not handler.supports(table, cfg):
                     continue
                 hits = handler.apply(table, cfg, sink)

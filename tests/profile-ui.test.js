@@ -87,9 +87,12 @@ test('composition trees respect statement scoping', async (t) => {
   // Income composition holds no balance-sheet / cash-flow items.
   assert.ok(!incomeCodes.includes('TOTAL_ASSETS'))
   assert.ok(!incomeCodes.includes('OPERATING_CF'))
-  // Free-cash-flow composition holds balance sheet AND cash flow.
-  assert.ok(cashCodes.includes('TOTAL_ASSETS'))
+  // Cash-flow compositions keep only the three activity net amounts and capex;
+  // balance-sheet rows (资产 / 负债 / 股东权益) are excluded.
   assert.ok(cashCodes.includes('OPERATING_CF'))
+  assert.ok(!cashCodes.includes('TOTAL_ASSETS'))
+  assert.ok(!cashCodes.includes('TOTAL_LIABILITIES'))
+  assert.ok(!cashCodes.includes('TOTAL_EQUITY'))
   assert.ok(balanceCodes.length > 0)
 })
 
@@ -160,7 +163,7 @@ test('a ticker without local data still renders all panels with build buttons', 
   T.setN(T.normalize())
   T.render()
   const dash = T.dash()
-  for (const title of ['收入和利润', '业务分部', '股东回报', '自由现金流']) {
+  for (const title of ['收入和利润', '业务分部', '股东回报', '自由现金流', '资产表', '现金流']) {
     assert.ok(dash.includes(title), title + ' panel must render')
   }
   for (const id of [

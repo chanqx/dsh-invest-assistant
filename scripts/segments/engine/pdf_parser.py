@@ -15,7 +15,9 @@ from typing import Dict, List, Optional
 
 from .filing_context import FilingContext
 from .model import CompanyConfig, Segment
+from .pdf_handlers.metric_blocks import MetricBlocksHandler
 from .pdf_handlers.segments_as_columns import SegmentsAsColumnsHandler
+from .pdf_handlers.segments_by_label import SegmentsByLabelHandler
 from .pdf_handlers.segments_as_rows import SegmentsAsRowsHandler
 from .pdf_handlers.subsegment_matrix import SubsegmentMatrixHandler
 from .pdf_layout_handler import PdfLayoutHandler
@@ -66,6 +68,8 @@ class PdfFileSegmentParser:
             SegmentsAsColumnsHandler(support),
             SegmentsAsRowsHandler(support),
             SubsegmentMatrixHandler(support),
+            MetricBlocksHandler(support),
+            SegmentsByLabelHandler(support),
         ]}
 
     def supports(self, file: Path) -> bool:

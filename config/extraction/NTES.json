@@ -1,0 +1,102 @@
+{
+  "companyCode": "NTES",
+  "companyName": "NetEase, Inc.",
+  "market": "NASDAQ",
+  "defaultCurrency": "RMB",
+  "defaultUnit": "thousand",
+  "fiscalYearEndMonth": 12,
+  "includePeriodTypes": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "FY"
+  ],
+  "_tableModeNote": "6-K 季度业绩公告的分部表为一张表按区块头依次列示 Net revenues / Cost of revenues / Gross profit，属一表多指标，故用 MULTI_METRIC。",
+  "tableMode": "MULTI_METRIC",
+  "metricBlocks": [
+    {
+      "keywords": [
+        "Net revenues"
+      ],
+      "metricCode": "REVENUE"
+    },
+    {
+      "keywords": [
+        "Cost of revenues"
+      ],
+      "metricCode": "COST_OF_REVENUE"
+    },
+    {
+      "keywords": [
+        "Gross profit"
+      ],
+      "metricCode": "GROSS_PROFIT"
+    }
+  ],
+  "segmentCodesByRow": [
+    "games_and_vas",
+    "youdao",
+    "cloud_music",
+    "innovative_others"
+  ],
+  "segments": [
+    {
+      "segmentCode": "games_and_vas",
+      "segmentName": "Games and related value-added services",
+      "aliases": [
+        "Games and related value-added services"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "youdao",
+      "segmentName": "Youdao",
+      "aliases": [
+        "Youdao"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "cloud_music",
+      "segmentName": "NetEase Cloud Music",
+      "aliases": [
+        "NetEase Cloud Music"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "innovative_others",
+      "segmentName": "Innovative businesses and others",
+      "aliases": [
+        "Innovative businesses and others"
+      ],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": [
+        "Net revenues",
+        "Revenues"
+      ]
+    },
+    {
+      "standardMetricCode": "COST_OF_REVENUE",
+      "rawMetricNames": [
+        "Cost of revenues"
+      ]
+    },
+    {
+      "standardMetricCode": "GROSS_PROFIT",
+      "rawMetricNames": [
+        "Gross profit"
+      ]
+    }
+  ]
+}

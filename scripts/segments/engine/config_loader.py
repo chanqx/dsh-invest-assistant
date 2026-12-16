@@ -10,6 +10,7 @@ from typing import Optional
 from .model import (
     CompanyConfig,
     Layout,
+    MetricBlock,
     MetricMappingRule,
     PdfColumnMapping,
     RowDescriptor,
@@ -52,6 +53,7 @@ class CompanyConfigLoader:
             defaultUnit=data.get("defaultUnit"),
             includePeriodTypes=list(data.get("includePeriodTypes") or []),
             htmlLayout=data.get("htmlLayout"),
+            tableMode=str(data.get("tableMode") or "SINGLE_METRIC").upper(),
             fiscalYearEndMonth=int(data.get("fiscalYearEndMonth") or 12),
         )
         for sc in data.get("segments") or []:
@@ -70,6 +72,13 @@ class CompanyConfigLoader:
             ))
         for m in data.get("pdfColumnMappings") or []:
             cfg.pdfColumnMappings.append(self._pdf_mapping_from_dict(m))
+        for b in data.get("metricBlocks") or []:
+            cfg.metricBlocks.append(MetricBlock(
+                keywords=[str(k) for k in (b.get("keywords") or []) if k],
+                metricCode=b.get("metricCode"),
+                negate=bool(b.get("negate", False)),
+            ))
+        cfg.segmentCodesByRow = [str(c) for c in (data.get("segmentCodesByRow") or []) if c]
         return cfg
 
     @staticmethod
@@ -100,4 +109,5 @@ class CompanyConfigLoader:
             discardValues=bool(m.get("discardValues", False)),
             rowDescriptors=row_descs,
             periodCode=m.get("periodCode"),
+            totalLabelAliases=[str(a) for a in (m.get("totalLabelAliases") or []) if a],
         )

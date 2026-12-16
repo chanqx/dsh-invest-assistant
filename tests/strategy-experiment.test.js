@@ -149,8 +149,15 @@ test('build rejects bad windows, unknown strategies and short bar history', asyn
     () => build({ ticker: 'AAPL', start: '2024-02-01', end: '2023-01-01', config, store }),
     /is after end/
   )
+  // A placeholder ticker has no seeded bars, so the build must fail at the fetch.
+  // Point the probe at a closed port: on a machine running OpenD the same call
+  // would otherwise succeed and this assertion would depend on the host.
+  const offline = {
+    ...config,
+    sources: { ...config.sources, futu: { ...config.sources.futu, openDPort: 1 } }
+  }
   await assert.rejects(
-    () => build({ ticker: 'MSFT', start, end, config, store }),
+    () => build({ ticker: 'MSFT', start, end, config: offline, store }),
     /futu|no bars|not enough bars/i
   )
   const shortWindow = { start: bars[0].date, end: bars[5].date }

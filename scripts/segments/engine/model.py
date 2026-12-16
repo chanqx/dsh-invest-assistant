@@ -238,6 +238,20 @@ class Layout(Enum):
     SEGMENTS_AS_COLUMNS = "SEGMENTS_AS_COLUMNS"
     SEGMENTS_AS_ROWS = "SEGMENTS_AS_ROWS"
     SUBSEGMENT_MATRIX = "SUBSEGMENT_MATRIX"
+    METRIC_BLOCKS = "METRIC_BLOCKS"
+    # 行=分部、列=期间，但分部靠**行标签**（配置里的 segmentName/code/aliases）归属，
+    # 不依赖行序。港股 MD&A 的「按業務線劃分的收入 / 收入成本」表属于这一类：
+    # 同一张表里混着合计行、明细行（遊戲運營 / 網絡遊戲）与分部行，只能按标签挑。
+    SEGMENTS_BY_LABEL = "SEGMENTS_BY_LABEL"
+
+
+@dataclass
+class MetricBlock:
+    """多指标同表模式下，一个指标区块的头行关键字 → 标准指标码。"""
+    keywords: List[str] = field(default_factory=list)
+    metricCode: Optional[str] = None
+    # 该区块数值在原始报表里以正数列示、需要取负（如部分报表成本行为正数）。默认不改符号。
+    negate: bool = False
 
 
 @dataclass
@@ -266,6 +280,10 @@ class PdfColumnMapping:
     discardValues: bool = False
     rowDescriptors: List[RowDescriptor] = field(default_factory=list)
     periodCode: Optional[str] = None
+    # SEGMENTS_BY_LABEL 专用：合计行的标签（如 總收入 / 總計）。命中后既用来校验
+    # 各分部之和等于合计，也用于把同页形状相同的其它表（如"按總額/淨額確認的收入"）
+    # 挡在映射之外——那些表没有合计行，或合计行名称不同。
+    totalLabelAliases: List[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -310,6 +328,9 @@ class CompanyConfig:
     defaultUnit: Optional[str] = None
     includePeriodTypes: List[str] = field(default_factory=list)
     htmlLayout: Optional[str] = None
+    # SINGLE_METRIC：一张表只承载一个指标（历史默认）。
+    # MULTI_METRIC：一张表按区块头切换多个指标，区块内按行顺序归属分部。
+    tableMode: str = "SINGLE_METRIC"
     fiscalYearEndMonth: int = 12
     """Fiscal year end month (1-12). Default 12 = December (calendar year).
        June FY-end companies (e.g. MSFT) use 6; March FY-end (e.g. BABA) use 3.
@@ -317,3 +338,5 @@ class CompanyConfig:
     segments: List[SegmentConfig] = field(default_factory=list)
     metricMappingRules: List[MetricMappingRule] = field(default_factory=list)
     pdfColumnMappings: List[PdfColumnMapping] = field(default_factory=list)
+    metricBlocks: List[MetricBlock] = field(default_factory=list)
+    segmentCodesByRow: List[str] = field(default_factory=list)

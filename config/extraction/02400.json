@@ -5,11 +5,10 @@
   "defaultCurrency": "RMB",
   "defaultUnit": "million",
   "fiscalYearEndMonth": 12,
+  "_periodNote": "心动只有年报与中期报告，没有季度报。中期报告披露六个月累计（=H1），下半年（H2）由 FY − H1 派生，因此 includePeriodTypes 用 H1/H2/FY，不产出单季。",
   "includePeriodTypes": [
-    "Q1",
-    "Q2",
-    "Q3",
-    "Q4",
+    "H1",
+    "H2",
     "FY"
   ],
   "segments": [
@@ -17,10 +16,8 @@
       "segmentCode": "games",
       "segmentName": "遊戲分部",
       "aliases": [
-        "遊戲分部",
         "游戏分部",
         "游戏",
-        "Games segment",
         "Games"
       ],
       "level": 1,
@@ -30,9 +27,6 @@
       "segmentCode": "taptap_platform",
       "segmentName": "TapTap平台分部",
       "aliases": [
-        "TapTap平台分部",
-        "TapTap平台",
-        "TapTap platform segment",
         "TapTap platform"
       ],
       "level": 1,
@@ -49,10 +43,98 @@
       ]
     },
     {
-      "standardMetricCode": "GROSS_PROFIT",
+      "standardMetricCode": "COST_OF_REVENUE",
       "rawMetricNames": [
-        "毛利",
-        "Gross profit"
+        "收入成本",
+        "销售成本",
+        "Cost of revenue"
+      ]
+    }
+  ],
+  "_pdfNote": "MD&A 财务回顾里有并列的两张表，均为「行=業務線、列=金额/占比交替」5 列：收入表（遊戲 / 遊戲運營 / 網絡遊戲 / 付費遊戲 / 其他 / TapTap平台 / 總收入）与收入成本表（遊戲 / TapTap平台 / 總計）。行序在两家公司/两个年度之间会变，且同一页还可能并列「按總額/淨額基準確認的收入」表，因此用 SEGMENTS_BY_LABEL 按行标签归属分部，并用 totalLabelAliases 校验合计。毛利不入库，由 REVENUE − COST_OF_REVENUE 派生。",
+  "pdfColumnMappings": [
+    {
+      "layout": "SEGMENTS_BY_LABEL",
+      "filingPeriods": [
+        "Q2"
+      ],
+      "metricCode": "REVENUE",
+      "segmentCodes": [
+        "games",
+        "taptap_platform"
+      ],
+      "periodCodesByColumn": [
+        "CURRENT_H",
+        "",
+        "PRIOR_H",
+        ""
+      ],
+      "totalLabelAliases": [
+        "總收入",
+        "总收入"
+      ]
+    },
+    {
+      "layout": "SEGMENTS_BY_LABEL",
+      "filingPeriods": [
+        "Q2"
+      ],
+      "metricCode": "COST_OF_REVENUE",
+      "segmentCodes": [
+        "games",
+        "taptap_platform"
+      ],
+      "periodCodesByColumn": [
+        "CURRENT_H",
+        "",
+        "PRIOR_H",
+        ""
+      ],
+      "totalLabelAliases": [
+        "總計",
+        "总计"
+      ]
+    },
+    {
+      "layout": "SEGMENTS_BY_LABEL",
+      "filingPeriods": [
+        "FY"
+      ],
+      "metricCode": "REVENUE",
+      "segmentCodes": [
+        "games",
+        "taptap_platform"
+      ],
+      "periodCodesByColumn": [
+        "CURRENT_P",
+        "",
+        "PRIOR_P",
+        ""
+      ],
+      "totalLabelAliases": [
+        "總收入",
+        "总收入"
+      ]
+    },
+    {
+      "layout": "SEGMENTS_BY_LABEL",
+      "filingPeriods": [
+        "FY"
+      ],
+      "metricCode": "COST_OF_REVENUE",
+      "segmentCodes": [
+        "games",
+        "taptap_platform"
+      ],
+      "periodCodesByColumn": [
+        "CURRENT_P",
+        "",
+        "PRIOR_P",
+        ""
+      ],
+      "totalLabelAliases": [
+        "總計",
+        "总计"
       ]
     }
   ]

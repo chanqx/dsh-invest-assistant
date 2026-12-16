@@ -5,6 +5,13 @@
   "defaultCurrency": "RMB",
   "defaultUnit": "million",
   "includePeriodTypes": ["Q1","Q2","Q3","Q4","FY"],
+  "_tableModeNote": "20-F/6-K 的分部表在同一张表里按区块头依次列示 Revenues / Cost of sales，属一表多指标，故用 MULTI_METRIC。Gross profit 只有合并口径一行、无分部拆分，由应用层用 REVENUE - COST_OF_REVENUE 派生。",
+  "tableMode": "MULTI_METRIC",
+  "metricBlocks": [
+    { "keywords": ["Revenues", "Revenue", "Net revenues"], "metricCode": "REVENUE" },
+    { "keywords": ["Cost of sales", "Cost of revenues"], "metricCode": "COST_OF_REVENUE" }
+  ],
+  "segmentCodesByRow": ["Vehicle", "Other"],
   "segments": [
     {
       "segmentCode": "Vehicle",
@@ -27,8 +34,8 @@
       "rawMetricNames": ["Revenues", "Revenue", "收入", "Net sales"]
     },
     {
-      "standardMetricCode": "Cost",
-      "rawMetricNames": ["Cost of sales"]
+      "standardMetricCode": "COST_OF_REVENUE",
+      "rawMetricNames": ["Cost of sales", "Cost of revenues"]
     }
   ]
 }

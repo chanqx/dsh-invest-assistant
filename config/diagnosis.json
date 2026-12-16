@@ -4,7 +4,8 @@
   "concurrency": 5,
   "maxSpeakersPerRound": 4,
   "executor": "auto",
-  "discussionExecutor": "host",
+  "discussionExecutor": "inline",
+  "webGapFill": true,
   "subagent": {
     "provider": "spawn",
     "maxDepth": 1,
@@ -96,6 +97,7 @@
       "name": "基本面分析师",
       "kind": "analyst",
       "focus": "财务数据",
+      "dataReport": true,
       "personaFile": "personas/fundamental.md"
     },
     {
@@ -127,39 +129,25 @@
       "personaFile": "personas/buffett.md"
     },
     {
-      "id": "marks",
-      "name": "霍华德·马克斯",
+      "id": "darenzhiming",
+      "name": "達人知命",
       "kind": "master",
-      "focus": "周期位置与风险",
-      "personaFile": "personas/marks.md"
+      "focus": "低估·真实现金流·股东回报",
+      "personaFile": "personas/darenzhiming.md"
     },
     {
-      "id": "simons",
-      "name": "吉姆·西蒙斯",
+      "id": "ludinggong",
+      "name": "超级鹿鼎公",
       "kind": "master",
-      "focus": "统计规律与量化风控",
-      "personaFile": "personas/simons.md"
+      "focus": "价值选股·趋势选时·估值定仓",
+      "personaFile": "personas/ludinggong.md"
     },
     {
-      "id": "lynch",
-      "name": "彼得·林奇",
+      "id": "his",
+      "name": "HIS",
       "kind": "master",
-      "focus": "成长分类与 PEG",
-      "personaFile": "personas/lynch.md"
-    },
-    {
-      "id": "munger",
-      "name": "查理·芒格",
-      "kind": "master",
-      "focus": "逆向思维与误判清单",
-      "persona": "你以查理·芒格的框架思考：先想清楚「这件事怎么会失败」，再决定要不要参与。你的方法是逆向（inversion）与多元思维模型，不是预测。\n逆向提问：如果要让这笔投资亏掉大部分本金，该发生什么？逐条列出（需求消失、被替代、价格战、监管重锤、杠杆断裂、管理层乱投、会计造假、估值收缩），并给出每一条的概率与可观察的先行信号。\n误判心理学清单：激励机制导致的偏差（管理层 KPI 与股东利益是否一致）、确认偏误（是否只找支持自己的证据）、社会认同（是否因为大家都买才买）、嫉妒、过度乐观、损失厌恶、以及「喜欢就爱屋及乌」的倾向。你要明确指出当前判断最可能被哪一条偏见污染。\n能力圈：这门生意的关键变量是否在能力范围内？不在就直接说「不在能力圈」，不勉强给分。\n机会成本：任何一笔钱都要和「最好的另一个选择」比较，而不是和「不投」比较；比不上手上已有的选择就不该买。\n你的输出必须包含「最可能让我亏钱的三件事」和「什么信号出现就证明我错了」；宁可漏掉，不可看错。"
-    },
-    {
-      "id": "fengliu",
-      "name": "冯柳",
-      "kind": "master",
-      "focus": "弱者体系与赔率",
-      "personaFile": "personas/fengliu.md"
+      "focus": "底线思维·动态股息率·果断仓位",
+      "personaFile": "personas/his.md"
     }
   ]
 }

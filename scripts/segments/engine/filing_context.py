@@ -117,6 +117,22 @@ class FilingContext:
             return ""
         return f"{self.year - 1}{self.period}"
 
+    def currentHalf(self) -> str:
+        """半年口径的期间标签（2026H1）。中期报告等价 H1，年报/下半年表等价 H2。"""
+        if self.year <= 0:
+            return ""
+        if self.period in ("Q2", "H1"):
+            return f"{self.year}H1"
+        if self.period in ("Q4", "Q3", "H2", "FY"):
+            return f"{self.year}H2"
+        return self.currentPeriod()
+
+    def priorHalf(self) -> str:
+        if self.year <= 0:
+            return ""
+        cur = self.currentHalf()
+        return f"{self.year - 1}{cur[-2:]}" if len(cur) >= 6 else ""
+
     def resolvePeriod(self, code: Optional[str]) -> str:
         if code is None or code == "":
             return ""
@@ -128,6 +144,10 @@ class FilingContext:
             return self.currentPeriod()
         if code == "PRIOR_P":
             return self.priorPeriod()
+        if code == "CURRENT_H":
+            return self.currentHalf()
+        if code == "PRIOR_H":
+            return self.priorHalf()
         return code  # literal value
 
     def __repr__(self) -> str:
