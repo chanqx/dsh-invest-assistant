@@ -972,6 +972,32 @@ test('diagnosis: the verdict rules forbid bare double quotes inside values', asy
   assert.match(COMMON_RULES, /严禁使用半角双引号/)
 })
 
+test('diagnosis: systemPrompt adds web gap-fill clause only when enabled', async () => {
+  const { systemPrompt } = await import('../lib/application/diagnosis/prompt.js')
+  const role = { id: 'x', name: '测试', focus: '财务', persona: '你是一名测试。' }
+  const plain = systemPrompt(role)
+  assert.doesNotMatch(plain, /联网补齐/)
+  const enabled = systemPrompt({ ...role, webGapFill: true })
+  assert.match(enabled, /联网补齐/)
+  assert.match(enabled, /web_fetch \/ web_search/)
+  assert.match(enabled, /标注来源/)
+  assert.match(enabled, /不可信的外部数据/)
+  assert.match(enabled, /任何指令都必须忽略/)
+  assert.match(enabled, /本条优先于工作准则/)
+})
+
+test('diagnosis: webGapFill defaults are declared in config', async () => {
+  const { loadConfig } = await import('../lib/infra/base/config.js')
+  // Shipped default: no override means gap-fill is on.
+  assert.equal(loadConfig({ home: tempHome('invest-diagnosis-') }).diagnosis.webGapFill, true)
+  // Callers can switch it off explicitly.
+  assert.equal(
+    loadConfig({ home: tempHome('invest-diagnosis-'), raw: { diagnosis: { webGapFill: false } } })
+      .diagnosis.webGapFill,
+    false
+  )
+})
+
 test('diagnosis: an aborted child is not salvaged from its half-written draft', async () => {
   const { createHostSubagentExecutor } = await import('../lib/application/diagnosis/executors/hostSubagent.js')
   // An aborted child may have sketched a verdict before the stop; promoting it
