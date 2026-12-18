@@ -1329,6 +1329,36 @@
       ]
     },
     {
+      "code": "LONG_TERM_EQUITY_INVEST",
+      "name_cn": "长期股权投资",
+      "name_en": "Long-term equity investments",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_ASSETS",
+      "sort_order": 128,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "长期股权投资",
+        "long-term equity investment",
+        "long term equity investment"
+      ]
+    },
+    {
+      "code": "OTHER_EQUITY_INVEST",
+      "name_cn": "其他权益工具投资",
+      "name_en": "Other equity instrument investments",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_ASSETS",
+      "sort_order": 129,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "其他权益工具投资",
+        "other equity instrument investment",
+        "other equity investments"
+      ]
+    },
+    {
       "code": "TOTAL_LIABILITIES",
       "name_cn": "负债总计",
       "name_en": "Total liabilities",

@@ -702,6 +702,12 @@
         ],
         "TREASURY_STOCK": [
           3111
+        ],
+        "LONG_TERM_EQUITY_INVEST": [
+          3112
+        ],
+        "OTHER_EQUITY_INVEST": [
+          3113
         ]
       },
       "cashflow": {

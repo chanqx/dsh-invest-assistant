@@ -137,6 +137,19 @@ test('the 现金流 panel renders the three activities in one row without build 
   assert.ok(!/构建|季度数/.test(html), 'the panel is read-only')
 })
 
+test('metrics with no value in any period are not rendered as cards', () => {
+  const T = clientScope()
+  // CAPEX is empty in every period; 自由现金流 still has values on both rows.
+  const data = cash({ CAPEX: [null, null] })
+  const fcfHtml = T.freeCashFlowRows(data)
+  assert.deepEqual(plain(names(fcfHtml)), ['自由现金流'], 'all-empty CAPEX card is omitted')
+  const flowHtml = T.cashFlowRows(data)
+  assert.deepEqual(plain(names(flowHtml)), ['经营净额', '投资净额', '融资净额'])
+  // When both FCF metrics are all-empty, the panel carries no card at all.
+  const emptyFcf = T.freeCashFlowRows(cash({ FREE_CASH_FLOW: [null, null], CAPEX: [null, null] }))
+  assert.deepEqual(plain(names(emptyFcf)), [], 'no placeholder cards for all-empty metrics')
+})
+
 test('活动卡片构成 shows the trees of the three activities, including 融资现金流', () => {
   const T = clientScope()
   T.setRich({ compositions: { cashflow: richTree() }, compositionPeriods: PERIODS })

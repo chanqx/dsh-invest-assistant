@@ -52,6 +52,40 @@ test('returnsFromStore carries each half\'s own currency', () => {
   }
 })
 
+test('returnsFromStore prefers the higher-priority source for each half', () => {
+  const home = tempHome('returns-source-priority-')
+  const config = loadConfig({ home })
+  const store = createStore(config)
+  store.upsertCompany({ ticker: 'PD', market: 'US', currency: 'USD', fy_end_month: 12 })
+  // Write KEYWORD first, then EASTMONEY: whichever order they are stored,
+  // EASTMONEY must win (FUTU_API > EASTMONEY > DERIVED > KEYWORD > ...).
+  store.upsertMetricValue('PD', {
+    fiscal_period: '2025Q3', period_type: 'SINGLE_Q', metric_code: 'SHARE_BUYBACK',
+    value: 111, currency: 'USD', unit: 'million', source: 'KEYWORD'
+  })
+  store.upsertMetricValue('PD', {
+    fiscal_period: '2025Q3', period_type: 'SINGLE_Q', metric_code: 'DIVIDENDS_PAID',
+    value: 11, currency: 'USD', unit: 'million', source: 'KEYWORD'
+  })
+  store.upsertMetricValue('PD', {
+    fiscal_period: '2025Q3', period_type: 'SINGLE_Q', metric_code: 'SHARE_BUYBACK',
+    value: 999, currency: 'USD', unit: 'million', source: 'EASTMONEY'
+  })
+  store.upsertMetricValue('PD', {
+    fiscal_period: '2025Q3', period_type: 'SINGLE_Q', metric_code: 'DIVIDENDS_PAID',
+    value: 99, currency: 'USD', unit: 'million', source: 'EASTMONEY'
+  })
+  try {
+    const rows = returnsFromStore(store, 'PD')
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].buyback, 999, 'EASTMONEY buyback beats KEYWORD even though KEYWORD was stored first')
+    assert.equal(rows[0].dividend, 99, 'EASTMONEY dividend beats KEYWORD')
+  } finally {
+    store.close()
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
 test('buildRichProfile returns each series with its own currency stamped', async () => {
   const home = tempHome('returns-currency-rich-')
   const config = loadConfig({ home })

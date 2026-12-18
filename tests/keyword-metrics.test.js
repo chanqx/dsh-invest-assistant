@@ -366,3 +366,27 @@ test('an HTML table without a period caption is not read', async () => {
   assert.deepEqual(result.rows, [])
 })
 
+test('tableHits: a table-level "all amounts in thousands" caption scales the figures', () => {
+  // Li Auto's 6-K prints capex inside a free-cash-flow table. The unit is stated
+  // once above the table ("All amounts in thousands") and never in the date
+  // headers, so figures such as 1,267,266 must be read as CNY 1,267.266 million.
+  const table = {
+    tableId: 'html_table_44',
+    caption: 'For the three months ended (All amounts in thousands)',
+    headerRows: [
+      ['For the Three Months Ended'],
+      ['', 'September 30, 2026', 'September 30, 2025'],
+      ['', 'RMB', 'RMB']
+    ],
+    dataRows: [['Capital expenditures', '(1,267,266)', '(1,516,607)']]
+  }
+  const hits = hitsFromTables(
+    [table],
+    resolveTargets(workspace(), 'LI').find((t) => t.code === 'ICS_CAPEX'),
+    {}
+  )
+  assert.deepEqual(hits.map((hit) => [hit.label, hit.value]), [
+    ['2026Q3', 1267.266],
+    ['2025Q3', 1516.607]
+  ])
+})

@@ -27,6 +27,20 @@
       "aliases": ["More Personal Computing", "更多个人计算", "Personal Computing", "个人计算"],
       "level": 1,
       "parentCode": null
+    },
+    {
+      "segmentCode": "AGENTS_AND_INFRA",
+      "segmentName": "Agents and Infra",
+      "aliases": ["Agents and Infra", "智能体与基础设施", "Agents & Infra"],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "DEVICES_AND_CONSUMER",
+      "segmentName": "Devices and Consumer",
+      "aliases": ["Devices and Consumer", "设备与消费者"],
+      "level": 1,
+      "parentCode": null
     }
   ],
   "metricMappingRules": [

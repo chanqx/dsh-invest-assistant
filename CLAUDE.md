@@ -96,7 +96,7 @@ Web 路由由插件自带的 HTTP 服务提供，端口固定在 `config/web.jso
 | 层 | 目录 | RANK | 职责 |
 | --- | --- | --- | --- |
 | L1 交互 | `lib/interaction/` | 1 | Web 路由、CLI、组合视图、用户配置读写 |
-| L2 业务 | `lib/application/` | 2 | 跨领域编排、关键指标业务实现、股东回报组合构建（股息走企业行动 + 回购走关键字提取）、档案数据组装 |
+| L2 业务 | `lib/application/` | 2 | 跨领域编排、关键指标业务实现、股东回报组合构建（股息与回购均优先走企业行动，回购缺失时回落财报关键字提取）、档案数据组装 |
 | L3 领域 | `lib/domain/` | 3 | 三大表 / 股东回报 / 财报文件 / 分部 / 财报问答 / 关键指标提取 |
 | L4 基建 | `lib/infra/` | 4 | 工具函数、配置、目录（`base/`）、存储、外部数据源适配 |
 
@@ -114,7 +114,7 @@ Web 路由由插件自带的 HTTP 服务提供，端口固定在 `config/web.jso
 
 ### 5.3 数据与溯源
 
-- 三大表与股东回报**唯一**实时数据源是富途 OpenD；没有可用环境时显式失败并提示 `invest_env_check`，不要静默降级或抛裸 traceback。
+- 三大表与股东回报**默认**实时数据源是东方财富 datacenter（免费、免鉴权）；把 `sources.statements.provider` / `sources.shareholderReturns.provider` 设为 `futu` 才走富途 OpenD，此时若没有可用环境需显式失败并提示 `invest_env_check`，不要静默降级或抛裸 traceback（除非显式开启 `fallback`）。股东回报的股息与回购均优先走企业行动（东方财富 / 富途），对应源都取不到回购时才回落财报正文关键字提取（source=KEYWORD）。
 - 每个数值带来源标记。
 - 派生公式必须可解释，比如`FCF = OCF − CAPEX`；父指标缺失时用子项求和补齐，单季由累计差分（Q2=QTD6−Q1、Q3=QTD9−QTD6、Q4=FY−QTD9），累计链断裂时跳过而不是硬算。
 - 期间标签统一自然年 `FY{年}` / `{年}Q{1-4}`；口径为 `SINGLE_Q` / `CUMULATIVE` / `FY`。

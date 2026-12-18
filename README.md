@@ -797,7 +797,7 @@ invest_diagnose { "sessionId": "dx_20261207T194500_ab12cd34", "maxRounds": 0 }  
 |---|---|---|
 | L4 基建 | lib/infra/ | base（util 路径/HTTP/格式化、config 三层配置、catalog 指标目录、html HTML 转纯文本）、llm（chat 网关：OpenAI 兼容端点 / 宿主 LLM）、db（SQLite / MySQL 读写 + createStore 工厂 + derivePersist 派生值落库）、futu（env 探测、statements 三大表、corporateActions 股息回购、client 脚本桥）、sec（EDGAR 表单判别、6-K 附件解析、文档下载）、eastmoney（filings 财报下载、ticker 代码查询）、pdf（text 文本解析、tables 表格网格抽取）|
 | L3 领域 | lib/domain/ | statement（三大表 query/build/forceBuild）、shareholderReturn（股息三态，数据源默认东财，配置 futu 时取富途企业行动）、filing（财报文件查询 + 纯下载，不连带构建）、segment（分部提取三态，缺文件时调 filing 下载）、filingQa（财报问答，文件发现/下载委派 filing）、keywordMetrics（三大表之外的关键指标提取，source=KEYWORD）|
-| L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、profileData（结构化档案装配 + 各板块构建）、keyMetrics、shareholderReturns（股息走企业行动 + 回购走关键字提取的组合构建）、query、diagnosis（多 agent 诊断：协调者 + 角色提示 + 冲突检测 + 会话落盘 + 两种执行器）、strategy（回测与策略诊断） |
+| L2 业务 | lib/application/ | orchestrator（组合 statement/shareholderReturn/segment/filing，含"先下载财报再采集"的编排）、profileData（结构化档案装配 + 各板块构建）、keyMetrics、shareholderReturns（股息与回购均优先走企业行动，回购缺失时回落财报关键字提取的组合构建）、query、diagnosis（多 agent 诊断：协调者 + 角色提示 + 冲突检测 + 会话落盘 + 两种执行器）、strategy（回测与策略诊断） |
 | L1 交互 | lib/interaction/ | api（webApi 路由、cli 命令行）、view（profileMarkdown、interactiveHtml、diagnosisMarkdown 纯渲染）、config/userConfig（用户配置读写）|
 
 交易策略不再单独成切片，而是按职责并入上面四层：`lib/infra/futu/kline.js`（L4）/ `lib/domain/strategy/`（L3）/ `lib/application/strategy/`（L2）/ `lib/interaction/`（L1）。`lib/domain/strategy/` 下的纯计算模块只允许引用同目录的纯计算模块，`backtest.js` 是唯一可触达 `lib/infra/` 的服务；`tests/architecture-layers.test.js` 一并校验这些规则。
