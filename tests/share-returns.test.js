@@ -13,9 +13,9 @@ import {
   SHARE_RETURN_CODES
 } from '../lib/application/shareholderReturns.js'
 
-function tempStore() {
+function tempStore(rawConfig) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'shr-app-'))
-  const config = loadConfig({ home })
+  const config = loadConfig({ home, raw: rawConfig })
   const store = createStore(config)
   store.upsertCompany({ ticker: '00700', market: 'HK', currency: 'HKD', fy_end_month: 12 })
   return { config, store }
@@ -108,6 +108,64 @@ test('shareReturns: a failing buy-back fetch does not take the dividends down', 
     const dividends = store.listMetricValues('00700', { metricCodes: ['DIVIDENDS_PAID'] })
     assert.ok(dividends.length > 0)
     assert.equal(store.listMetricValues('00700', { metricCodes: ['SHARE_BUYBACK'] }).length, 0)
+  } finally {
+    store.close()
+  }
+})
+
+test('shareReturns: US under provider:futu routes buy-backs to East Money', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'shr-app-us-'))
+  // Futu is explicit: the application must still route the US buy-back half to East Money.
+  const config = loadConfig({ home, raw: { sources: { shareholderReturns: { provider: 'futu' } } } })
+  const store = createStore(config)
+  store.upsertCompany({ ticker: 'NVDA', market: 'US', currency: 'USD', fy_end_month: 1 })
+  try {
+    // Futu answers dividends but structurally cannot return US buy-backs.
+    // The application must route the buy-back half to East Money before keywords.
+    const out = await buildShareReturns(config, 'NVDA', {
+      store,
+      download: false,
+      fetcher: async () => ({ data: dividendPayload(), provider: 'futu', warnings: [] }),
+      buybackFallbackFetcher: async () => ({
+        data: { totals: [{ period: '2025Q2', buyback: 8000, dividend: null }] },
+        provider: 'eastmoney',
+        warnings: []
+      })
+    })
+    assert.equal(out.market, 'US')
+    assert.equal(out.parts.dividends.success, true)
+    assert.equal(out.parts.buybacks.success, true)
+    assert.match(out.parts.buybacks.message, /东方财富/)
+    assert.doesNotMatch(out.parts.buybacks.message, /富途企业行动|财报关键字兜底/)
+    const buybacks = store.listMetricValues('NVDA', { metricCodes: ['SHARE_BUYBACK'] })
+    assert.ok(buybacks.length > 0)
+    assert.ok(buybacks.every((r) => r.source === 'EASTMONEY'))
+  } finally {
+    store.close()
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('shareReturns: HK under provider:futu keeps buy-backs on Futu', async () => {
+  const { config, store } = tempStore({ sources: { shareholderReturns: { provider: 'futu' } } })
+  try {
+    // For HK the routed buy-back provider is futu, i.e. the provider that
+    // already answered the corporate-actions fetch, so no East Money probe.
+    let fallbackCalled = false
+    const out = await buildShareReturns(config, '00700', {
+      store,
+      download: false,
+      fetcher: async () => ({ data: dividendPayload(), provider: 'futu', warnings: [] }),
+      buybackFallbackFetcher: async () => {
+        fallbackCalled = true
+        return { data: { totals: [] }, provider: 'eastmoney', warnings: [] }
+      }
+    })
+    assert.equal(out.market, 'HK')
+    // No buy-back rows from Futu, no fallback expected (same provider), keyword
+    // extraction has no filings to work with here.
+    assert.equal(fallbackCalled, false)
+    assert.equal(out.parts.buybacks.success, false)
   } finally {
     store.close()
   }

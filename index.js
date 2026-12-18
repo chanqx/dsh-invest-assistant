@@ -377,7 +377,7 @@ export function apply(ctx, config) {
     defineTool({
       name: 'invest_env_check',
       description:
-        '检查/修复插件的外部 Python 依赖：Python 解释器、futu SDK、富途 OpenD 客户端连通性，以及财报 PDF 解析库（pdfplumber/pypdf）。默认只做诊断；install: true 时会在工作区自动创建私有 venv 并安装 PDF 依赖（futu-api 仅在配置为富途取数时安装）。三大表与股东回报默认走东方财富，只有把 sources.statements.provider / sources.shareholderReturns.provider 设为 futu 时才需要 OpenD 与 futu-api，届时才会检查这两项。',
+        '检查/修复插件的外部 Python 依赖：Python 解释器、futu SDK、富途 OpenD 客户端连通性，以及财报 PDF 解析库（pdfplumber/pypdf）。默认只做诊断；install: true 时会在工作区自动创建私有 venv 并安装 PDF 依赖（futu-api 仅在配置为富途取数时安装）。三大表与股东回报默认走东方财富，只有把 sources.statements.provider / sources.shareholderReturns.provider 设为 futu 时才需要 OpenD 与 futu-api，届时才会检查这两项（设为 futu 时美股回购仍按市场路由到东方财富）。',
       parameters: {
         install: {
           type: 'boolean',

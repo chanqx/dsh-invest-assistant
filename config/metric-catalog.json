@@ -550,19 +550,6 @@
       ]
     },
     {
-      "code": "CF_DA",
-      "name_cn": "折旧摊销(现金流)",
-      "name_en": "D&A (cash flow)",
-      "statement": "cashflow",
-      "parent": "OCF_NONCASH",
-      "sort_order": 403,
-      "value_type": "FLOW",
-      "unit": "million",
-      "aliases": [
-        "折旧摊销-现金流"
-      ]
-    },
-    {
       "code": "DEFERRED_TAX",
       "name_cn": "递延所得税",
       "name_en": "Deferred tax",

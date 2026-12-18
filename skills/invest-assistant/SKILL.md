@@ -18,7 +18,7 @@
 | invest_metrics | 指标目录 |
 | invest_sql | 只读 SQL 验收 |
 | invest_fx_rate | 实时汇率（1 交易币种 = X 报表币种） |
-| invest_env_check | 检查/修复 Python 环境：财报 PDF 解析（.filing-venv + pdfplumber/pypdf/beautifulsoup4/lxml）默认必查；futu OpenD（.futu-venv + futu-api）只在把 sources.statements/shareholderReturns 的 provider 设为 futu 时才检查。install: true 自动安装 |
+| invest_env_check | 检查/修复 Python 环境：财报 PDF 解析（.filing-venv + pdfplumber/pypdf/beautifulsoup4/lxml）默认必查；futu OpenD（.futu-venv + futu-api）在 sources.statements 或 sources.shareholderReturns 的 provider 设为 futu 时才检查（两者默认 eastmoney，默认不探测 futu）。install: true 自动安装 |
 | invest_config_get / invest_config_set | 读写工作区用户配置（一期：segment-extraction 分部提取） |
 | invest_strategy_list / invest_strategy_detail | 列出可回测策略与可调参数（已注册 turtle 海龟、vsa VSA 量价、trend 趋势跟踪/TSMOM、meanrev 布林带/RSI-2、livermore 利弗莫尔关键点、high52 52 周新高动量、vcp VCP 波动收缩） |
 | invest_strategy_run | 回测交易策略：ticker + start/end + capital + params；输出收益、回撤、夏普、成交明细；同参数同数据自动复用已存结果，force=true 重算 |
@@ -54,9 +54,10 @@
 - 每个数值带期间标签（2025Q1 / FY2025）和口径（单季/累计/年报）。
 - 金额单位：百万原币种；比率：%；缺失用 —，不要推测。
 - 财报问答要标注 [Cn] 引用（文件名 + 行号）。
-- 三大表与股东回报（股息/回购）**默认来自东方财富 datacenter**（免费、免鉴权，覆盖港股/A股/美股），无任何依赖；把 `provider` 设为 `futu` 时才走富途 OpenD，需要本地 Python + futu-api SDK + 已登录的 OpenD 客户端（脚本随包发布在插件 scripts/ 目录，无需外部 skills 路径）。
+- 三大表与股东回报（股息/回购）**默认来自东方财富 datacenter**（免费、免鉴权，覆盖港股/A股/美股），无任何依赖；把 `provider` 设为 `futu` 时才走富途 OpenD，需要本地 Python + futu-api SDK + 已登录的 OpenD 客户端（脚本随包发布在插件 scripts/ 目录，无需外部 skills 路径）。设为 futu 时美股回购仍按市场路由到东方财富（富途回购接口只覆盖港股/A股）。
 - 数据源可用 `sources.statements.provider` / `sources.shareholderReturns.provider` 覆盖（默认 `eastmoney`；设为 `futu` 才需要 OpenD 与 futu-api），对应的 `fallback`（默认 `false`）控制主源失败时是否降级到另一个源。降级会在构建结果的 `warnings` 与 `message` 里标注（`message` 末尾有「数据源 ...」），回答时若本次是降级取数应说明数据源。
 - 东财股东回报的口径：A 股按已实施分红方案（每 10 股派现 × 方案股本）折算；港股/美股取自现金流量表的已付股息与回购股份，是**报告期口径**（如港股中报只披露半年累计），A 股现金流无回购字段，因此 A 股回购需靠关键字提取。跨源比较时注意这一差别。
+- 回购按市场路由：富途企业行动接口只覆盖港股/A股回购，不支持美股回购；`provider: futu` 时美股回购直接走东方财富补齐（source=EASTMONEY），港股/A股回购走富途企业行动（source=FUTU_API）；`provider: eastmoney` 时回购全部来自东方财富。只有对应市场的源都取不到才回落到财报正文关键字提取（source=KEYWORD）。回答回购问题时按这个优先级解释数据来源。
 - 两个源的数值口径存在已知差异（例如现金流量表的净利润起点、资本开支符号），比较跨源数据时先说明用的是哪个源。
 - 财报文件下载（东方财富/披露易/巨潮）不依赖 futu SDK；下载后可用 invest_filing_qa 检索、invest_build 采集三大表、invest_segment_query 提取分部。
 - 电话会纪要来自 stockanalysis.com（免费、免鉴权）；覆盖美股与港股，A 股无英文电话会索引（会明确返回"无逐字稿索引"），不要臆造内容。
