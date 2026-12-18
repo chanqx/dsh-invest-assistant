@@ -270,3 +270,40 @@ test('shareholderReturn: A-share "10派X元" announcements are per TEN shares, n
   // The explicit form keeps winning when both appear.
   assert.deepEqual(parseDividendPerShare('每 10 股派 2.5 港元'), { perShare: 0.25, currency: 'HKD' })
 })
+
+test('shareCount: a split after the dividend date unwinds the pre-split per-share amount', () => {
+  // NVDA paid $0.04/share before its 2024-06-10 10-for-1 split. Today's issued
+  // count is post-split; multiplying 0.04 by it would overstate the payout 10x.
+  const { rows, warnings } = rowsFromCorporateActions({
+    issuedShares: 24_000_000_000,
+    splits: [{ rate: '1→10', dir_deci_pub_date_str: '2024-06-10' }],
+    dividends: [
+      { statement: '1股派息0.04USD', ex_date: '2024/03/05' },
+      { statement: '1股派息0.01USD', ex_date: '2024/06/11' }
+    ],
+    buybacks: []
+  })
+  assert.deepEqual(warnings, [])
+  const q1 = rows.find((r) => r.period === '2024Q1')
+  const q2 = rows.find((r) => r.period === '2024Q2')
+  // 0.04 x (24bn / 10) = 96 million; 0.01 x 24bn = 240 million.
+  assert.equal(q1.dividend, 96)
+  assert.equal(q2.dividend, 240)
+})
+
+test('shareCount: reverse splits and pre-split share counts stay consistent', () => {
+  const { rows } = rowsFromCorporateActions({
+    issuedShares: 500_000_000,
+    splits: [{ rate: '10→1', dir_deci_pub_date_str: '2025-01-15' }],
+    dividends: [{ statement: '每股派息 2 USD', ex_date: '2024/12/01' }]
+  })
+  // Before a 1-for-10 reverse split there were 5bn shares: 2 x 5bn = 10,000m.
+  assert.equal(rows.find((r) => r.period === '2024Q4').dividend, 10000)
+  // A later dividend uses today's 500m shares: 2 x 0.5bn = 1,000m.
+  const { rows: after } = rowsFromCorporateActions({
+    issuedShares: 500_000_000,
+    splits: [{ rate: '10→1', dir_deci_pub_date_str: '2025-01-15' }],
+    dividends: [{ statement: '每股派息 2 USD', ex_date: '2025/06/01' }]
+  })
+  assert.equal(after.find((r) => r.period === '2025Q2').dividend, 1000)
+})

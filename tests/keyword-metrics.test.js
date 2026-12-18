@@ -235,6 +235,69 @@ test('a full-year capex total is not filed as a single quarter', async () => {
   assert.ok(!result.rows.some((row) => row.fiscal_period === '2024Q1' || row.fiscal_period === '2025Q1'))
 })
 
+test('fiscal-year quarter wording maps to natural quarters via fy_end_month', async () => {
+  // NVDA labels quarters by fiscal year; FY2027 Q1 ends April 2026, so it is
+  // natural 2026Q2. Paired fiscal-year disclosures ('during the first quarter
+  // of fiscal years 2027 and 2026, respectively') must be split so the second
+  // figure lands on FY2026 Q1 = natural 2025Q2, not on the same quarter.
+  const config = workspace()
+  writeFiling(
+    config,
+    'NVDA',
+    'NVDA_2026-05-20_10-Q.html',
+    'We repurchased 108 million and 126 million shares for $20.2 billion and $14.5 billion during the first quarter of fiscal years 2027 and 2026, respectively.'
+  )
+  const store = createStore(config)
+  store.upsertCompany({ ticker: 'NVDA', market: 'US', name: 'NVIDIA Corporation', currency: 'USD', fy_end_month: 1 })
+  const result = await build(config, 'NVDA', { codes: ['SHARE_BUYBACK'], download: false, store })
+  const rows = store.listMetricValues('NVDA', { source: 'KEYWORD', metricCodes: ['SHARE_BUYBACK'] })
+  assert.deepEqual(
+    rows.map((row) => row.fiscal_period + ':' + row.value).sort(),
+    ['2025Q2:14500', '2026Q2:20200']
+  )
+  assert.ok(result.rows.length > 0)
+  await closeStore(store)
+})
+
+test('quarter plus first-half fiscal wording splits into separate periods', async () => {
+  // 'during the second quarter and first half of fiscal year 2025' quotes the
+  // quarter's figure first ('$7.0 billion') and the half-year total second
+  // ('$15.1 billion'). FY2025 Q2 ends July 2024, so the quarter is 2024Q3.
+  const config = workspace()
+  writeFiling(
+    config,
+    'NVDA',
+    'NVDA_2024-08-28_10-Q.html',
+    'During the second quarter and first half of fiscal year 2025, we repurchased 62.8 million and 162.1 million shares of our common stock for $7.0 billion and $15.1 billion, respectively.'
+  )
+  const store = createStore(config)
+  store.upsertCompany({ ticker: 'NVDA', market: 'US', name: 'NVIDIA Corporation', currency: 'USD', fy_end_month: 1 })
+  await build(config, 'NVDA', { codes: ['SHARE_BUYBACK'], download: false, store })
+  const rows = store.listMetricValues('NVDA', { source: 'KEYWORD', metricCodes: ['SHARE_BUYBACK'] })
+  const single = rows.find((row) => row.fiscal_period === '2024Q3')
+  assert.ok(single, 'expected the quarter figure on 2024Q3')
+  assert.equal(single.value, 7000)
+  await closeStore(store)
+})
+
+test('repurchases executed after the quarter end are not filed as a quarter', async () => {
+  // 'From April 29, 2024 through May 24, 2024, we repurchased ... $2.1 billion'
+  // is an execution window that sits after the quarter the filing reports, so
+  // it must not be attributed to any quarter.
+  const config = workspace()
+  writeFiling(
+    config,
+    'NVDA',
+    'NVDA_2024-05-29_10-Q.html',
+    'From April 29, 2024 through May 24, 2024, we repurchased 2.3 million shares for $2.1 billion pursuant to a trading plan.'
+  )
+  const store = createStore(config)
+  store.upsertCompany({ ticker: 'NVDA', market: 'US', name: 'NVIDIA Corporation', currency: 'USD', fy_end_month: 1 })
+  const result = await build(config, 'NVDA', { codes: ['SHARE_BUYBACK'], download: false, store })
+  assert.deepEqual(result.rows, [])
+  await closeStore(store)
+})
+
 test('statement rows are never read as a period figure', async () => {
   // A statement row names the metric but not which column belongs to the reported
   // quarter: Alphabet prints the current period last ('2025 | 2026'), Microsoft

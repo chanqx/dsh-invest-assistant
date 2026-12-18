@@ -220,6 +220,25 @@ def fetch_buybacks(ctx, code, start_year):
     return out
 
 
+def fetch_splits(ctx, code):
+    """Stock splits / reverse splits. Not year-filtered: every split after an
+    old dividend's date still changes the current share count relative to the
+    shares that dividend was paid on."""
+    out = []
+    next_key = None
+    while True:
+        ret, data = ctx.get_corporate_actions_stock_splits(code, next_key=next_key)
+        if ret != 0 or not isinstance(data, dict):
+            raise RuntimeError("get_corporate_actions_stock_splits failed: %s" % (data,))
+        for item in _plain(data.get("split_list")) or []:
+            out.append(_plain(item))
+        next_key = data.get("next_key")
+        if not next_key or str(next_key) == "-1":
+            break
+        time.sleep(1.0)  # OpenD rate limit: 30 requests / 30 s
+    return out
+
+
 def run_check():
     host, port = _opend_target()
     futu, home, note, failure = _import_futu(soft=True)
@@ -302,6 +321,7 @@ def main():
     snapshot = {}
     dividends = []
     buybacks = []
+    splits = []
 
     try:
         issued_shares, snapshot = fetch_issued_shares(ctx, code)
@@ -319,6 +339,11 @@ def main():
         errors["buybacks"] = str(exc)
 
     try:
+        splits = fetch_splits(ctx, code)
+    except Exception as exc:  # noqa: BLE001
+        errors["splits"] = str(exc)
+
+    try:
         ctx.close()
     except Exception:  # noqa: BLE001
         pass
@@ -330,6 +355,7 @@ def main():
         "snapshot": snapshot,
         "dividends": dividends,
         "buybacks": buybacks,
+        "splits": splits,
         "errors": errors,
     }
     if note:
@@ -352,6 +378,7 @@ def main():
         "issuedShares": issued_shares,
         "dividends": len(dividends),
         "buybacks": len(buybacks),
+        "splits": len(splits),
         "errors": errors,
     })
     return 0 if not errors else 1
@@ -366,4 +393,3 @@ if __name__ == "__main__":
         traceback.print_exc(file=sys.stderr)
         _emit({"error": "unhandled error: %s" % exc, "errorCode": "FUTU_UNKNOWN", "python": "%d.%d.%d" % sys.version_info[:3]})
         sys.exit(2)
-

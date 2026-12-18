@@ -123,6 +123,12 @@ const DOMAIN_SERVICES = {
     module: 'shareholderReturn/service.js',
     roles: { query: 'query', build: 'build', forceBuild: 'forceBuild' }
   },
+  // Pure computation over share-count inputs (current issued count + split
+  // history); owns no stored dataset, so no build lifecycle.
+  shareCount: {
+    module: 'shareCount/service.js',
+    roles: { splitFactor: 'splitFactor', sharesAtDate: 'sharesAtDate' }
+  },
   segment: { module: 'segment/service.js', roles: { query: 'query', build: 'build', forceBuild: 'forceBuild' } },
   keywordMetrics: {
     module: 'keywordMetrics/service.js',
