@@ -10,9 +10,11 @@ import {
   forceBuild,
   parseStoredMarkdown,
   query,
-  toMarkdown
+  toMarkdown,
+  toTranslatedMarkdown
 } from '../lib/domain/earningsCall/service.js'
 import { splitText } from '../lib/infra/translate/llm.js'
+import { fetchTranscript } from '../lib/infra/stockanalysis/transcripts.js'
 import { buildEarningsCall, getEarningsCall, resolveTranslator } from '../lib/application/earningsCall.js'
 
 function tempHome() {
@@ -415,4 +417,95 @@ test('earningsCall: getEarningsCall fetches one quarter then serves it from disk
   assert.equal(calls.length, 1)
   assert.equal(second.translation.cached, true)
   assert.equal(seen.length, 1, 'the stored Chinese copy is reused')
+})
+
+/** Stub global fetch for the duration of one test. */
+async function withHtmlResponse(html, fn) {
+  const original = globalThis.fetch
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    statusText: 'OK',
+    headers: new Map(),
+    text: async () => html
+  })
+  try {
+    return await fn()
+  } finally {
+    globalThis.fetch = original
+  }
+}
+
+test('earningsCall: fetchTranscript reads untimed sentence markup (current stockanalysis)', async () => {
+  const html = [
+    '<h1 class="mb-0 text-2xl font-bold">Earnings Call: Q1 2027</h1>',
+    '<p class="text-sm font-semibold text-faded">Dec 17, 2026</p>',
+    '<div id="transcript-panel-full">',
+    '<div class="text-lg font-bold text-default md:text-xl">Operator</div>',
+    '<p><span class="transcript-sentence">Hello, everyone.</span> <span class="transcript-sentence">Welcome to the call.</span></p>',
+    '<div class="text-lg font-bold text-default md:text-xl">Jane Sun</div>',
+    '<p><span class="transcript-sentence">Thank you. Today&rsquo;s topic is AI.</span></p>',
+    '</div>'
+  ].join('\n')
+  const transcript = await withHtmlResponse(html, () => fetchTranscript({}, 'https://example.test/x'))
+  assert.equal(transcript.heading, 'Earnings Call: Q1 2027')
+  assert.equal(transcript.callDate, 'Dec 17, 2026')
+  assert.equal(transcript.year, 2027)
+  assert.equal(transcript.quarter, 1)
+  assert.deepEqual(transcript.turns.map((t) => t.speaker), ['Operator', 'Jane Sun'])
+  assert.equal(transcript.turns[0].text, 'Hello, everyone. Welcome to the call.')
+  assert.equal(transcript.turns[1].text, 'Thank you. Today’s topic is AI.')
+  assert.equal(transcript.turns[0].startSec, null, 'no timestamps are invented')
+  assert.equal(transcript.turns[0].endSec, null)
+  assert.equal(transcript.wordCount, 12)
+})
+
+test('earningsCall: fetchTranscript still reads the legacy timestamped markup', async () => {
+  const html = [
+    '<h1 class="mb-0 text-2xl font-bold">Earnings Call: Q3 2026</h1>',
+    '<p class="text-sm font-semibold text-faded">Dec 2, 2026</p>',
+    '<div id="transcript-panel-full">',
+    '<div class="text-lg font-bold text-default md:text-xl">Operator</div>',
+    '<p><span class="transcript-sentence" data-start-sec="0" data-end-sec="4">Welcome.</span></p>',
+    '<div class="text-lg font-bold text-default md:text-xl">Jane Sun</div>',
+    '<p><span class="transcript-sentence" data-start-sec="65.5" data-end-sec="70">Good morning.</span></p>',
+    '</div>'
+  ].join('\n')
+  const transcript = await withHtmlResponse(html, () => fetchTranscript({}, 'https://example.test/x'))
+  assert.equal(transcript.turns.length, 2)
+  assert.equal(transcript.turns[0].startSec, 0)
+  assert.equal(transcript.turns[0].endSec, 4)
+  assert.equal(transcript.turns[1].startSec, 65.5)
+  assert.equal(transcript.turns[1].endSec, 70)
+})
+
+test('earningsCall: untimed turns round-trip through markdown and translation', () => {
+  const transcript = {
+    year: 2027,
+    quarter: 1,
+    callDate: 'Dec 17, 2026',
+    wordCount: 10,
+    turns: [
+      { speaker: 'Operator', startSec: null, endSec: null, text: 'Hello, everyone.' },
+      { speaker: 'Jane Sun', startSec: null, endSec: null, text: 'Thank you for joining.' }
+    ]
+  }
+  const md = toMarkdown(transcript, { ticker: 'MU', url: 'https://example.test/x', source: 'stockanalysis' })
+  assert.match(md, /时间戳：源页面未提供/)
+  assert.match(md, /^\*\*Operator\*\*$/m, 'speaker line carries no fabricated timestamp')
+  assert.doesNotMatch(md, /`\[\d{2}:\d{2}\]`/)
+
+  const parsed = parseStoredMarkdown(md)
+  assert.equal(parsed.sections[0].turns.length, 2)
+  assert.equal(parsed.sections[0].turns[0].speaker, 'Operator')
+  assert.equal(parsed.sections[0].turns[0].time, null)
+  assert.equal(parsed.sections[0].turns[1].text, 'Thank you for joining.')
+
+  const translated = toTranslatedMarkdown(parsed, {
+    lang: 'zh',
+    translations: ['大家好。', '谢谢参加。'],
+    source: 'test'
+  })
+  assert.match(translated, /\*\*Operator\*\*\n\nHello, everyone\.\n\n\*\*Operator（中译）\*\*\n\n大家好。/)
+  assert.equal(parseStoredMarkdown(translated).sections[0].turns.length, 2, 'translated labels are not mistaken for speakers')
 })

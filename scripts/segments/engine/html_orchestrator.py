@@ -11,6 +11,9 @@ from .handlers.metric_blocks_html import MetricBlocksHtmlHandler
 from .handlers.segment_blocks import SegmentBlocksHandler
 from .handlers.segment_contribution import SegmentContributionHandler
 from .handlers.segment_row_period_column import SegmentRowPeriodColumnHandler
+from .handlers.segments_as_rows_multiperiod_html import SegmentsAsRowsMultiPeriodHtmlHandler
+from .handlers.segments_as_columns_html import SegmentsAsColumnsHtmlHandler
+from .handlers.segments_as_columns_multiperiod_html import SegmentsAsColumnsMultiPeriodHtmlHandler
 from .html_support import HtmlExtractionSupport
 from .model import CompanyConfig, FinancialTable, Segment
 from .segment_recognizer import SegmentRecognizer
@@ -30,6 +33,9 @@ class HtmlReportOrchestrator:
             MetricBlocksHtmlHandler(support),
             SegmentContributionHandler(support, recognizer),
             SegmentRowPeriodColumnHandler(support),
+            SegmentsAsRowsMultiPeriodHtmlHandler(support),
+            SegmentsAsColumnsMultiPeriodHtmlHandler(support),
+            SegmentsAsColumnsHtmlHandler(support),
             SegmentBlocksHandler(support),
             GenericHtmlLayoutHandler(data_extractor),
         ])
