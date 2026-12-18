@@ -1799,6 +1799,302 @@
         "总资产收益率",
         "return on assets"
       ]
+    },
+    {
+      "code": "TERM_DEPOSITS_CURRENT",
+      "name_cn": "定期存款（流动）",
+      "name_en": "Term deposits (current)",
+      "statement": "balance",
+      "parent": "TOTAL_CURRENT_ASSETS",
+      "sort_order": 115,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "定期存款-流动资产",
+        "定期存款"
+      ]
+    },
+    {
+      "code": "PREPAYMENTS_AND_OTHER_RECEIVABLES",
+      "name_cn": "预付款按金及其他应收款",
+      "name_en": "Prepayments, deposits and other receivables",
+      "statement": "balance",
+      "parent": "TOTAL_CURRENT_ASSETS",
+      "sort_order": 116,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "预付款按金及其他应收款",
+        "其他应收款"
+      ]
+    },
+    {
+      "code": "FVTPL_FINANCIAL_ASSETS_CURRENT",
+      "name_cn": "按公允价值计入损益的金融资产（流动）",
+      "name_en": "Financial assets at FVTPL (current)",
+      "statement": "balance",
+      "parent": "TOTAL_CURRENT_ASSETS",
+      "sort_order": 117,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "按公平值入损益金融资产-流动资产",
+        "金融资产-流动"
+      ]
+    },
+    {
+      "code": "PLEDGED_DEPOSITS",
+      "name_cn": "受限制/已抵押存款",
+      "name_en": "Pledged deposits",
+      "statement": "balance",
+      "parent": "TOTAL_CURRENT_ASSETS",
+      "sort_order": 118,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "已抵押存款",
+        "受限制存款"
+      ]
+    },
+    {
+      "code": "INVESTMENT_PROPERTIES",
+      "name_cn": "投资性房地产",
+      "name_en": "Investment properties",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_ASSETS",
+      "sort_order": 128,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "投资物业",
+        "投资性房地产"
+      ]
+    },
+    {
+      "code": "FVTPL_FINANCIAL_ASSETS_NONCURRENT",
+      "name_cn": "按公允价值计入损益的金融资产（非流动）",
+      "name_en": "Financial assets at FVTPL (non-current)",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_ASSETS",
+      "sort_order": 129,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "按公平值入损益金融资产-非流动资产",
+        "金融资产-非流动"
+      ]
+    },
+    {
+      "code": "ASSOCIATES_INVESTMENT",
+      "name_cn": "联营公司投资",
+      "name_en": "Investments in associates",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_ASSETS",
+      "sort_order": 130,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "联营公司权益",
+        "于联营公司的投资"
+      ]
+    },
+    {
+      "code": "JOINT_VENTURES_INVESTMENT",
+      "name_cn": "合营公司投资",
+      "name_en": "Investments in joint ventures",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_ASSETS",
+      "sort_order": 131,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "合营公司权益",
+        "于合营公司的投资"
+      ]
+    },
+    {
+      "code": "TERM_DEPOSITS_NONCURRENT",
+      "name_cn": "定期存款（非流动）",
+      "name_en": "Term deposits (non-current)",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_ASSETS",
+      "sort_order": 132,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "定期存款-非流动资产"
+      ]
+    },
+    {
+      "code": "DEFERRED_TAX_ASSETS",
+      "name_cn": "递延所得税资产",
+      "name_en": "Deferred tax assets",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_ASSETS",
+      "sort_order": 133,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "递延税项资产"
+      ]
+    },
+    {
+      "code": "TAX_PAYABLE",
+      "name_cn": "应交税费",
+      "name_en": "Tax payable",
+      "statement": "balance",
+      "parent": "TOTAL_CURRENT_LIABILITIES",
+      "sort_order": 213,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "应交税费",
+        "应交税金"
+      ]
+    },
+    {
+      "code": "NOTES_PAYABLE",
+      "name_cn": "应付票据",
+      "name_en": "Notes payable",
+      "statement": "balance",
+      "parent": "TOTAL_CURRENT_LIABILITIES",
+      "sort_order": 214,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "应付票据"
+      ]
+    },
+    {
+      "code": "OTHER_PAYABLES_AND_ACCRUALS",
+      "name_cn": "其他应付款及应计费用",
+      "name_en": "Other payables and accruals",
+      "statement": "balance",
+      "parent": "TOTAL_CURRENT_LIABILITIES",
+      "sort_order": 215,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "其他应付款及应计费用"
+      ]
+    },
+    {
+      "code": "SHORT_TERM_LEASE_LIABILITY",
+      "name_cn": "短期租赁负债",
+      "name_en": "Short-term lease liabilities",
+      "statement": "balance",
+      "parent": "TOTAL_CURRENT_LIABILITIES",
+      "sort_order": 216,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "短期融资租赁负债"
+      ]
+    },
+    {
+      "code": "DEFERRED_REVENUE_CURRENT",
+      "name_cn": "递延收入（流动）",
+      "name_en": "Deferred revenue (current)",
+      "statement": "balance",
+      "parent": "TOTAL_CURRENT_LIABILITIES",
+      "sort_order": 217,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "递延收入-流动负债"
+      ]
+    },
+    {
+      "code": "LONG_TERM_PAYABLES",
+      "name_cn": "长期应付款",
+      "name_en": "Long-term payables",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_LIABILITIES",
+      "sort_order": 224,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "长期应付款"
+      ]
+    },
+    {
+      "code": "DEFERRED_TAX_LIABILITIES",
+      "name_cn": "递延所得税负债",
+      "name_en": "Deferred tax liabilities",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_LIABILITIES",
+      "sort_order": 225,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "递延税项负债"
+      ]
+    },
+    {
+      "code": "DEFERRED_REVENUE_NONCURRENT",
+      "name_cn": "递延收入（非流动）",
+      "name_en": "Deferred revenue (non-current)",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_LIABILITIES",
+      "sort_order": 226,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "递延收入-非流动负债"
+      ]
+    },
+    {
+      "code": "CONVERTIBLE_NOTES",
+      "name_cn": "可转换票据及债券",
+      "name_en": "Convertible notes and bonds",
+      "statement": "balance",
+      "parent": "TOTAL_NONCURRENT_LIABILITIES",
+      "sort_order": 227,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "可转换票据及债券"
+      ]
+    },
+    {
+      "code": "OTHER_RESERVES",
+      "name_cn": "其他储备",
+      "name_en": "Other reserves",
+      "statement": "balance",
+      "parent": "TOTAL_EQUITY",
+      "sort_order": 306,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "-其他储备",
+        "其他储备"
+      ]
+    },
+    {
+      "code": "EQUITY_OTHER_ITEMS",
+      "name_cn": "股东权益特殊项目",
+      "name_en": "Other equity items",
+      "statement": "balance",
+      "parent": "TOTAL_EQUITY",
+      "sort_order": 307,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "股东权益特殊项目"
+      ]
+    },
+    {
+      "code": "NONCONTROLLING_INTERESTS",
+      "name_cn": "少数股东权益",
+      "name_en": "Non-controlling interests",
+      "statement": "balance",
+      "parent": "TOTAL_EQUITY",
+      "sort_order": 308,
+      "value_type": "STOCK",
+      "unit": "million",
+      "aliases": [
+        "少数股东权益"
+      ]
     }
   ]
 }

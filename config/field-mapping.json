@@ -302,30 +302,98 @@
         "TOTAL_ASSETS": [
           5001
         ],
+        "TOTAL_CURRENT_ASSETS": [
+          5002
+        ],
         "CASH_AND_EQUIVALENTS": [
           5003
         ],
+        "TERM_DEPOSITS_CURRENT": [
+          5005
+        ],
+        "ACCOUNTS_RECEIVABLE": [
+          5007
+        ],
+        "PREPAYMENTS_AND_OTHER_RECEIVABLES": [
+          5014
+        ],
+        "FVTPL_FINANCIAL_ASSETS_CURRENT": [
+          5017
+        ],
+        "INVENTORY": [
+          5019
+        ],
+        "PLEDGED_DEPOSITS": [
+          5022
+        ],
+        "TOTAL_NONCURRENT_ASSETS": [
+          5029
+        ],
         "PPE": [
-          5030,
           5031
         ],
         "CONSTRUCTION_IN_PROGRESS": [
           5032
         ],
+        "INVESTMENT_PROPERTIES": [
+          5033
+        ],
         "LAND_USE_RIGHT": [
           5034
+        ],
+        "FVTPL_FINANCIAL_ASSETS_NONCURRENT": [
+          5037
         ],
         "PREPAYMENTS_NONCURRENT": [
           5044
         ],
+        "INTANGIBLES": [
+          5046
+        ],
+        "ASSOCIATES_INVESTMENT": [
+          5050
+        ],
+        "JOINT_VENTURES_INVESTMENT": [
+          5053
+        ],
+        "TERM_DEPOSITS_NONCURRENT": [
+          5054
+        ],
+        "DEFERRED_TAX_ASSETS": [
+          5056
+        ],
         "TOTAL_LIABILITIES": [
           5060
         ],
-        "SHORT_TERM_BORROWING": [
+        "TOTAL_CURRENT_LIABILITIES": [
+          5061
+        ],
+        "ACCOUNTS_PAYABLE": [
           5062
+        ],
+        "TAX_PAYABLE": [
+          5063
+        ],
+        "NOTES_PAYABLE": [
+          5066
+        ],
+        "OTHER_PAYABLES_AND_ACCRUALS": [
+          5067
+        ],
+        "SHORT_TERM_BORROWING": [
+          5070
+        ],
+        "SHORT_TERM_LEASE_LIABILITY": [
+          5072
+        ],
+        "DEFERRED_REVENUE_CURRENT": [
+          5083
         ],
         "TOTAL_NONCURRENT_LIABILITIES": [
           5088
+        ],
+        "LONG_TERM_PAYABLES": [
+          5089
         ],
         "LONG_TERM_BORROWING": [
           5091
@@ -333,17 +401,35 @@
         "LEASE_LIABILITY": [
           5093
         ],
+        "DEFERRED_TAX_LIABILITIES": [
+          5101
+        ],
+        "DEFERRED_REVENUE_NONCURRENT": [
+          5102
+        ],
+        "CONVERTIBLE_NOTES": [
+          5104
+        ],
         "TOTAL_EQUITY": [
           5109
         ],
         "EQUITY_PARENT": [
           5110
         ],
-        "SHARE_CAPITAL": [
-          5111
+        "CAPITAL_RESERVE": [
+          5112
         ],
         "RETAINED_EARNINGS": [
           5115
+        ],
+        "OTHER_RESERVES": [
+          5121
+        ],
+        "EQUITY_OTHER_ITEMS": [
+          5123
+        ],
+        "NONCONTROLLING_INTERESTS": [
+          5125
         ]
       },
       "cashflow": {
