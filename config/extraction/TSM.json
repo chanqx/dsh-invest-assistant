@@ -4,6 +4,15 @@
   "market": "NYSE",
   "defaultCurrency": "TWD",
   "defaultUnit": "million",
+  "unitByReportType": {
+    "6-K": "thousand",
+    "20-F": "million"
+  },
+  "currencyByReportType": {
+    "6-K": "TWD",
+    "20-F": "TWD"
+  },
+  "skipMetricRowGate": true,
   "fiscalYearEndMonth": 12,
   "htmlLayout": "SEGMENT_ROWS_PERIOD_COLUMNS",
   "includePeriodTypes": [

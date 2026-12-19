@@ -1,0 +1,61 @@
+{
+  "companyCode": "V",
+  "companyName": "Visa Inc.",
+  "market": "NYSE",
+  "defaultCurrency": "USD",
+  "defaultUnit": "million",
+  "fiscalYearEndMonth": 9,
+  "includePeriodTypes": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "FY"
+  ],
+  "segments": [
+    {
+      "segmentCode": "US",
+      "segmentName": "U.S.",
+      "aliases": ["U.S.", "United States", "美国"],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "INTERNATIONAL",
+      "segmentName": "International",
+      "aliases": ["International", "国际"],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": ["Net revenue", "Revenue", "Revenues", "Total net revenues", "收入"]
+    },
+    {
+      "standardMetricCode": "NET_INCOME",
+      "rawMetricNames": ["Net income", "净利润"]
+    },
+    {
+      "standardMetricCode": "SERVICE_REVENUE",
+      "rawMetricNames": ["Service revenue"]
+    },
+    {
+      "standardMetricCode": "DATA_PROCESSING_REVENUE",
+      "rawMetricNames": ["Data processing revenue"]
+    },
+    {
+      "standardMetricCode": "INTERNATIONAL_TRANSACTION_REVENUE",
+      "rawMetricNames": ["International transaction revenue"]
+    },
+    {
+      "standardMetricCode": "OTHER_REVENUE",
+      "rawMetricNames": ["Other revenue"]
+    },
+    {
+      "standardMetricCode": "CLIENT_INCENTIVES",
+      "rawMetricNames": ["Client incentives"]
+    }
+  ]
+}

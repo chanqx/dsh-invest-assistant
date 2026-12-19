@@ -57,7 +57,8 @@ class HtmlExtractionSupport:
 
     def addMetric(self, segment: Segment, metricCode: str, period: str,
                   rawValue: float, table: FinancialTable,
-                  unitOverride: Optional[str] = None) -> None:
+                  unitOverride: Optional[str] = None,
+                  currencyOverride: Optional[str] = None) -> None:
         if segment.getMetric(metricCode, period) is not None:
             return
         unit = unitOverride if (unitOverride is not None and unitOverride.strip()) else table.getUnit()
@@ -69,7 +70,10 @@ class HtmlExtractionSupport:
         m.period = period
         m.sourceType = "TABLE_EXTRACT"
         m.sourceLocation = table.getTableId()
-        m.currency = table.getCurrency()
+        m.currency = (
+            currencyOverride if (currencyOverride is not None and currencyOverride.strip())
+            else table.getCurrency()
+        )
         m.unit = "million"
         m.confidenceScore = 85
         segment.addMetric(m)

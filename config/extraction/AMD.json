@@ -1,0 +1,103 @@
+{
+  "companyCode": "AMD",
+  "companyName": "Advanced Micro Devices, Inc.",
+  "market": "US",
+  "defaultCurrency": "USD",
+  "defaultUnit": "million",
+  "includePeriodTypes": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "FY"
+  ],
+  "segments": [
+    {
+      "segmentCode": "data_center",
+      "segmentName": "Data Center",
+      "aliases": [
+        "Data Center",
+        "Data Center segment",
+        "SoC products for data centers"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "client_and_gaming",
+      "segmentName": "Client and Gaming",
+      "aliases": [
+        "Client and Gaming",
+        "Client and Gaming segment",
+        "Client",
+        "Gaming"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "embedded",
+      "segmentName": "Embedded",
+      "aliases": [
+        "Embedded",
+        "Embedded segment"
+      ],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": [
+        "revenues",
+        "revenue"
+      ]
+    },
+    {
+      "standardMetricCode": "NET_REVENUE",
+      "rawMetricNames": [
+        "net revenue"
+      ]
+    },
+    {
+      "standardMetricCode": "GROSS_MARGIN",
+      "rawMetricNames": [
+        "Gross margin"
+      ]
+    },
+    {
+      "standardMetricCode": "COST_OF_SALES",
+      "rawMetricNames": [
+        "cost of sales"
+      ]
+    },
+    {
+      "standardMetricCode": "OPERATING_EXPENSES",
+      "rawMetricNames": [
+        "operating expenses"
+      ]
+    },
+    {
+      "standardMetricCode": "OPERATING_INCOME",
+      "rawMetricNames": [
+        "operating income"
+      ]
+    },
+    {
+      "standardMetricCode": "SALES",
+      "rawMetricNames": [
+        "sales"
+      ]
+    },
+    {
+      "standardMetricCode": "COST_OF_SALES_AND_OPERATING_EXPENSES",
+      "rawMetricNames": [
+        "Cost of sales and operating expenses",
+        "Total cost of sales and operating expenses"
+      ]
+    }
+  ],
+  "fiscalYearEndMonth": 12,
+  "needsReview": false
+}

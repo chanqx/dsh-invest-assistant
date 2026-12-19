@@ -53,8 +53,15 @@ class SegmentRowPeriodColumnHandler:
         if not seq:
             return 0
         currency_by_period = period_sequence.buildCurrencies(table, default_quarter, fyem)
-        default_currency = cfg.defaultCurrency
-        unit_override = cfg.defaultUnit
+        report_type = (table.getReportType() or "").upper()
+        default_currency = (
+            getattr(cfg, "currencyByReportType", {}).get(report_type) or cfg.defaultCurrency
+        )
+        # 仅当配置显式声明该报告类型的币种时才覆盖落库币种，避免影响其他公司（如 TCOM）。
+        currency_override = getattr(cfg, "currencyByReportType", {}).get(report_type)
+        unit_override = (
+            getattr(cfg, "unitByReportType", {}).get(report_type) or cfg.defaultUnit
+        )
 
         fallback_metric = self._first_metric_code(cfg)
         if fallback_metric is None:
@@ -79,11 +86,14 @@ class SegmentRowPeriodColumnHandler:
                 v = nums[idx]
                 if not period or v is None:
                     continue
-                if period.endswith("QTD9") or period.endswith("QTD6") or period.endswith("H"):
-                    continue
+                # 保留 YTD 列（QTD6/QTD9/H）：下游 derive_ytd_quarters() 用它派生
+                # Q2=QTD6−Q1、Q3=QTD9−QTD6、Q4=FY−QTD9；includePeriodTypes 过滤会
+                # 在派生完成后剔除未声明的 YTD 期间。
                 if not self._currency_accepted(currency_by_period, idx, default_currency):
                     continue
-                self.support.addMetric(current, metric_code, period, v, table, unit_override)
+                self.support.addMetric(
+                    current, metric_code, period, v, table, unit_override, currency_override
+                )
                 hits += 1
         return hits
 
@@ -101,6 +111,10 @@ class SegmentRowPeriodColumnHandler:
         "Deferred revenue" does not satisfy the gate, while a real revenue table
         always opens with "Revenues:" / "Net revenues".
         """
+        # 平台表（TSM 6-K）把指标名写在表头/单元格而非行标签，由配置显式放行；
+        # 未声明的公司（如 TCOM）仍走原来的严格门槛，避免酒店运营统计表被误读。
+        if cfg is not None and getattr(cfg, "skipMetricRowGate", False):
+            return True
         wanted = set()
         for rule in cfg.metricMappingRules or []:
             for raw in rule.rawMetricNames or []:
