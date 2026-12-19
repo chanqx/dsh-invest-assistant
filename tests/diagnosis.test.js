@@ -576,7 +576,11 @@ test('diagnosis: a finished run keeps every round and writes a durable report', 
   // The link line is what turns the answer into a pointer to the full record.
   const link = renderReportLink(saved)
   assert.match(link, /完整报告/)
-  assert.match(link, new RegExp(saved.link.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  // The Markdown destination is a plain absolute path: the client's renderer
+  // only makes filesystem paths clickable, and openFile builds the session
+  // resource address itself. The raw dsh-resource URI has no click handler.
+  assert.equal(saved.fileLink, saved.absolutePath.split(path.sep).join('/'))
+  assert.match(link, new RegExp(saved.fileLink.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
 })
 
 test('diagnosis: after the debate every member leaves one question for the investor', async () => {
