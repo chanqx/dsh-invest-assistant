@@ -28,12 +28,28 @@
       "segmentName": "Client and Gaming",
       "aliases": [
         "Client and Gaming",
-        "Client and Gaming segment",
-        "Client",
-        "Gaming"
+        "Client and Gaming segment"
       ],
       "level": 1,
       "parentCode": null
+    },
+    {
+      "segmentCode": "client",
+      "segmentName": "Client",
+      "aliases": ["Client"],
+      "level": 2,
+      "parentCode": "client_and_gaming",
+      "matchExact": true,
+      "metricCodes": ["REVENUE"]
+    },
+    {
+      "segmentCode": "gaming",
+      "segmentName": "Gaming",
+      "aliases": ["Gaming"],
+      "level": 2,
+      "parentCode": "client_and_gaming",
+      "matchExact": true,
+      "metricCodes": ["REVENUE"]
     },
     {
       "segmentCode": "embedded",

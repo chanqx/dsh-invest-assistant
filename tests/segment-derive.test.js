@@ -196,7 +196,44 @@ test('deriveQuarterFromAnnual: never substitutes a same-year quarter for the pri
 })
 
 
-test('aggregateChildMetrics: parent only when it has no direct metrics', () => {
+test('aggregateChildMetrics: parent missing metric is filled from children', () => {
+  const segments = [
+    { segment_code: 'P', parentCode: null },
+    { segment_code: 'C1', parentCode: 'P' },
+    { segment_code: 'C2', parentCode: 'P' }
+  ]
+  const values = [
+    { segment_code: 'C1', metric_code: 'REVENUE', fiscal_period: '2025Q1', value: 10, ticker: 'T' },
+    { segment_code: 'C2', metric_code: 'REVENUE', fiscal_period: '2025Q1', value: 20, ticker: 'T' }
+  ]
+  assert.equal(aggregateChildMetrics(segments, values), 1)
+  const parent = values.find((r) => r.segment_code === 'P')
+  assert.equal(parent.value, 30)
+  assert.equal(parent.source, 'AGGREGATED')
+})
+
+test('aggregateChildMetrics: never overwrites a metric the parent reports directly', () => {
+  const segments = [
+    { segment_code: 'P', parentCode: null },
+    { segment_code: 'C1', parentCode: 'P' },
+    { segment_code: 'C2', parentCode: 'P' }
+  ]
+  const values = [
+    // Parent directly reports OPERATING_INCOME but has no REVENUE row.
+    { segment_code: 'P', metric_code: 'OPERATING_INCOME', fiscal_period: '2025Q1', value: 99, ticker: 'T' },
+    { segment_code: 'C1', metric_code: 'OPERATING_INCOME', fiscal_period: '2025Q1', value: 10, ticker: 'T' },
+    { segment_code: 'C2', metric_code: 'OPERATING_INCOME', fiscal_period: '2025Q1', value: 20, ticker: 'T' },
+    { segment_code: 'C1', metric_code: 'REVENUE', fiscal_period: '2025Q1', value: 40, ticker: 'T' },
+    { segment_code: 'C2', metric_code: 'REVENUE', fiscal_period: '2025Q1', value: 60, ticker: 'T' }
+  ]
+  assert.equal(aggregateChildMetrics(segments, values), 1)
+  assert.equal(values.find((r) => r.segment_code === 'P' && r.metric_code === 'OPERATING_INCOME').value, 99)
+  const revenue = values.find((r) => r.segment_code === 'P' && r.metric_code === 'REVENUE')
+  assert.equal(revenue.value, 100)
+  assert.equal(revenue.source, 'AGGREGATED')
+})
+
+test('aggregateChildMetrics: accepts snake_case parent_code from raw callers', () => {
   const segments = [
     { segment_code: 'P', parent_code: null },
     { segment_code: 'C1', parent_code: 'P' },
@@ -207,9 +244,27 @@ test('aggregateChildMetrics: parent only when it has no direct metrics', () => {
     { segment_code: 'C2', metric_code: 'REVENUE', fiscal_period: '2025Q1', value: 20, ticker: 'T' }
   ]
   assert.equal(aggregateChildMetrics(segments, values), 1)
-  const parent = values.find((r) => r.segment_code === 'P')
-  assert.equal(parent.value, 30)
-  assert.equal(parent.source, 'AGGREGATED')
+  assert.equal(values.find((r) => r.segment_code === 'P').value, 30)
+})
+
+test('aggregateChildMetrics: camelCase segmentCode/parentCode from resolveHierarchy', () => {
+  // The real pipeline passes segment objects shaped by resolveHierarchy (camelCase),
+  // while value rows use snake_case segment_code. The parent must still be found.
+  const segments = [
+    { segmentCode: 'P', parentCode: null },
+    { segmentCode: 'C1', parentCode: 'P' },
+    { segmentCode: 'C2', parentCode: 'P' }
+  ]
+  const values = [
+    { segment_code: 'P', metric_code: 'OPERATING_INCOME', fiscal_period: '2025Q1', value: 99, ticker: 'T' },
+    { segment_code: 'C1', metric_code: 'REVENUE', fiscal_period: '2025Q1', value: 40, ticker: 'T' },
+    { segment_code: 'C2', metric_code: 'REVENUE', fiscal_period: '2025Q1', value: 60, ticker: 'T' }
+  ]
+  assert.equal(aggregateChildMetrics(segments, values), 1)
+  assert.equal(values.find((r) => r.segment_code === 'P' && r.metric_code === 'OPERATING_INCOME').value, 99)
+  const revenue = values.find((r) => r.segment_code === 'P' && r.metric_code === 'REVENUE')
+  assert.equal(revenue.value, 100)
+  assert.equal(revenue.source, 'AGGREGATED')
 })
 
 test('deriveGrossProfit: REVENUE - |COST_OF_REVENUE|, never overwrites reported gross profit', () => {

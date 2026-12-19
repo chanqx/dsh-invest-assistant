@@ -72,6 +72,10 @@ class DataExtractor:
 
     def _extract_metrics_for_segment(self, segment: Segment, table: FinancialTable) -> None:
         possible = self._infer_possible_metrics(table)
+        cfg = self.segmentRecognizer.getSegmentConfig(segment.segmentCode)
+        allowed = cfg.metricCodes if cfg is not None else None
+        if allowed is not None:
+            possible = [m for m in possible if m in allowed]
         if not possible:
             return
         for metricCode in possible:
@@ -157,6 +161,8 @@ class DataExtractor:
 
     def _matches_segment(self, lower_label: str, segmentCode: Optional[str],
                          segmentName: Optional[str]) -> bool:
+        if self.segmentRecognizer.isExactMatch(segmentCode):
+            return self.segmentRecognizer.match(lower_label, segmentCode)
         if self.segmentRecognizer.match(lower_label, segmentCode):
             return True
         candidates: List[str] = []

@@ -296,12 +296,20 @@ class SegmentConfig:
     aliases: List[str] = field(default_factory=list)
     level: int = 1
     parentCode: Optional[str] = None
+    # Optional per-segment overrides (all additive; default behavior unchanged):
+    #   matchExact: require the label to equal a name/alias instead of substring matching.
+    #   metricCodes: None = infer all metrics, [] = extract none, list = whitelist.
+    matchExact: bool = False
+    metricCodes: Optional[List[str]] = None
 
     def matches(self, text: Optional[str]) -> bool:
         """判断文本是否命中该 segment（名称 / code / 别名）。"""
         if text is None:
             return False
         lower = text.lower().strip()
+        if self.matchExact:
+            names = [n.lower() for n in ([self.segmentName] + list(self.aliases)) if n]
+            return lower in names
         if self.segmentName and lower.find(self.segmentName.lower()) >= 0:
             return True
         if self.segmentCode and lower.find(self.segmentCode.lower()) >= 0:

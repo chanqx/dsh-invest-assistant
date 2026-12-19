@@ -66,6 +66,8 @@ class CompanyConfigLoader:
                 aliases=list(sc.get("aliases") or []),
                 level=int(sc.get("level") or 1),
                 parentCode=sc.get("parentCode"),
+                matchExact=bool(sc.get("matchExact", False)),
+                metricCodes=list(sc["metricCodes"]) if "metricCodes" in sc else None,
             ))
         for rule in data.get("metricMappingRules") or []:
             cfg.metricMappingRules.append(MetricMappingRule(

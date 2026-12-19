@@ -122,6 +122,14 @@ class SegmentRecognizer:
             return False
         return cfg.matches(label)
 
+    def getSegmentConfig(self, segmentCode: Optional[str]) -> Optional[SegmentConfig]:
+        """Public accessor so callers can read per-segment extraction overrides."""
+        return self._find_segment_config(segmentCode)
+
+    def isExactMatch(self, segmentCode: Optional[str]) -> bool:
+        cfg = self._find_segment_config(segmentCode)
+        return bool(cfg is not None and cfg.matchExact)
+
     def _find_segment_config(self, segmentCode: Optional[str]) -> Optional[SegmentConfig]:
         if self.companyConfig is None or not self.companyConfig.segments or segmentCode is None:
             return None
