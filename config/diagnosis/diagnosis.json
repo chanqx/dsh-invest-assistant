@@ -98,7 +98,7 @@
       "kind": "analyst",
       "focus": "财务数据",
       "dataReport": true,
-      "personaFile": "personas/fundamental.md"
+      "personaFile": "diagnosis/personas/fundamental.md"
     },
     {
       "id": "technical",
@@ -112,42 +112,42 @@
       "name": "行业专家",
       "kind": "analyst",
       "focus": "行业格局与 TAM",
-      "personaFile": "personas/industry.md"
+      "personaFile": "diagnosis/personas/industry.md"
     },
     {
       "id": "company",
       "name": "公司评估专家",
       "kind": "analyst",
       "focus": "生意模式、管理层与价格",
-      "personaFile": "personas/company.md"
+      "personaFile": "diagnosis/personas/company.md"
     },
     {
       "id": "buffett",
       "name": "沃伦·巴菲特",
       "kind": "master",
       "focus": "护城河与长期价值",
-      "personaFile": "personas/buffett.md"
+      "personaFile": "diagnosis/personas/buffett.md"
     },
     {
       "id": "darenzhiming",
       "name": "達人知命",
       "kind": "master",
       "focus": "低估·真实现金流·股东回报",
-      "personaFile": "personas/darenzhiming.md"
+      "personaFile": "diagnosis/personas/darenzhiming.md"
     },
     {
       "id": "ludinggong",
       "name": "超级鹿鼎公",
       "kind": "master",
       "focus": "价值选股·趋势选时·估值定仓",
-      "personaFile": "personas/ludinggong.md"
+      "personaFile": "diagnosis/personas/ludinggong.md"
     },
     {
       "id": "his",
       "name": "HIS",
       "kind": "master",
       "focus": "底线思维·动态股息率·果断仓位",
-      "personaFile": "personas/his.md"
+      "personaFile": "diagnosis/personas/his.md"
     }
   ]
 }

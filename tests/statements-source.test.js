@@ -106,14 +106,14 @@ test('statements source: an explicit eastmoney provider never probes futu', asyn
   }
 })
 
-test('statements source: <workspace>/config/sources.json overrides the default', () => {
+test('statements source: <workspace>/config/infra/sources.json overrides the default', () => {
   const home = tempHome()
   try {
     const first = loadConfig({ home })
     assert.equal(first.configSource.sources, 'bundle')
-    fs.mkdirSync(first.paths.userConfig, { recursive: true })
+    fs.mkdirSync(path.join(first.paths.userConfig, 'infra'), { recursive: true })
     fs.writeFileSync(
-      path.join(first.paths.userConfig, 'sources.json'),
+      path.join(first.paths.userConfig, 'infra', 'sources.json'),
       JSON.stringify({ statements: { provider: 'futu', fallback: false } })
     )
     const second = loadConfig({ home })

@@ -1,9 +1,9 @@
 # 个股诊断（多 agent 委员会）业务逻辑说明
 
 - 适用版本：`dsh-invest-assistant` 0.9.6
-- 配置来源：`config/diagnosis.json`（bundle 只读默认）；`<workspace>/config/diagnosis.json` 可整体覆盖同名键
+- 配置来源：`config/diagnosis/diagnosis.json`（bundle 只读默认）；`<workspace>/config/diagnosis/diagnosis.json` 可整体覆盖同名键
 - 代码落位：`lib/application/diagnosis/`（L2）+ `lib/interaction/view/diagnosis*.js`（L1）
-- 本文目的：把 `config/diagnosis.json` 里的每一个键「它到底驱动哪段逻辑、改它会怎样」讲清楚，并给出编排流程与容错边界
+- 本文目的：把 `config/diagnosis/diagnosis.json` 里的每一个键「它到底驱动哪段逻辑、改它会怎样」讲清楚，并给出编排流程与容错边界
 
 ---
 
@@ -96,9 +96,9 @@
 
 ### 2.6 配置的三层覆盖
 
-优先级由低到高：bundle `config/diagnosis.json` → `<workspace>/config/diagnosis.json`（深合并）→ 插件 config `diagnosis` 参数（`lib/infra/base/config.js:364`）。
+优先级由低到高：bundle `config/diagnosis/diagnosis.json` → `<workspace>/config/diagnosis/diagnosis.json`（深合并）→ 插件 config `diagnosis` 参数（`lib/infra/base/config.js:364`）。
 
-**坑**：`lib/infra/base/config.js` 的 `DEFAULTS.diagnosis` 与 `config/diagnosis.json` 不是同一份值（例如 `evidence.metrics` 在 DEFAULTS 里是空数组、`limit` 是 6，而 JSON 文件里是 21 个指标、`limit` 是 12）。实际生效值以 JSON 文件为底、被工作区覆盖与插件参数继续覆盖。排查「为什么我的配置没生效」时，先看工作区有没有同名文件。
+**坑**：`lib/infra/base/config.js` 的 `DEFAULTS.diagnosis` 与 `config/diagnosis/diagnosis.json` 不是同一份值（例如 `evidence.metrics` 在 DEFAULTS 里是空数组、`limit` 是 6，而 JSON 文件里是 21 个指标、`limit` 是 12）。实际生效值以 JSON 文件为底、被工作区覆盖与插件参数继续覆盖。排查「为什么我的配置没生效」时，先看工作区有没有同名文件。
 
 ---
 
@@ -285,7 +285,7 @@ invest_diagnose(ticker | sessionId)
 
 ### 6.1 三段提示
 
-- `systemPrompt(role)`：身份 + persona +（维度规则）+ 公共工作准则。persona 可内联在 `config/diagnosis.json` 里，也可用 `personaFile` 引用 `<config>/personas/*.md`——解析在 `resolveRoles` 阶段完成，提示层拿到的始终是纯文本，不感知来源（`personaSource` 只用于诊断与告警）。
+- `systemPrompt(role)`：身份 + persona +（维度规则）+ 公共工作准则。persona 可内联在 `config/diagnosis/diagnosis.json` 里，也可用 `personaFile` 引用 `<config>/personas/*.md`——解析在 `resolveRoles` 阶段完成，提示层拿到的始终是纯文本，不感知来源（`personaSource` 只用于诊断与告警）。
 - `firstRoundPrompt`：标的、完整证据包、其他成员名单、要求给出建议。
 - `discussionPrompt`：同一份证据包（明示「未变更」）、各方当前观点、未解决冲突、要求回应或修正。
 
@@ -409,4 +409,4 @@ invest_diagnose(ticker | sessionId)
 3. 财务/分部/关键指标依赖本地库；未采集过的标的会先自动补采一次，仍取不到则降级。
 4. `maxSteps` 约束成员调用次数，**不约束 token**；真正的大头是证据包被重复塞进每个成员的每次调用（9 人 × 4 轮 ≈ 36 次全量证据）。
 5. `limit` 是「期数」而非「年数」，单季口径下 `limit: 12` 才是 3 年；改成 4 会让 TTM 退回单期口径。
-6. 工作区 `config/diagnosis.json` 一旦存在就**整键覆盖** bundle 值；升级插件后新增的默认键不会自动出现在里面。
+6. 工作区 `config/diagnosis/diagnosis.json` 一旦存在就**整键覆盖** bundle 值；升级插件后新增的默认键不会自动出现在里面。

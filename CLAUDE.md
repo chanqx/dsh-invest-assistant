@@ -85,7 +85,7 @@ node lib/interaction/api/cli.js --help
 node -e "import('./lib/infra/futu/env.js').then(m=>m.ensureFutuEnv({config:{home:'./ws'},install:false})).then(console.log)"
 ```
 
-Web 路由由插件自带的 HTTP 服务提供，端口固定在 `config/web.json`（默认 `http://127.0.0.1:18888`，可用 `<workspace>/config/web.json` 或插件配置 `webPort` 覆盖；被占用时回落到宿主 Web 服务；`config.webUi=false` 可关闭）：`GET /invest/ui`、`/invest/api/health`、`/invest/api/profile`、`/invest/api/income/build`、`/invest/api/segments/build`、`/invest/api/returns/build`、`/invest/api/key-metrics/build`。
+Web 路由由插件自带的 HTTP 服务提供，端口固定在 `config/interaction/web.json`（默认 `http://127.0.0.1:18888`，可用 `<workspace>/config/interaction/web.json` 或插件配置 `webPort` 覆盖；被占用时回落到宿主 Web 服务；`config.webUi=false` 可关闭）：`GET /invest/ui`、`/invest/api/health`、`/invest/api/profile`、`/invest/api/income/build`、`/invest/api/segments/build`、`/invest/api/returns/build`、`/invest/api/key-metrics/build`。
 
 ---
 
@@ -174,8 +174,8 @@ Web 路由由插件自带的 HTTP 服务提供，端口固定在 `config/web.jso
 | 跨领域流程 | `lib/application/orchestrator.js` 或新 application 模块 |
 | 新数据源 | `lib/infra/<source>/`，对外暴露纯函数/类，不感知上层 |
 | 新可调参数 | `config/*.json` + `lib/infra/base/config.js` 的 `DEFAULTS` |
-| 新指标 | `config/metric-catalog.json` + `config/field-mapping.json`（如来自上游字段） |
-| 新分部规则 | `config/extraction/<TICKER>.json`（**禁止**在 JS 里硬编码分部名） |
+| 新指标 | `config/statement/metric-catalog.json` + `config/statement/field-mapping.json`（如来自上游字段） |
+| 新分部规则 | `config/segment/extraction/<TICKER>.json`（**禁止**在 JS 里硬编码分部名） |
 | 新表 / 列 | `lib/infra/db/schema.js`（唯一来源：一份声明同时生成两种方言）+ 迁移 |
 | 新视图 | `lib/interaction/view/` 纯渲染函数，由 `api/webApi.js` 组合调用 |
 

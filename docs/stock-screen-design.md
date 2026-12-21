@@ -72,7 +72,7 @@
 {
   "ok": true,
   "runId": "ss_0123456789abcdef",
-  "request": { "...规范化后的 StockScreenRequest 描述..." },
+  "request": { "tips":"...规范化后的 StockScreenRequest 描述..." },
   "lastPage": false,
   "allCount": 128,
   "count": 50,
@@ -214,7 +214,7 @@ args → domain.compileRequest(校验+规范化) →
 lib/
 ├── infra/futu/stockScreen.js          # L4：侧车调用、request 参数构造（kind→CLI 参数）、catalog 缓存读写、normalize 前处理
 ├── infra/base/util.js                 # L4：pathsFor 增加 stockScreen/stockScreenRuns/stockScreenCatalog（+ allowed prefixes）
-├── infra/base/config.js               # L4：DEFAULTS.stockScreen + loadConfig 读取 config/stock-screen.json + configSource.stockScreen
+├── infra/base/config.js               # L4：DEFAULTS.stockScreen + loadConfig 读取 config/stockScreen/stock-screen.json + configSource.stockScreen
 ├── domain/stockScreen/
 │   ├── normalize.js                   # L3：value_type 解码、property 键、missing 记录、market→前缀拼接
 │   ├── validate.js                    # L3：DSL 结构校验、枚举名解析（依赖 catalog）、lower/upper/period/broker 规则
@@ -226,7 +226,7 @@ lib/
 ├── interaction/api/webApi.js          # L1：3 条 GET 路由
 └── interaction/api/cli.js             # L1：3 个 CLI 命令
 scripts/fetch_stock_screen_json.py     # Python 侧车（打包进 scripts/）
-config/stock-screen.json               # 只读默认配置
+config/stockScreen/stock-screen.json               # 只读默认配置
 index.js                               # Config.stockScreen + 工具注册 + import
 README.md / skills/invest-assistant/SKILL.md  # 同步工具表与工作流
 tests/stock-screen-domain.test.js
@@ -254,7 +254,7 @@ tests/web-api.test.js                  # 路由清单新增 3 条
 - `runId`：`ss_<16 hex>`，由「请求指纹 + 时间戳」生成；同请求不自动复用（选股是时点结果，与回测语义不同），但带 `cached` 字段留扩展余地。
 - `catalog.json`：`{ sdkVersion, generatedAt, categories: { simple: [{name, value, ...}], ... } }`。
 
-## 6. 配置（`config/stock-screen.json` + `DEFAULTS.stockScreen`）
+## 6. 配置（`config/stockScreen/stock-screen.json` + `DEFAULTS.stockScreen`）
 
 ```json
 {
@@ -277,7 +277,7 @@ tests/web-api.test.js                  # 路由清单新增 3 条
 }
 ```
 
-- 三层覆盖：bundle `config/stock-screen.json` < `<workspace>/config/stock-screen.json` < 工具参数；结果带 `configSource.stockScreen`。
+- 三层覆盖：bundle `config/stockScreen/stock-screen.json` < `<workspace>/config/stockScreen/stock-screen.json` < 工具参数；结果带 `configSource.stockScreen`。
 - 禁止在 JS 硬编码重试/超时/分页上限与默认取回字段——全部进配置。
 - `defaultMarket` 缺省 `["HK"]`，用户未给 `market` 时使用并给 warning。
 - 文档未覆盖、但实现必须落值的项：`pageSize` 默认 50（文档默认 200，过大输出会撑爆模型上下文，取小值且可调）。
@@ -298,7 +298,7 @@ tests/web-api.test.js                  # 路由清单新增 3 条
 
 | Phase | 内容 | 交付 |
 | --- | --- | --- |
-| P0 | `config/stock-screen.json` + `DEFAULTS.stockScreen` + `pathsFor()` 目录字段 | 配置与目录就绪 |
+| P0 | `config/stockScreen/stock-screen.json` + `DEFAULTS.stockScreen` + `pathsFor()` 目录字段 | 配置与目录就绪 |
 | P1 | `scripts/fetch_stock_screen_json.py`（`--request` / `--list-catalog` + 分页）+ `lib/infra/futu/stockScreen.js`（含 catalog 缓存） | 可调 OpenD 取数、可列枚举 |
 | P2 | `lib/domain/stockScreen/{normalize,validate,service}.js` + domain 单测 | 校验/归一化/落盘可独立测试 |
 | P3 | `lib/application/stockScreen/{routes,tools}.js` + Markdown + CLI + Web 路由 + `index.js` 注册 | 工具/CLI/API 可用 |

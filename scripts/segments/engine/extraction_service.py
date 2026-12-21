@@ -180,7 +180,7 @@ class FinancialExtractionService:
                 hint=(
                     "可能原因：\n"
                     "  1. 该公司的分部表格布局尚未支持（需要新的 handler）\n"
-                    "  2. 公司配置（config/extraction/<TICKER>.json）的 segment 别名不匹配\n"
+                    "  2. 公司配置（config/segment/extraction/<TICKER>.json）的 segment 别名不匹配\n"
                     "  3. PDF 是扫描件（图片型）无法直接抽取文本\n"
                     "详细原因见日志文件"
                 ),

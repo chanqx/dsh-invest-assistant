@@ -45,7 +45,7 @@ test('rebuildSegmentsOnly re-ingests segments from local filings', async (t) => 
 
 // Regression: 强制构建 used to drop `force` on the way to ensureSegments, so the
 // "store already has rows" gate returned cached data and no filing was ever parsed.
-// A ticker without config/extraction/<TICKER>.json keeps the forced path offline
+// A ticker without config/segment/extraction/<TICKER>.json keeps the forced path offline
 // and fast: it reaches the extraction step and reports the missing config, which a
 // non-forced call never does.
 const UNCONFIGURED = 'ZZZZ'
@@ -69,7 +69,7 @@ test('ensureSegments: force bypasses the "already stored" gate', async (t) => {
   const forced = await ensureSegments(config, UNCONFIGURED, store, { segmentOnly: true, force: true })
   assert.equal(forced.rebuilt, false, 'nothing can be parsed without an extraction config')
   assert.ok(
-    forced.warnings.some((w) => w.includes(`config/extraction/${UNCONFIGURED}.json`)),
+    forced.warnings.some((w) => w.includes(`config/segment/extraction/${UNCONFIGURED}.json`)),
     `force must reach the extraction step, got: ${JSON.stringify(forced.warnings)}`
   )
 })

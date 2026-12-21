@@ -31,11 +31,11 @@ test('web config: the page port defaults to 18888', () => {
   assert.equal(cfg.configSource.web, 'bundle')
 })
 
-test('web config: a user config/web.json overrides the bundled port', () => {
+test('web config: a user config/interaction/web.json overrides the bundled port', () => {
   const home = tempHome()
   const first = loadConfig({ home })
-  fs.mkdirSync(first.paths.userConfig, { recursive: true })
-  fs.writeFileSync(path.join(first.paths.userConfig, 'web.json'), JSON.stringify({ port: 19999 }))
+  fs.mkdirSync(path.join(first.paths.userConfig, 'interaction'), { recursive: true })
+  fs.writeFileSync(path.join(first.paths.userConfig, 'interaction', 'web.json'), JSON.stringify({ port: 19999 }))
   const second = loadConfig({ home })
   assert.equal(second.web.port, 19999)
   // The bundled host is kept — the user file only overrides what it names.

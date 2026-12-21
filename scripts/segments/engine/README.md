@@ -11,8 +11,8 @@
 
 - `model.py` — Segment / SegmentMetric / FinancialTable / TableRow / TableCell /
   CompanyConfig / SegmentConfig / MetricDict / PdfColumnMapping / Layout / RowDescriptor
-- `config_loader.py` — 从 `../../config/extraction/` 加载 `<TICKER>.json` 公司配置
-- `metric_mapper.py` — 加载 `config/extraction_metric_dict.json`（指标名映射表）
+- `config_loader.py` — 从 `../../config/segment/extraction/` 加载 `<TICKER>.json` 公司配置
+- `metric_mapper.py` — 加载 `config/segment/extraction_metric_dict.json`（指标名映射表）
 - `file_filter.py` — 遍历 `workspace/portfolio/<TICKER>/filings/`；US → 主 HTML 文档，HK/CN → PDF
   （仅在调用方未显式传 `--files` 时使用，见上）
 - `filing_context.py` — 从父目录名解析报告期（FY/H1/H2/Q1..Q4）；
@@ -50,6 +50,6 @@
 pip install -q -r scripts/segments/requirements.txt
 python scripts/segments/extract_segments.py --ticker 00700 \
   --workspace <workspace> --output out.json --flat \
-  --config-dir config/extraction \
+  --config-dir config/segment/extraction \
   --files <workspace>/financial_reports/00700/<file1>.pdf <file2>.pdf ...
 ```

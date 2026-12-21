@@ -67,11 +67,11 @@ export const Config = Schema.object({
   query: Schema.object({}).description('Query defaults'),
   download: Schema.object({}).description('Filing download settings'),
   storage: Schema.object({}).description('Storage medium settings: {medium: "sqlite", path}'),
-  strategy: Schema.object({}).description('Trading-strategy settings (config/strategy.json): kline/backtest/strategies'),
-  diagnosis: Schema.object({}).description('Stock-diagnosis council settings (config/diagnosis.json): roles/budget/executor'),
-  industry: Schema.object({}).description('Industry-analysis council settings (config/industry.json): roles/budget/executor'),
-  option: Schema.object({}).description('Option recommendation settings (config/option.json): chain/history/kelly/strategies'),
-  stockScreen: Schema.object({}).description('Stock screen settings (config/stock-screen.json): query/catalog/output'),
+  strategy: Schema.object({}).description('Trading-strategy settings (config/strategy/strategy.json): kline/backtest/strategies'),
+  diagnosis: Schema.object({}).description('Stock-diagnosis council settings (config/diagnosis/diagnosis.json): roles/budget/executor'),
+  industry: Schema.object({}).description('Industry-analysis council settings (config/industry/industry.json): roles/budget/executor'),
+  option: Schema.object({}).description('Option recommendation settings (config/option/option.json): chain/history/kelly/strategies'),
+  stockScreen: Schema.object({}).description('Stock screen settings (config/stockScreen/stock-screen.json): query/catalog/output'),
   sql: Schema.object({}).description('Read-only SQL policy for invest_sql: {enabled, tables} (off by default)'),
   llm: Schema.object({}).description('Optional OpenAI-compatible LLM settings'),
   registerTools: Schema.boolean().default(true).description('Register the invest-assistant tools'),
@@ -107,7 +107,7 @@ export function apply(ctx, config) {
     web: { host: config.webHost, port: config.webPort }
   }
   if (config.webUi !== false) {
-    // The page's port comes from config/web.json (18888 by default), so a user
+    // The page's port comes from config/interaction/web.json (18888 by default), so a user
     // edit of that file pins the URL without touching the host web server.
     const web = loadConfig(pluginConfig).web
     // Fixed-port server first (stable URL); the host server stays as the fallback
@@ -347,7 +347,7 @@ export function apply(ctx, config) {
     defineTool({
       name: 'invest_key_metrics',
       description:
-        '关键业务指标提取：从财报文本中提取三大表之外的指标（默认资本开支、股票回购、股息），配置见 config/keyword-dict.json；默认先构建（无财报文件时自动下载）再返回结果。输入裸代码如 00700 / BABA / 600519。',
+        '关键业务指标提取：从财报文本中提取三大表之外的指标（默认资本开支、股票回购、股息），配置见 config/keywordMetrics/keyword-dict.json；默认先构建（无财报文件时自动下载）再返回结果。输入裸代码如 00700 / BABA / 600519。',
       parameters: {
         ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. 00700 / BABA / 600519' },
         codes: {
@@ -563,7 +563,7 @@ export function apply(ctx, config) {
     defineTool({
       name: 'invest_generate_segment_config',
       description:
-        '输入上市公司 ticker，读取其本地/已下载财报（缺失时自动下载），分析财报中披露的业务分部与指标口径，生成业务分部提取配置文件。默认复用宿主 LLM 做结构化，未配置 LLM 时退回规则抽取；优先生成预览，确认无误后用 save=true 写入 <workspace>/config/extraction/<TICKER>.json（已有文件需 replace=true 覆盖）。输入如 NVDA / MU / FUTU / 09999 / 09992 / 02400。',
+        '输入上市公司 ticker，读取其本地/已下载财报（缺失时自动下载），分析财报中披露的业务分部与指标口径，生成业务分部提取配置文件。默认复用宿主 LLM 做结构化，未配置 LLM 时退回规则抽取；优先生成预览，确认无误后用 save=true 写入 <workspace>/config/segment/extraction/<TICKER>.json（已有文件需 replace=true 覆盖）。输入如 NVDA / MU / FUTU / 09999 / 09992 / 02400。',
       parameters: {
         ticker: { type: 'string', required: true, description: 'Bare ticker, e.g. NVDA / 09999 / 600519' },
         save: { type: 'boolean', description: 'Persist the generated config to workspace (default false, preview only)' },
@@ -637,7 +637,7 @@ export function apply(ctx, config) {
         force: { type: 'boolean', description: 'Force a rebuild inside [startPeriod, endPeriod] (default false)' },
         translate: {
           type: 'boolean',
-          description: 'Overwrite config/earnings-call.json translate.enabled for this call (default: config, i.e. false)'
+          description: 'Overwrite config/earningsCall/earnings-call.json translate.enabled for this call (default: config, i.e. false)'
         }
       },
       output: textOutput('Earnings-call transcript query/build result'),
@@ -690,7 +690,7 @@ export function apply(ctx, config) {
         roles: { type: 'string', description: '只启用指定角色，逗号分隔，如 fundamental,buffett' },
         exclude: { type: 'string', description: '排除指定角色，逗号分隔' },
         executor: { type: 'string', description: 'auto | host | inline（默认 auto：优先宿主子 agent）' },
-        maxSteps: { type: 'number', description: '本次运行的步数上限（默认取 config/diagnosis.json）' },
+        maxSteps: { type: 'number', description: '本次运行的步数上限（默认取 config/diagnosis/diagnosis.json）' },
         maxRounds: { type: 'number', description: '讨论轮次上限（0 表示不再讨论，直接出报告）' }
       },
       output: textOutput('Markdown 个股诊断报告；暂停时返回进展与续跑指引'),
@@ -752,7 +752,7 @@ export function apply(ctx, config) {
         roles: { type: 'string', description: '只启用指定角色，逗号分隔，如 market,moat,profit,company,auditor' },
         exclude: { type: 'string', description: '排除指定角色，逗号分隔' },
         executor: { type: 'string', description: 'auto | host | inline（默认 auto：优先宿主子 agent）' },
-        maxSteps: { type: 'number', description: '本次运行的步数上限（默认取 config/industry.json）' },
+        maxSteps: { type: 'number', description: '本次运行的步数上限（默认取 config/industry/industry.json）' },
         maxRounds: { type: 'number', description: '讨论轮次上限（0 表示不讨论，直接出报告）' }
       },
       output: textOutput('Markdown 行业分析报告；暂停时返回进展与续跑指引'),

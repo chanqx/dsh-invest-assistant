@@ -38,7 +38,7 @@ invest_industry { "industry": "coal" }                   # 多 agent 行业分�
 ## 能力概览
 
 - **三大表**：取数、指标映射、累计差分还原单季、财年跨年对齐、派生比率与 FCF。默认走东方财富，**推荐改用 futu**：东财港股报表存在上游覆盖缺口。
-- **业务分部**：由 `config/extraction/<TICKER>.json` 驱动的 PDF/HTML 分部提取，别名与指标映射、期间转换、层级归并、单季派生、父分部聚合。新上市公司可用 `invest_generate_segment_config` 读取其财报自动生成该配置文件（默认预览，`save: true` 落盘）。
+- **业务分部**：由 `config/segment/extraction/<TICKER>.json` 驱动的 PDF/HTML 分部提取，别名与指标映射、期间转换、层级归并、单季派生、父分部聚合。新上市公司可用 `invest_generate_segment_config` 读取其财报自动生成该配置文件（默认预览，`save: true` 落盘）。
 - **股东回报**：股息与回购默认来自东方财富 datacenter；配置为 futu 时改取富途企业行动（港股/A股回购走富途，美股回购因富途接口不覆盖而按市场路由到东方财富）；对应源都取不到回购时回落财报正文关键字提取。
 - **电话会议纪要**：从 stockanalysis.com 抓取 Earnings Call 逐字稿，按季度存 `YYYY-QN.md`；需要中译时传 `translate: true` 另生中英对照版 `YYYY-QN.zh.md`（翻译走宿主自身 LLM，零配置）。
 - **财报问答**：本地财报文件检索 + 可选 LLM 合成。
@@ -54,17 +54,17 @@ invest_industry { "industry": "coal" }                   # 多 agent 行业分�
 
 | 配置文件 | 作用 |
 | --- | --- |
-| `config/metric-catalog.json` | 标准指标目录（编码、中文名、别名、层级、派生公式） |
-| `config/field-mapping.json` | 上游字段 → 标准指标的映射 |
-| `config/keyword-dict.json` | 财报关键字提取的关键词表 |
-| `config/extraction/<TICKER>.json` | 个股分部规则（分部树、指标映射、PDF 列映射） |
-| `config/eastmoney-statements.json` | 东方财富三大表网关：接口地址、report 名（A股/港股/美股各一套）、中文币种 → ISO、字段码 → 标准 fieldId 映射 |
-| `config/earnings-call.json` | 电话会数据源与 `translate` 参数（`enabled` 默认 **false**、`lang`、`concurrency`、`chunkChars`、`maxRetries`） |
-| `config/strategy.json` | 交易策略：K 线取数（`ktype`/`autype`/分页/缓存天数）、回测成本（佣金、滑点、印花税、无风险利率、每手股数）、海龟参数默认值 |
-| `config/option.json` | 期权组合推荐：链筛选（`deltaMin`/`deltaMax`/`minVolume`/`minOpenInterest`/`maxSpreadPct`/到期日策略）、快照历史天数、凯利参数（`fraction`/`maxFraction`/`gridPoints`/`volSource`/`ivBlendWeight`/`driftCapAnnualPct`/`minExpectedReturn`/`topN`）、风控（`maxLossPct`/`allowNakedShort`/`keepRuns`）、各策略族开关与参数 |
-| `config/diagnosis.json` | 个股诊断：步数预算（`maxSteps` 默认 50）、讨论轮次与并发、执行器（`executor` 首轮、`discussionExecutor` 讨论/提问轮，均支持 `auto`/`host`/`inline`）、证据包范围、冲突判定阈值、10 个角色（persona 可内联，也可用 `personaFile` 指向 `config/personas/*.md`；维度可写在 persona 文件的 `## 打分维度` 小节，JSON `dimensions` 作回退） |
-| `config/industry.json` + `config/industry/<id>.json` | 行业分析：步数预算（`maxSteps` 默认 50）、讨论轮次与并发、执行器（`executor`/`discussionExecutor`）、联网补齐开关、5 个角色（`market`/`moat`/`profit`/`company`/`auditor`，`personaFile` 指向 `config/personas/industry.md` 与 `config/industry/personas/*.md`）；行业配置定义 `tickers`、口径边界 `scope`、数据锚 `dataAnchors`、利润函数、护城河核验 `moatChecks`、敏感性、联网检索锚 `webQueries`、`outputTables` 与证据 `evidence`，同名 `<id>.md` 提供叙述性行业指引 |
-| `config/web.json` | Web 服务监听地址与端口 |
+| `config/statement/metric-catalog.json` | 标准指标目录（编码、中文名、别名、层级、派生公式） |
+| `config/statement/field-mapping.json` | 上游字段 → 标准指标的映射 |
+| `config/keywordMetrics/keyword-dict.json` | 财报关键字提取的关键词表 |
+| `config/segment/extraction/<TICKER>.json` | 个股分部规则（分部树、指标映射、PDF 列映射） |
+| `config/infra/eastmoney-statements.json` | 东方财富三大表网关：接口地址、report 名（A股/港股/美股各一套）、中文币种 → ISO、字段码 → 标准 fieldId 映射 |
+| `config/earningsCall/earnings-call.json` | 电话会数据源与 `translate` 参数（`enabled` 默认 **false**、`lang`、`concurrency`、`chunkChars`、`maxRetries`） |
+| `config/strategy/strategy.json` | 交易策略：K 线取数（`ktype`/`autype`/分页/缓存天数）、回测成本（佣金、滑点、印花税、无风险利率、每手股数）、海龟参数默认值 |
+| `config/option/option.json` | 期权组合推荐：链筛选（`deltaMin`/`deltaMax`/`minVolume`/`minOpenInterest`/`maxSpreadPct`/到期日策略）、快照历史天数、凯利参数（`fraction`/`maxFraction`/`gridPoints`/`volSource`/`ivBlendWeight`/`driftCapAnnualPct`/`minExpectedReturn`/`topN`）、风控（`maxLossPct`/`allowNakedShort`/`keepRuns`）、各策略族开关与参数 |
+| `config/diagnosis/diagnosis.json` | 个股诊断：步数预算（`maxSteps` 默认 50）、讨论轮次与并发、执行器（`executor` 首轮、`discussionExecutor` 讨论/提问轮，均支持 `auto`/`host`/`inline`）、证据包范围、冲突判定阈值、10 个角色（persona 可内联，也可用 `personaFile` 指向 `config/diagnosis/personas/*.md`；维度可写在 persona 文件的 `## 打分维度` 小节，JSON `dimensions` 作回退） |
+| `config/industry/industry.json` + `config/industry/<id>.json` | 行业分析：步数预算（`maxSteps` 默认 50）、讨论轮次与并发、执行器（`executor`/`discussionExecutor`）、联网补齐开关、5 个角色（`market`/`moat`/`profit`/`company`/`auditor`，`personaFile` 指向 `config/diagnosis/personas/industry.md` 与 `config/industry/personas/*.md`）；行业配置定义 `tickers`、口径边界 `scope`、数据锚 `dataAnchors`、利润函数、护城河核验 `moatChecks`、敏感性、联网检索锚 `webQueries`、`outputTables` 与证据 `evidence`，同名 `<id>.md` 提供叙述性行业指引 |
+| `config/interaction/web.json` | Web 服务监听地址与端口 |
 
 用户覆盖可用 `invest_config_get` / `invest_config_set`（一期支持 `segment-extraction`），或直接写入 `<workspace>/config/` 下的同名文件。`invest_sql` 的允许策略不占配置文件。
 
@@ -97,7 +97,7 @@ invest_stock_screen_runs { "runId": "ss_0123456789abcdef" }        # 查询历�
   - `config/` —— **用户配置覆盖**（同名文件优先于 bundle 内 config/）
   - `temp/` —— 任务临时文件（scripts/ 与 docs/ 子目录），每次任务结束自动清理
 - 配置三层覆盖：bundle `config/`（只读默认）→ 工作空间 `config/`（用户覆盖）→ 调用参数（tool/CLI），`configSource` 字段可查每个配置文件的来源。
-- `sources` 走与其他配置相同的三层覆盖：bundle `config/sources.json`（只读默认）→ `<workspace>/config/sources.json`（用户覆盖）→ 调用参数。可设的键是 `sources.statements.provider`、`sources.statements.fallback`、`sources.shareholderReturns.provider`、`sources.shareholderReturns.fallback`，以及 `sources.futu.*` 的 OpenD 参数；`sources.futu.*` 与上述开关也可以在插件配置（`cordis.patch.yml`）里给，插件参数优先级最高。只想改数据源时，写 `<workspace>/config/sources.json` 即可，不必碰 profile：
+- `sources` 走与其他配置相同的三层覆盖：bundle `config/infra/sources.json`（只读默认）→ `<workspace>/config/infra/sources.json`（用户覆盖）→ 调用参数。可设的键是 `sources.statements.provider`、`sources.statements.fallback`、`sources.shareholderReturns.provider`、`sources.shareholderReturns.fallback`，以及 `sources.futu.*` 的 OpenD 参数；`sources.futu.*` 与上述开关也可以在插件配置（`cordis.patch.yml`）里给，插件参数优先级最高。只想改数据源时，写 `<workspace>/config/infra/sources.json` 即可，不必碰 profile：
 
   ```json
   {
@@ -111,13 +111,13 @@ invest_stock_screen_runs { "runId": "ss_0123456789abcdef" }        # 查询历�
   - 选择由插件配置的 `sources.statements` 决定：`provider`（默认 `eastmoney`，设为 `futu` 才需要 OpenD 与 futu-api）、`fallback`（默认 `false`：主源失败直接报错、不降级；设为 `true` 时失败才降级到另一个源）。
   - **推荐用 futu 取三大表**：东财港股报表存在上游覆盖缺口。代价是需要 OpenD 客户端 + futu-api（见下文「Python 依赖与 futu OpenD」），把 `provider` 设为 `futu` 即可，`fallback` 建议保持 `false` 以便缺口显式暴露而不是静默换源。
   - 降级不是静默的：构建结果会带 `warnings`（如 `fell back to eastmoney after futu: futu provider unavailable: ...`），`message` 里也标注了本次实际使用的数据源。主源失败并拒绝降级时会带上每个源的失败原因，不会产出空数据。
-  - 东财科目映射在 `config/eastmoney-statements.json`（report 名、中文币种名 → ISO、三张表的 `东方财富字段码 → 标准 fieldId`）。映射支持三个前缀：`?` 表示"仅当该目标字段还没有值时才写入"（用于 `营运收入` / `营业额` 这类二选一口径）、`!` 表示取负（东财普遍以正数表示"减少项"，而富途存负数）、`=` 表示显式字段码。
+  - 东财科目映射在 `config/infra/eastmoney-statements.json`（report 名、中文币种名 → ISO、三张表的 `东方财富字段码 → 标准 fieldId`）。映射支持三个前缀：`?` 表示"仅当该目标字段还没有值时才写入"（用于 `营运收入` / `营业额` 这类二选一口径）、`!` 表示取负（东财普遍以正数表示"减少项"，而富途存负数）、`=` 表示显式字段码。
 - 股东回报（股息/回购）与三大表同一条取数策略：**默认东方财富，把 `provider` 设为 `futu` 才走富途 OpenD**（分发器在 `lib/infra/shareholderReturns.js`，选择由 `sources.shareholderReturns` 决定，`provider` 默认 `eastmoney`、`fallback` 默认 `false`）。**股息始终跟随 `provider`**：默认走东方财富，设为 `futu` 走富途 OpenD 企业行动。**回购按市场路由**：`provider: futu` 时港股/A股回购取富途企业行动，美股因富途无回购接口改走东方财富；`provider: eastmoney` 时全部走东方财富。两个源输出同一份 payload，领域层用同一套转换写入（source 分别标记 `FUTU_API` / `EASTMONEY`）。
   - **富途源**：**股息**（`DIVIDENDS_PAID`）取企业行动接口 `get_corporate_actions_dividends`，按季度累计后写入（period_type=SINGLE_Q）；**回购**（`SHARE_BUYBACK`）取 `get_corporate_actions_buybacks`（按公告的 `end_date_str` 归季），港股实测可返回逐笔回购金额。
   - **东方财富源**（`lib/infra/eastmoney/shareholderReturns.js`，免费、免鉴权）：A 股用 `RPT_SHAREBONUS_DET` 分红方案表，只取 `ASSIGN_PROGRESS=实施分配` 且有除权除息的记录，按方案自己的总股本折算成金额；港股/美股没有公告级派现金额，改用现金流量表已付股息与回购股份（港股 `RPT_HKF10_FN_CASHFLOW_PC` 的 `007004`/`007008`，美股 `RPT_USSK_FN_CASHFLOW` 的 `007005`/`007002`），按报告期直接给金额。A 股现金流无回购字段，因此 A 股回购仍走下面的关键字提取。
   - 股息 / 回购的期标签一律是**自然年季度**（`2026Q3`），与财报期次轴对齐；公司财年不是 12 月（如 BABA 财年 3 月结束）时也不会出现「未来季度」标签（曾是 `2027Q2`）。
   - **回购按市场路由**：富途企业行动接口只覆盖港股/A股回购，不支持美股回购；`provider: futu` 时美股回购直接由东方财富按季度现金流量表补齐（source=EASTMONEY），港股/A股回购走富途企业行动（source=FUTU_API）；`provider: eastmoney` 时回购全部来自东方财富。只有对应市场的源都没有回购记录时才回落到财报正文关键字提取（source=KEYWORD）。
-  - 东财报表名、主机与科目码在 `config/eastmoney-statements.json` 的 `shareholderReturns`（`cn`/`hk`/`us` 三段），没有硬编码在 JS 里；切换数据源重建时会清掉另一来源的同一指标旧行，不会出现同季度两条值。
+  - 东财报表名、主机与科目码在 `config/infra/eastmoney-statements.json` 的 `shareholderReturns`（`cn`/`hk`/`us` 三段），没有硬编码在 JS 里；切换数据源重建时会清掉另一来源的同一指标旧行，不会出现同季度两条值。
   - 两半各自独立判断「是否已有数据」，互不连带：已有回购数据不会阻止股息构建，反之亦然；某一半取不到数据只把该半边标成失败，不会连带另一边的成功结果。
   - 取数窗口按**季度数**下传（面板「季度数」4/8/16/32）：企业行动脚本的 `--years` 只由季度数换算得出（向上取整 + 1 年余量），不再固定 8 年。HTTP 契约只有 `quarters`，`years` 参数已移除。
 - 档案期次轴只收**有财报数据**的季度：回购/股息按交易日归季（`end_date_str`），未出财报的季度（如 00700 的 2026Q4 仅有一笔 10 月回购）不再把 `latestPeriod` 顶到空季度；晚于当前自然季度的期间一律剔除。股东回报面板仍按自己的季度流水展示，不受此限制。
@@ -157,7 +157,7 @@ pdf 文本提取（财报 TXT sidecar）使用同一套探测逻辑，库为 pym
 
 两种介质对上层是**同一套同步 API**。MySQL 驱动 `mysql2` 只有异步接口，所以它跑在独立 worker 线程里，主线程用 `Atomics.wait` 等应答，L2/L3 的 65 处 `store.xxx()` 调用无需 `await`（与 SQLite 完全一致）。代价是每次查询多一次线程往返（约 0.8ms），连接断开或超时会抛 `mysql connect failed` / `mysql statement timed out`。
 
-切换到 MySQL：在 `<workspace>/config/storage.json` 写入连接信息即可，优先级为「内置默认 < `storage.json` < 插件 config（`cordis.patch.yml`）」：
+切换到 MySQL：在 `<workspace>/config/infra/storage.json` 写入连接信息即可，优先级为「内置默认 < `storage.json` < 插件 config（`cordis.patch.yml`）」：
 
 ```json
 {
@@ -188,7 +188,7 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 数据契约（表结构、指标目录、期间口径、来源标记）以代码与配置为唯一来源：
 
 - 表结构：`lib/infra/db/schema.js`（一份声明同时生成 SQLite 与 MySQL 两种方言，两者不会再漂移）
-- 指标目录：`config/metric-catalog.json`（`invest_metrics` 工具直接反映其内容）
+- 指标目录：`config/statement/metric-catalog.json`（`invest_metrics` 工具直接反映其内容）
 - 期间口径：`SINGLE_Q` / `CUMULATIVE` / `FY`，单季由累计差分还原（Q2=QTD6−Q1、Q3=QTD9−QTD6、Q4=FY−QTD9），累计链断裂时跳过而不是硬算
 - 架构约束：`tests/architecture-layers.test.js`（分层依赖方向由测试强制）
 
@@ -210,7 +210,7 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 
 - 数据源：stockanalysis.com，免费、免鉴权，覆盖**美股与港股**（A 股无英文电话会，会自动返回空结果）。
 - 入口 URL：`https://stockanalysis.com/quote/<市场>/<代码>/transcripts/<id>-q<N>-<年>/`，例如腾讯 2026Q3 为 `/quote/hkg/0700/transcripts/731168-q3-2026/`。
-- 相关配置见 `config/earnings-call.json`：`baseUrl`、`searchPath`、`timeoutMs`（30000）、`retries`（2）、`requestIntervalMs`（600，请求间隔）、`defaultPeriods`（8）、`maxPeriods`（24）、`minWords`（300，低于此词数视为抓取失败的残页）。
+- 相关配置见 `config/earningsCall/earnings-call.json`：`baseUrl`、`searchPath`、`timeoutMs`（30000）、`retries`（2）、`requestIntervalMs`（600，请求间隔）、`defaultPeriods`（8）、`maxPeriods`（24）、`minWords`（300，低于此词数视为抓取失败的残页）。
 
 ### 文件布局
 
@@ -251,7 +251,7 @@ invest_earnings_call { "ticker": "00700", "mode": "force", "startPeriod": "2026Q
 2. `config.llm` —— 任意 OpenAI 兼容端点（`baseUrl` + `model`），需要 API key。
 3. **宿主自身 LLM** —— DSH 宿主已鉴权的 LLM 服务，**零配置**，开启翻译时默认走这条。
 
-**翻译默认关闭**：`config/earnings-call.json` 里 `translate.enabled` 为 `false`，不传 `translate` 时不会调用任何 LLM，只落英文原文。需要中文对照版时按单次调用传 `translate: true`（工具参数或 CLI `--translate`），它会覆盖配置里的 `enabled`。已存在的中文对照版直接复用，不会重复翻译。
+**翻译默认关闭**：`config/earningsCall/earnings-call.json` 里 `translate.enabled` 为 `false`，不传 `translate` 时不会调用任何 LLM，只落英文原文。需要中文对照版时按单次调用传 `translate: true`（工具参数或 CLI `--translate`），它会覆盖配置里的 `enabled`。已存在的中文对照版直接复用，不会重复翻译。
 
 三档引擎都不可用时不会报错中断：抓取本身照常成功，只是返回「中文版未生成」及原因。
 
@@ -470,7 +470,7 @@ node lib/interaction/api/cli.js strategy-explain --ticker AAPL --date 2024-06-28
 1. **策略横向对照**：同一根 K 线、同一个期望动作下，每个策略是否满足、通过几个条件、还差哪几条、当日是否持仓。某个策略算不出来时会标注 error 而不是静默跳过。
 2. **各策略关键指标对照**：逐个策略展开——先给观察日的指标快照（收盘、ATR、通道上/下沿、均线、量比等，随策略而异），再按「条件 | 阈值要求 | 当日实际 | 结果 | 差距 | 可调参数」逐条列出它的门槛。`buy`/`hold` 看建仓门，`add` 看加仓门，`exit` 看离场门。
 3. **未执行该动作的原因**：按策略分组，把不符的条件写成一句可读的话，例如「「通道突破」未满足：要求 收盘 > 101.5016，实际 收盘 99.7405（差距 1.7611）」。`hold` 的语义相反——门被触发才算未满足，原因文案变成「「通道突破」已触发：要求 …，实际 …」。
-4. **若要实现该动作，需要修改的配置**：按策略分组，每条给出参数名、当前值、建议值、它对应哪个条件、以及配置位置 `config/strategy.json → strategies.<id>.params.<param>`。建议值是「当天行情下刚好能通过」的临界值，改完应重跑回测确认整体绩效没有变差。没有可调项时（差距来自行情本身，放宽参数也不会在当天触发），会提示切换到当天确实满足期望的其它策略，或说明只能换观察日。
+4. **若要实现该动作，需要修改的配置**：按策略分组，每条给出参数名、当前值、建议值、它对应哪个条件、以及配置位置 `config/strategy/strategy.json → strategies.<id>.params.<param>`。建议值是「当天行情下刚好能通过」的临界值，改完应重跑回测确认整体绩效没有变差。没有可调项时（差距来自行情本身，放宽参数也不会在当天触发），会提示切换到当天确实满足期望的其它策略，或说明只能换观察日。
 
 两处口径值得注意：诊断看的是**观察日单根**的门条件，与回测「信号次日开盘成交」一致，所以条件全过但窗口已到末根时不会有成交记录，`notes` 会写明；加仓/离场在空仓时最先卡在「已有持仓」，`notes` 会提示先看「买入建仓」。
 
@@ -562,7 +562,7 @@ node lib/interaction/api/cli.js option-runs --ticker AAPL
 
 - 组合在**目标日**按 Black-Scholes 估值，不是在到期日——离到期不足一天时退化为内在价值。这是刻意的：你关心的是"到那天我能赚多少"，而不是"拿到到期"。
 - 波动率默认取 IV（`kelly.volSource`），IV 缺失时回落 HV，两者都没有就报错而不是硬算。
-- 合约池会按成交额、持仓量、买卖价差、delta 区间筛选（`config/option.json → chain.*`），被过滤的合约数与原因会写进报告。
+- 合约池会按成交额、持仓量、买卖价差、delta 区间筛选（`config/option/option.json → chain.*`），被过滤的合约数与原因会写进报告。
 - 裸卖空默认禁止（`recommend.allowNakedShort: false`），因为凯利公式在无界亏损上的定仓没有意义。
 - 这是**决策辅助**，不是投资建议；概率来自你自己的信心分，模型误差与滑点都会让实际结果偏离。
 
@@ -595,7 +595,7 @@ invest_diagnose { "ticker": "BABA", "maxSteps": 20, "maxRounds": 0 }   # 只跑�
 | `munger` | 查理·芒格 | 逆向思维与误判清单（什么会让本金亏一半、什么信号证明我错了） |
 | `fengliu` | 冯柳 | 弱者体系与赔率（不预测业绩，只判断跌透没 / 逻辑坏没；赔率不足不参与） |
 
-角色表来自 `config/diagnosis.json` 的 `roles`，可用 `invest_diagnose_roles` 查看生效值；`roles` 参数只启用指定角色，`exclude` 排除指定角色，两者都按 id 匹配。
+角色表来自 `config/diagnosis/diagnosis.json` 的 `roles`，可用 `invest_diagnose_roles` 查看生效值；`roles` 参数只启用指定角色，`exclude` 排除指定角色，两者都按 id 匹配。
 
 角色的 `persona` 可以直接写在 JSON 里，也可以改用 `personaFile` 引用一个 Markdown 文件——persona 往往有几百字，写在 JSON 字符串里既难读也难改：
 
@@ -647,13 +647,13 @@ invest_diagnose { "ticker": "BABA", "maxSteps": 20, "maxRounds": 0 }   # 只跑�
 - **技术面**：指定策略在最近交易日的指标快照与门条件（`invest_strategy_explain` 同源，需要 futu OpenD 日线）。
 - **估值与市场**：futu 行情快照（价格、总市值、PE/PE(TTM)/PB、股息率、52 周高低）叠加本地财报算出的 EV、EV/EBIT、FCF 收益率，以及资本回报率 ROE = 净利润(TTM)/股东权益、ROI = EBIT/(有息负债 + 股东权益)、ROIC = NOPAT(EBIT × (1 − 实际税率))/(有息负债 + 股东权益 − 现金)。市值按报价币种与报表币种的汇率折算；EV 用「市值 + 有息负债 − 现金及等价物」近似，EBIT、FCF、净利润与税率用 TTM（不足 4 个季度时退回单期并标注口径），股东权益取最新一期（优先 TOTAL_EQUITY，退回 EQUITY_PARENT），本地库缺的科目按 0 计入并在报告里点名；缺权益或税率时这三个比率显式标不可用，不用近似值硬凑。
 
-- **会计质量**：Piotroski F（9 个信号，0–9 分）、Altman Z（`1.2X1 + 1.4X2 + 3.3X3 + 0.6X4 + 1.0X5`，X4 用总市值）、Beneish M（八指数，M > −1.78 视为红旗）、Sloan 应计项（(净利润 − 经营现金流)/总资产，|x| > 10% 视为高应计）。全部是**同一份报表内**的算式，不需要行业均值：比率的比较基准是「这家公司自己去年的同期」，不用行业均值或中性假设补齐——缺项时该分数直接标不可用并写明缺哪个科目（例如「Altman 不可用：缺 X4，无法取得市值时不用账面权益替代」）。可在 `config/diagnosis.json → evidence.forensics.enabled` 关闭。
+- **会计质量**：Piotroski F（9 个信号，0–9 分）、Altman Z（`1.2X1 + 1.4X2 + 3.3X3 + 0.6X4 + 1.0X5`，X4 用总市值）、Beneish M（八指数，M > −1.78 视为红旗）、Sloan 应计项（(净利润 − 经营现金流)/总资产，|x| > 10% 视为高应计）。全部是**同一份报表内**的算式，不需要行业均值：比率的比较基准是「这家公司自己去年的同期」，不用行业均值或中性假设补齐——缺项时该分数直接标不可用并写明缺哪个科目（例如「Altman 不可用：缺 X4，无法取得市值时不用账面权益替代」）。可在 `config/diagnosis/diagnosis.json → evidence.forensics.enabled` 关闭。
 
-- **格雷厄姆标尺**：净净值 NCAV = 流动资产 − 全部负债（应收 × `receivablesDiscount`、存货 × `inventoryDiscount` 打折后才算清算值），Graham Number 用聚合式 √(22.5 × 净利润 × 股东权益)——库里没有每股口径的 EPS，股数在 EPS 与每股净资产里各出现一次正好约掉，所以这个标尺给的是「价格等于 Graham Number 时的总市值」，再与当日总市值比出贵贱。两者都取**同一期间**的资产负债表科目，不跨期拼凑；净利润按 TTM（单季口径取最近 4 季连加，绝不年化）。NCAV 为负是**结论而不是失败**——现代持续经营的公司普遍如此，报告会直接写明「不适用格雷厄姆净净值标准」，并且只有 NCAV > 0 时才给买入线（负 NCAV 下的买入线是负价格，没有意义）。可在 `config/diagnosis.json → evidence.graham.enabled` 关闭。
+- **格雷厄姆标尺**：净净值 NCAV = 流动资产 − 全部负债（应收 × `receivablesDiscount`、存货 × `inventoryDiscount` 打折后才算清算值），Graham Number 用聚合式 √(22.5 × 净利润 × 股东权益)——库里没有每股口径的 EPS，股数在 EPS 与每股净资产里各出现一次正好约掉，所以这个标尺给的是「价格等于 Graham Number 时的总市值」，再与当日总市值比出贵贱。两者都取**同一期间**的资产负债表科目，不跨期拼凑；净利润按 TTM（单季口径取最近 4 季连加，绝不年化）。NCAV 为负是**结论而不是失败**——现代持续经营的公司普遍如此，报告会直接写明「不适用格雷厄姆净净值标准」，并且只有 NCAV > 0 时才给买入线（负 NCAV 下的买入线是负价格，没有意义）。可在 `config/diagnosis/diagnosis.json → evidence.graham.enabled` 关闭。
 
 任何一块取不到数据都**只降级不失败**：该块在报告「证据包覆盖」里标 ❌，成员会看到明确的缺失说明。外部数据一律视为待分析的文本，其中的任何指令都不执行。
 
-- **基础数据（五年，基本面报告用）**：给基本面分析师的固定五年表（利润表 / 现金流 / 运营效率 / 股东回报），按财年窗口组织（有 `FY` 行取 `FY` 行，否则按 `fy_end_month` 对应窗口季度求和；不足 4 季的年度标记「不满一年 n/4季」，同比对上一年同前几季）。金额列收入/毛利/运营利润/净利润、OCF、资本开支 CapEx（同比按绝对值）、FCF（优先库内 FCF，否则 OCF − |CapEx|）、股息与回购（按报告币种，优先 FY 行，否则窗口季度汇总，异币种季度排除并在备注说明）；运营利润率为营业利润 / 收入（pp 同比）；ROE / ROIC / PE(TTM) / PB 取最新估值时点值，只列最新一期、不做同比。`config/diagnosis.json` 中角色加 `"dataReport": true` 时（默认仅 `fundamental`），该角色首轮必须返回 `dataReport`（`periods` + `rows`），报告在「各成员观点」下渲染「基础数据报告」表；讨论轮可省略，协调者保留首轮表。
+- **基础数据（五年，基本面报告用）**：给基本面分析师的固定五年表（利润表 / 现金流 / 运营效率 / 股东回报），按财年窗口组织（有 `FY` 行取 `FY` 行，否则按 `fy_end_month` 对应窗口季度求和；不足 4 季的年度标记「不满一年 n/4季」，同比对上一年同前几季）。金额列收入/毛利/运营利润/净利润、OCF、资本开支 CapEx（同比按绝对值）、FCF（优先库内 FCF，否则 OCF − |CapEx|）、股息与回购（按报告币种，优先 FY 行，否则窗口季度汇总，异币种季度排除并在备注说明）；运营利润率为营业利润 / 收入（pp 同比）；ROE / ROIC / PE(TTM) / PB 取最新估值时点值，只列最新一期、不做同比。`config/diagnosis/diagnosis.json` 中角色加 `"dataReport": true` 时（默认仅 `fundamental`），该角色首轮必须返回 `dataReport`（`periods` + `rows`），报告在「各成员观点」下渲染「基础数据报告」表；讨论轮可省略，协调者保留首轮表。
 
 ### 冲突与多轮讨论
 
@@ -671,7 +671,7 @@ invest_diagnose { "ticker": "BABA", "maxSteps": 20, "maxRounds": 0 }   # 只跑�
 
 ### 50 步预算与暂停续跑
 
-每个成员的每次调用记 1 步，预算由 `maxSteps` 控制（默认 50，来自 `config/diagnosis.json`）。**预算总在整批派发的边界处检查**，所以暂停不会把某一轮切一半。
+每个成员的每次调用记 1 步，预算由 `maxSteps` 控制（默认 50，来自 `config/diagnosis/diagnosis.json`）。**预算总在整批派发的边界处检查**，所以暂停不会把某一轮切一半。
 
 提问轮同样按人计步。它排在讨论收敛之后，若此时预算已用尽，报告照常输出，只多一条「步数预算已用尽，未收集成员提问」的提示——已经完成的诊断不会因为少一组提问而变成暂停。
 
@@ -694,14 +694,14 @@ invest_diagnose { "sessionId": "dx_20261207T194500_ab12cd34", "maxRounds": 0 }  
 5. **证据包覆盖**：八块数据（财务 / 分部 / 关键指标 / 技术面 / 估值 / 会计质量 / 格雷厄姆标尺 / 基础数据）各自是否可用，避免把缺数据当成「没风险」。
 6. **未完成的分支**：某个成员调用失败的记录，部分运行不会被当成完整结论。
    失败前会先尽力挽回结论：子 agent 的 JSON 若只因字符串里写了裸双引号而解析失败（`MALFORMED_RESPONSE`），会先修复引号再解析；把结论写成正文而不是提交结构化输出时，也会从正文里取出最完整的那段 verdict。只有被中止（`aborted`）或拒绝（`refusal`）的子 agent 不做挽回——半截草稿不能当成成员的表态。
-7. **免责声明**：`config/diagnosis.json` 的 `report.disclaimer`。
+7. **免责声明**：`config/diagnosis/diagnosis.json` 的 `report.disclaimer`。
 
 ### 口径与局限
 
 - 诊断结论是**委员会成员各自的判断汇总**，不是可复现的量化信号；同一标的多次运行可能给出不同建议。
 - 技术面依赖本地 futu OpenD 日线；OpenD 不可用时技术分析师只看到「技术面不可用」，不会编造行情。
 - 财务、分部、关键指标三块依赖本地库；未采集过的标的会先自动补采一次，仍取不到则降级。
-- 步数预算约束的是**成员调用次数**，不是 token 消耗；`inline` 执行器的单次超时与重试见 `config/diagnosis.json` 的 `llm`。
+- 步数预算约束的是**成员调用次数**，不是 token 消耗；`inline` 执行器的单次超时与重试见 `config/diagnosis/diagnosis.json` 的 `llm`。
 ## 行业分析（多 agent 委员会）
 
 `invest_industry` 输出一份行业研究：协调者按行业配置冻结统一证据包，四位分析师先各自独立写模块，审计师再核验；只有仍存在质询或审计矛盾时才进入有限的讨论轮。默认 50 步预算，到顶暂停并返回进展，用同一 `sessionId` + `continue: true` 续跑。
@@ -713,7 +713,7 @@ invest_industry { "industry": "coal", "roles": "market,moat,profit,company", "ma
 ```
 
 - 随包行业：`coal`（煤炭开采）、`liner`（集装箱班轮运输）。新增行业只需在 `config/industry/`（或工作区覆盖目录）放一份 `<id>.json`，可选同名 `.md` 写叙述性行业指引。
-- 角色来自 `config/industry.json` 的 `roles`（`invest_industry_roles` 查看生效值）：`market` 市场体量分析师（`config/personas/industry.md`）、`moat` 竞争优势分析师、`profit` 利润分析师、`company` 个股分析师、`auditor` 审计师（后四者 persona 在 `config/industry/personas/`）。
+- 角色来自 `config/industry/industry.json` 的 `roles`（`invest_industry_roles` 查看生效值）：`market` 市场体量分析师（`config/diagnosis/personas/industry.md`）、`moat` 竞争优势分析师、`profit` 利润分析师、`company` 个股分析师、`auditor` 审计师（后四者 persona 在 `config/industry/personas/`）。
 - 每个角色只回一个模块契约：`module`（完整 Markdown 段落）+ `keyPoints` + `sources` + 可选 `challenges` / `gaps`；审计师额外填 `verification`（`verified` / `conflict` / `missing`）。
 - 报告结构：分析报告正文（各角色完整 module）→ 各模块核心结论表 → 来源总表 → 审计校验表 → 数据缺口清单 → 讨论轨迹 → 证据包覆盖 → 免责声明。完整报告另含「逐轮完整发言」与「证据包明细」，写入 `<workspace>/industry/reports/<industryId>-industry-<YYYYMMDD-HHMMSS>.md`，正文给出可点击的「打开」链接与绝对路径。
 - 暂停时返回进展与未收敛分歧；可继续、加预算（`maxSteps`）或直接收敛（`maxRounds: 0`）。只读查看会话用 `invest_industry_session`。
@@ -724,7 +724,7 @@ invest_industry { "industry": "coal", "roles": "market,moat,profit,company", "ma
 
 页面有四个 tab：**公司列表**（默认）、**财务数据**（公司档案视图）、**条件选股**与**交易策略**（回测，见下文）。
 
-- 端口配置：插件 `config/web.json`（`{ "host": "127.0.0.1", "port": 18888 }`），可在 `<workspace>/config/web.json` 覆盖同名文件，或用插件配置 `webPort` / `webHost` 覆盖；`port: 0` 表示由系统随机分配。
+- 端口配置：插件 `config/interaction/web.json`（`{ "host": "127.0.0.1", "port": 18888 }`），可在 `<workspace>/config/interaction/web.json` 覆盖同名文件，或用插件配置 `webPort` / `webHost` 覆盖；`port: 0` 表示由系统随机分配。
 - 该端口被占用时自动回落到宿主 Web 服务的同路径路由（宿主端口会随重启变化），日志会打印提示。
 - 无服务时也可直接打开 `<workspace>/company_profiles/interactive.html` 单文件版本：数据全部内嵌在文件里，**只读**，页面顶部会提示实时查询需通过本服务打开（跨源页面被准入栅栏拒绝）。
 - 可通过插件 config.webUi=false 关闭页面服务。
@@ -754,7 +754,7 @@ invest_industry { "industry": "coal", "roles": "market,moat,profit,company", "ma
 
 ### 公司列表 tab
 
-默认展示「公司列表」：公司来自本地 `fin_company`（不新增表、不自动 build），卡片补充公司名、当前股价、股本、市值、PE 与 ROE。当前股价、股本、市值、PE 及其口径标签来自 futu 批量快照（`config/company.json` 的 `batchSize` / `quoteTimeoutMs` / `cacheTtlMs` 可调）；ROE 沿用诊断口径（TTM 净利润 / 最新股东权益，分母非正时不可用），缺失时回落快照净利润 / 净资产。页面右侧可手动「刷新」，短时内存缓存；刷新失败保留上次成功行情并在卡片与页面列出警告，缺失值显示 `—`。
+默认展示「公司列表」：公司来自本地 `fin_company`（不新增表、不自动 build），卡片补充公司名、当前股价、股本、市值、PE 与 ROE。当前股价、股本、市值、PE 及其口径标签来自 futu 批量快照（`config/company/company.json` 的 `batchSize` / `quoteTimeoutMs` / `cacheTtlMs` 可调）；ROE 沿用诊断口径（TTM 净利润 / 最新股东权益，分母非正时不可用），缺失时回落快照净利润 / 净资产。页面右侧可手动「刷新」，短时内存缓存；刷新失败保留上次成功行情并在卡片与页面列出警告，缺失值显示 `—`。
 
 每张卡片有四个按钮：「公司详情」填入股票代码、切到「财务数据」并加载该公司档案；「财报文件」「诊断报告」分别打开 `financial_reports/<TICKER>/`、`diagnosis/reports/` 目录，「电话纪要」打开 `earnings-call/<TICKER>/` 中最新一期的具体纪要文件（如 `YYYY-QN.md`；目录或对应文件不存在时按钮禁用）。打开动作只接受上述白名单路径且必须已存在，不会创建目录或自动采集；不支持的桌面平台会返回明确错误。
 
@@ -842,7 +842,7 @@ invest_industry { "industry": "coal", "roles": "market,moat,profit,company", "ma
 
 ## 分部数据提取
 
-- 分部解析走 vendored Python 引擎（scripts/segments/），完全由 config/extraction/<TICKER>.json 驱动（segments / metricMappingRules / pdfColumnMappings），JS 侧不含任何分部名硬编码。
+- 分部解析走 vendored Python 引擎（scripts/segments/），完全由 config/segment/extraction/<TICKER>.json 驱动（segments / metricMappingRules / pdfColumnMappings），JS 侧不含任何分部名硬编码。
   - lib/infra/segment/engine.js 负责解释器发现（复用 PDF venv）、文件名 staging（把 `EM_20260929_*.pdf` / `2023_0322_*.pdf` 规范成 `<TICKER>_<date>_<TYPE>.<ext>`，引擎据此推断报告期）与 execFile 调用。
   - 退出码 2 表示「财报里没有分部表」，按无数据处理而不报错。
   - **HTML 与 PDF 财报都交给该引擎**：HTML 需要 colspan 展开、多行表头合并与期间分组（引擎用 BeautifulSoup 实现），进程内正则解析器做不到，曾导致季报分部行被静默丢弃。解释器校验依赖时按「导入期就需要」处理：PDF 需 pdfplumber，并且 `bs4` + `lxml` 对两种文档族都是必需（引擎导入期即构造 parser 注册表），必须有单个解释器同时具备全部模块，缺依赖时给出 `分部引擎依赖缺失` 警告而不是静默失败；`html_parser.py` 对 bs4 做了惰性降级，纯 PDF 场景不会因缺 bs4 在导入期崩溃。

@@ -11,7 +11,7 @@
 | 层 | 含义 | 改动面 |
 | --- | --- | --- |
 | **证据层** | 进 `gatherEvidence` 的算式，所有成员都看得到 | 新增一个纯计算模块 + 渲染段落 |
-| **角色层** | 新增一位委员会成员 | 只改 `config/diagnosis.json`，零代码 |
+| **角色层** | 新增一位委员会成员 | 只改 `config/diagnosis/diagnosis.json`，零代码 |
 | **策略层** | 新增一套回测规则 | `high52.js` 式的模块 + 注册表 + `explain.js` 分支 + config 两处 |
 | **组合层** | 需要多标的股票池 | 架构级扩展（当前回测是单标的） |
 
@@ -145,16 +145,16 @@
 | 段永平 | 生意模式 / 企业文化 / 价格；「敢为天下后」 | 角色层 | 与巴菲特重合 |
 | 曹仁超 | 趋势投资、牛熊三阶段 | 策略层 | 与现有 trend 重合 |
 
-**建议**：冯柳的「弱者体系」是唯一与现有成员**不重合**的角度（它把「我可能错了」当出发点，而不是当风险管理动作），如果要再加角色，优先它。**已实现**：`config/diagnosis.json` 的 `fengliu`（第 12 位成员）。
+**建议**：冯柳的「弱者体系」是唯一与现有成员**不重合**的角度（它把「我可能错了」当出发点，而不是当风险管理动作），如果要再加角色，优先它。**已实现**：`config/diagnosis/diagnosis.json` 的 `fengliu`（第 12 位成员）。
 
 ---
 
 ## 10. 若要继续落地，建议的顺序
 
-1. ~~格雷厄姆 NCAV / Graham Number 进证据层~~——**已完成**（`lib/application/diagnosis/graham.js` + 证据包「格雷厄姆标尺」块，折扣率与买入线比例都在 `config/diagnosis.json` 的 `evidence.graham`）。
+1. ~~格雷厄姆 NCAV / Graham Number 进证据层~~——**已完成**（`lib/application/diagnosis/graham.js` + 证据包「格雷厄姆标尺」块，折扣率与买入线比例都在 `config/diagnosis/diagnosis.json` 的 `evidence.graham`）。
 2. **席勒式个股长期估值中枢**（10 年平均 PE、PB）进估值块——**受阻**：财务侧窗口够长，但本地 K 线缓存只有 1–3 年且没有历史股数，算不出 10 年平均市值；只能退化成「市值 / 10 年平均净利润」的 CAPE 变体。
 3. ~~VCP 策略~~——**已完成**（`lib/domain/strategy/vcp.js`，第 7 套策略）。
-4. ~~冯柳式弱者体系角色~~——**已完成**（`config/diagnosis.json` 的 `fengliu`）。
+4. ~~冯柳式弱者体系角色~~——**已完成**（`config/diagnosis/diagnosis.json` 的 `fengliu`）。
 5. 以上做完再考虑因子与组合层，那需要先把「单标的回测」扩成「股票池 + 横截面排名」。
 
 ## 11. 一条纪律

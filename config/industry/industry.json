@@ -59,7 +59,7 @@
       "name": "市场体量分析师",
       "kind": "analyst",
       "focus": "行业边界、市场空间与渗透阶段",
-      "personaFile": "personas/industry.md"
+      "personaFile": "diagnosis/personas/industry.md"
     },
     {
       "id": "moat",

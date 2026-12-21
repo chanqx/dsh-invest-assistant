@@ -170,14 +170,14 @@ test('diagnosis: roles come from config and can be filtered', () => {
 
 test('diagnosis: a role persona may be referenced from a Markdown file', () => {
   const config = testConfig()
-  const dir = path.join(config.paths.userConfig, 'personas')
+  const dir = path.join(config.paths.userConfig, 'diagnosis', 'personas')
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, 'buffett.md'), '你是沃伦·巴菲特，只买看得懂的生意。\n', 'utf8')
   config.diagnosis.roles = [
     // Referenced file wins over the inline text.
-    { id: 'buffett', name: '沃伦·巴菲特', persona: '内联版本', personaFile: 'personas/buffett.md' },
+    { id: 'buffett', name: '沃伦·巴菲特', persona: '内联版本', personaFile: 'diagnosis/personas/buffett.md' },
     // Missing file falls back to the inline persona and warns.
-    { id: 'munger', name: '查理·芒格', persona: '内联版本', personaFile: 'personas/nope.md' },
+    { id: 'munger', name: '查理·芒格', persona: '内联版本', personaFile: 'diagnosis/personas/nope.md' },
     // No reference keeps the plain inline path.
     { id: 'marks', name: '霍华德·马克斯', persona: '内联版本' },
     // Escaping the config root is refused, not read.
@@ -694,7 +694,7 @@ test('diagnosis: a role that declares dimensions gets a scorecard contract and t
 
 test('diagnosis: a persona file may declare its own scorecard dimensions', async () => {
   const home = tempHome('invest-diagnosis-persona-')
-  const personas = path.join(home, 'config', 'personas')
+  const personas = path.join(home, 'config', 'diagnosis', 'personas')
   fs.mkdirSync(personas, { recursive: true })
   fs.writeFileSync(
     path.join(personas, 'scout.md'),
@@ -719,7 +719,7 @@ test('diagnosis: a persona file may declare its own scorecard dimensions', async
             id: 'scout',
             name: '侦察员',
             focus: '量化',
-            personaFile: 'personas/scout.md',
+            personaFile: 'diagnosis/personas/scout.md',
             dimensions: [{ id: 'json-only', name: 'JSON 维度', hint: '只应作为回退' }]
           }
         ]
@@ -750,7 +750,7 @@ test('diagnosis: a persona file may declare its own scorecard dimensions', async
 
 test('diagnosis: JSON dimensions stay the fallback for a persona without a section', async () => {
   const home = tempHome('invest-diagnosis-fallback-')
-  const personas = path.join(home, 'config', 'personas')
+  const personas = path.join(home, 'config', 'diagnosis', 'personas')
   fs.mkdirSync(personas, { recursive: true })
   fs.writeFileSync(path.join(personas, 'plain.md'), '你是一名普通顾问。\n\n## 方法\n先看报表。\n')
   const config = loadConfig({
@@ -762,7 +762,7 @@ test('diagnosis: JSON dimensions stay the fallback for a persona without a secti
             id: 'plain',
             name: '普通顾问',
             focus: '财务',
-            personaFile: 'personas/plain.md',
+            personaFile: 'diagnosis/personas/plain.md',
             dimensions: [{ id: 'json-dim', name: 'JSON 维度', hint: '来自 JSON' }]
           }
         ]

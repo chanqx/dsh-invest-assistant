@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""公司配置加载器：从 config/extraction/<TICKER>.json 读取 CompanyConfig。"""
+"""公司配置加载器：从 config/segment/extraction/<TICKER>.json 读取 CompanyConfig。"""
 from __future__ import annotations
 
 import json
@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 DEFAULT_CONFIG_DIR = (
-    Path(__file__).resolve().parents[3] / "config" / "extraction"
+    Path(__file__).resolve().parents[3] / "config" / "segment" / "extraction"
 )
 
 

@@ -266,7 +266,7 @@ test('the explain view renders the four comparison stages', () => {
           { label: '量能确认', required: '量比 ≥ 1.0', actual: '量比 1.24', satisfied: true, gap: null, params: ['量能倍数'] }
         ],
         reasons: ['「通道突破」未满足：要求 收盘 > 101.5027，实际 收盘 100.1871（差距 1.3156）'],
-        suggestions: [{ param: 'entryPeriod', label: '入场周期', current: 20, suggested: 15, why: '缩短回看窗口', condition: '通道突破', path: 'config/strategy.json → strategies.turtle.params.entryPeriod' }],
+        suggestions: [{ param: 'entryPeriod', label: '入场周期', current: 20, suggested: 15, why: '缩短回看窗口', condition: '通道突破', path: 'config/strategy/strategy.json → strategies.turtle.params.entryPeriod' }],
         notes: []
       },
       {
@@ -285,7 +285,7 @@ test('the explain view renders the four comparison stages', () => {
       }
     ],
     reasons: ['「通道突破」未满足：要求 收盘 > 101.5027，实际 收盘 100.1871（差距 1.3156）'],
-    suggestions: [{ param: 'entryPeriod', label: '入场周期', current: 20, suggested: 15, why: '缩短回看窗口', condition: '通道突破', path: 'config/strategy.json → strategies.turtle.params.entryPeriod' }],
+    suggestions: [{ param: 'entryPeriod', label: '入场周期', current: 20, suggested: 15, why: '缩短回看窗口', condition: '通道突破', path: 'config/strategy/strategy.json → strategies.turtle.params.entryPeriod' }],
     notes: ['未通过的条件都受当日行情限制'],
     warnings: []
   }

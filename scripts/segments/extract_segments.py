@@ -9,7 +9,7 @@
   1. 加载 engine/ 下的纯 Python 提取引擎（支持 HTML + PDF）
   2. 通过 FinancialFileFilter 过滤候选财报文件
   3. 按文件扩展名分发给 HtmlFileSegmentParser / PdfFileSegmentParser
-  4. 按策略模式（HtmlLayoutHandler / PdfLayoutHandler）+ 公司配置（config/extraction/<TICKER>.json）
+  4. 按策略模式（HtmlLayoutHandler / PdfLayoutHandler）+ 公司配置（config/segment/extraction/<TICKER>.json）
      提取分部数据
   5. 打印/回写 JSON 路径，供下游消费；--excel 时直接生成 Excel 并打印 xlsx 路径
 
@@ -29,7 +29,6 @@ import logging
 import os
 import sys
 import time
-import traceback
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -283,7 +282,7 @@ def parse_args() -> argparse.Namespace:
         "--config-dir",
         type=Path,
         default=None,
-        help="公司配置目录（含 <TICKER>.json）；默认使用插件自带的 config/extraction/",
+        help="公司配置目录（含 <TICKER>.json）；默认使用插件自带的 config/segment/extraction/",
     )
     parser.add_argument(
         "--output",

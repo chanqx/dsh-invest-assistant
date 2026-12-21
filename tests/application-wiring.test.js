@@ -84,10 +84,11 @@ test('config: user workspace config overrides bundled defaults', () => {
   assert.equal(cfg.configSource.catalog, 'bundle')
   // Provide a user override and confirm it wins.
   fs.mkdirSync(cfg.paths.userConfig, { recursive: true })
-  const bundle = JSON.parse(fs.readFileSync(path.join(cfg.packageRoot, 'config', 'metric-catalog.json'), 'utf8'))
+  const bundle = JSON.parse(fs.readFileSync(path.join(cfg.packageRoot, 'config', 'statement', 'metric-catalog.json'), 'utf8'))
   const metrics = Array.isArray(bundle) ? bundle : bundle.metrics
   const trimmed = { metrics: metrics.slice(0, 5) }
-  fs.writeFileSync(path.join(cfg.paths.userConfig, 'metric-catalog.json'), JSON.stringify(trimmed))
+  fs.mkdirSync(path.join(cfg.paths.userConfig, 'statement'), { recursive: true })
+  fs.writeFileSync(path.join(cfg.paths.userConfig, 'statement', 'metric-catalog.json'), JSON.stringify(trimmed))
   const cfg2 = loadConfig({ home })
   assert.equal(cfg2.configSource.catalog, 'user')
   assert.equal(cfg2.catalog.list.length, 5)

@@ -10,7 +10,7 @@
 
 在谈缺口之前，先把已有的盘点清楚，避免重复登记。
 
-### 0.1 委员会角色（`config/diagnosis.json` 的 `roles`）
+### 0.1 委员会角色（`config/diagnosis/diagnosis.json` 的 `roles`）
 
 | 角色 id | 名称 | 所代表的方法论 |
 | --- | --- | --- |
@@ -160,7 +160,7 @@
 | 优先级 | 做什么 | 为什么 | 依赖 |
 | --- | --- | --- | --- |
 | **P0** | 会计法证评分：**Piotroski F-score、Altman Z、Beneish M、Sloan 应计** | 纯算式，本地 `fin.db` 三大表就能算；可解释、可复现；补的正是「基本面分析师只看趋势、不验真伪」的盲区（缺口 B） | 无外部依赖 |
-| **P0** | 用 **7 Powers + 波特五力** 替换公司评估专家那段护城河罗列 | 现在是词表，缺可打分结构；7 Powers 自带「如何被侵蚀」的判据（缺口 C） | 改 `config/diagnosis.json` 的 persona 与 dimensions 提示 |
+| **P0** | 用 **7 Powers + 波特五力** 替换公司评估专家那段护城河罗列 | 现在是词表，缺可打分结构；7 Powers 自带「如何被侵蚀」的判据（缺口 C） | 改 `config/diagnosis/diagnosis.json` 的 persona 与 dimensions 提示 |
 | **P1** | 新增 2 个角色：**费雪 / 林奇**（成长与困境反转）、**芒格**（逆向 + 误判清单 + 证伪程序） | 一次补上缺口 A 与缺口 D；比再加三位价值大师有用得多 | 只改配置，无需动代码 |
 | **P1** | 策略层加 **双动量 / 52 周新高 / 横截面动量** | 现有 5 套全是单标的**时序**策略，没有相对强度类 | `lib/domain/strategy/` 新增规则 + 注册表 |
 | **P2** | 塔勒布的凸性与杠铃、凯利 / 遍历性 做仓位模块 | 关系到「重仓归零」，但改动面涉及回测的资金管理部分 | 改 `simulator.js` 与仓位逻辑 |
@@ -186,7 +186,7 @@ P0 的两项都不需要新角色：一个给基本面分析师加算式，一�
 
 ## 12. 附：诊断角色文档的三处笔误
 
-核对 `docs/diagnosis-roles.md` 时发现的（**不影响运行**，角色 id 以 `config/diagnosis.json` 为准）：
+核对 `docs/diagnosis-roles.md` 时发现的（**不影响运行**，角色 id 以 `config/diagnosis/diagnosis.json` 为准）：
 
 1. **第 9 / 11 / 12 / 13 行的 id 与配置不一致**：文档写 `buffet` / `o-neil` / `Simons` / `green-blatt`，配置里实际是 `buffett` / `oneil` / `simons` / `greenblatt`。按 id 过滤（`invest_diagnose` 的 `roles` 参数）时要用配置里的写法。
 2. **第 2.8 节与第 2.9 节的标题都叫「吉姆·西蒙斯」**，而第 2.9 节的正文讲的是格林布拉特的神奇公式。正确标题应为「乔尔·格林布拉特」。

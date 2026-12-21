@@ -112,7 +112,7 @@ invest_strategy_run(ticker, startDate, endDate, capital, params, ...)
 新增：
 
 ```
-config/strategy.json
+config/strategy/strategy.json
 scripts/fetch_kline_json.py
 lib/infra/futu/kline.js
 lib/domain/strategy/{indicators,turtle,vsa,trend,meanrev,livermore,volatility,simulator,metrics,periods,registry,backtest}.js
@@ -128,7 +128,7 @@ tests/python/test_fetch_kline_py.py
 
 ```
 index.js                                  # 注册 3 个 invest_strategy_* 工具
-lib/infra/base/config.js                  # DEFAULTS.strategy + 读取 config/strategy.json + configSource
+lib/infra/base/config.js                  # DEFAULTS.strategy + 读取 config/strategy/strategy.json + configSource
 lib/infra/db/schema.js                    # fin_kline / fin_backtest_run
 lib/infra/db/sqlite.js、mysql.js、store.js # 新表读写方法（两方言 + typedef）
 lib/interaction/api/webApi.js             # 挂载 4 条 strategy 路由
@@ -145,7 +145,7 @@ package.json                              # 版本 0.9.0
 | 新工具 | `index.js` toolDefs（实现委托 `lib/application/strategy/tools.js`） |
 | 新领域能力 | `lib/domain/strategy/backtest.js`（query/build/forceBuild）+ 架构测试断言 |
 | 新数据源 | `lib/infra/futu/kline.js`（与 `env`/`client` 同目录，复用共享基建） |
-| 新可调参数 | `config/strategy.json` + `lib/infra/base/config.js` 的 `DEFAULTS.strategy` |
+| 新可调参数 | `config/strategy/strategy.json` + `lib/infra/base/config.js` 的 `DEFAULTS.strategy` |
 | 新表 | `lib/infra/db/schema.js`（单一声明，两方言） |
 | 新视图 | `lib/interaction/view/backtestMarkdown.js` |
 
@@ -156,13 +156,6 @@ package.json                              # 版本 0.9.0
 ### 3.1 数据来源
 
 唯一实时来源：futu OpenD `request_history_kline`。
-
-```python
-request_history_kline(code, start='2015-01-01', end='2025-01-01',
-                      ktype=KLType.K_DAY, autype=AuType.QFQ,
-                      fields=[KL_FIELD.ALL], max_count=1000, page_req_key=None)
-# 返回 (ret, data: DataFrame | err, page_req_key)
-```
 
 - `code` 复用 `lib/infra/base/util.js` 的 `toDataSourceCode()`：`US.AAPL` / `HK.00700` / `SH.600519` / `SZ.000001`。
 - 字段：`time_key, open, close, high, low, volume, turnover, change_rate, last_close`。
@@ -273,7 +266,7 @@ export async function fetchKline({ ticker, start, end, ktype, autype, config, ti
 
 ### 4.3 海龟交易法规则（精确定义）
 
-参数（全部可配置，默认值来自 `config/strategy.json`）：
+参数（全部可配置，默认值来自 `config/strategy/strategy.json`）：
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
@@ -322,7 +315,7 @@ volRatio  = volume / 均量(N=volumePeriod)   （相对成交量）
 
 关键设计选择：**所有判定都是相对当根自身的度量**，不存在“滚动支撑/阻力”这类会在持仓期间悄悄刷新的锚点。这正是威科夫版本失败的原因所在（见下方“设计取舍”），VSA 从规则形态上消除了它。
 
-参数（全部可配置，默认值来自 `config/strategy.json` 的 `strategies.vsa`）：
+参数（全部可配置，默认值来自 `config/strategy/strategy.json` 的 `strategies.vsa`）：
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
@@ -514,7 +507,7 @@ export function getStrategy(id)    // {id,name,defaults,validate,create}
 - 每个注册项字段：`{id, name, description, defaults, normalizeParams, create, paramSpecs}`；`paramSpecs` 同时驱动 Web 参数表单与 `invest_strategy_detail`，因此新增可调项只需加一条 spec。
 - 约束：`lib/domain/strategy/` 的纯计算模块相对 import 只能指向同目录的纯计算模块（`tests/architecture-layers.test.js` 断言），共享的指标与仓位逻辑必须放该目录内（如 `volatility.js`）。
 - `validate(params)` 做范围与互斥校验（`entryPeriod > exitPeriod`、`maxUnits >= 1`、`allowShort` 必须 false 等），错误信息中文。
-- 注册表不读配置；默认值来自 `config/strategy.json`，由实验层合并后传入。
+- 注册表不读配置；默认值来自 `config/strategy/strategy.json`，由实验层合并后传入。
 
 ---
 
@@ -664,7 +657,7 @@ export function renderRunList(runs)    // 运行列表
 
 ## 7. 配置设计
 
-新增 `config/strategy.json`（bundle 只读默认），可被 `<workspace>/config/strategy.json` 覆盖，调用参数优先级最高：
+新增 `config/strategy/strategy.json`（bundle 只读默认），可被 `<workspace>/config/strategy/strategy.json` 覆盖，调用参数优先级最高：
 
 ```json
 {
@@ -712,8 +705,8 @@ export function renderRunList(runs)    // 运行列表
 }
 ```
 
-- `lib/infra/base/config.js`：`DEFAULTS.strategy` 增加同结构；`loadConfig()` 读取 `<workspace>/config/strategy.json` 优先于 bundle，写入 `configSource.strategy`。
-- 合并顺序：`DEFAULTS.strategy` → bundle/user `config/strategy.json` → 工具 `params`；结果返回 `effectiveParams` 与 `configSource`。
+- `lib/infra/base/config.js`：`DEFAULTS.strategy` 增加同结构；`loadConfig()` 读取 `<workspace>/config/strategy/strategy.json` 优先于 bundle，写入 `configSource.strategy`。
+- 合并顺序：`DEFAULTS.strategy` → bundle/user `config/strategy/strategy.json` → 工具 `params`；结果返回 `effectiveParams` 与 `configSource`。
 - 禁止硬编码：佣金/滑点/限频/窗口/预热/手数全部来自配置（CLAUDE.md 5.2）。
 
 ---
@@ -791,7 +784,7 @@ export function renderRunList(runs)    // 运行列表
 
 | 阶段 | 内容 | 主要文件 | 验收标准 |
 | --- | --- | --- | --- |
-| P0 配置与存储 | `config/strategy.json`、`DEFAULTS.strategy`、两张表、store 方法（sqlite+mysql） | `config/strategy.json`、`lib/infra/base/config.js`、`lib/infra/db/{schema,sqlite,mysql,store}.js` | 建表幂等；两方言字段一致；`strategy-store.test.js` 绿 |
+| P0 配置与存储 | `config/strategy/strategy.json`、`DEFAULTS.strategy`、两张表、store 方法（sqlite+mysql） | `config/strategy/strategy.json`、`lib/infra/base/config.js`、`lib/infra/db/{schema,sqlite,mysql,store}.js` | 建表幂等；两方言字段一致；`strategy-store.test.js` 绿 |
 | P1 行情基建 | K 线侧车 + 适配器 + 单测 | `scripts/fetch_kline_json.py`、`lib/infra/futu/kline.js`、`tests/strategy-kline.test.js`、`tests/python/test_fetch_kline_json.py` | 无 OpenD 时中文报错且 exit 2；有 OpenD 时分页拉满窗口；解析/错误映射用例绿 |
 | P2 策略引擎 | 指标、海龟规则、撮合、绩效、注册表、单测 | `lib/domain/strategy/*.js`、`tests/strategy-engine.test.js` | 突破/退出/止损/加仓/整手/无未来函数用例绿；纯函数无 IO |
 | P3 实验层 | 生命周期、取数编排、复用语义、单测 | `lib/domain/strategy/backtest.js`、`tests/strategy-experiment.test.js` | 同参复用同一 runId；改参/改数据重算；force 覆盖 |
@@ -807,11 +800,11 @@ export function renderRunList(runs)    // 运行列表
 
 实测（同窗口 2021-01-01..2026-06-30，默认参数）：AAPL 上 turtle +102.39%（回撤 8.84%、夏普 1.02、20 笔）、trend/dual_ma −3.08%（10 笔）、trend/tsmom +7.08%（18 笔）、meanrev/bollinger +0.95%（15 笔）、meanrev/rsi2 −8.55%（41 笔）、买入持有 +130.12%；00700 上 turtle +9.02%（23 笔）、trend/dual_ma +5.93%（4 笔）、trend/tsmom −3.29%、meanrev/bollinger +3.28%（11 笔）、meanrev/rsi2 +3.86%（30 笔）、买入持有 −15.59%。四条新路径在两标的上均未跑赢各自的 turtle 基线且夏普多为负——属单一标的、单一窗口的样本噪声（趋势跟踪在 2022 年震荡市被反复止损；均值回归在单边新高里吃不到主升段），不能据此判定策略优劣，需换标的与窗口再验。因此四项默认参数均保持教科书口径，未对样本做拟合。
 
-实施状态补充（利弗莫尔关键点，2026-12-07）：新增 `lib/domain/strategy/livermore.js`（35 个可调参数，设计稿见 [livermore-strategy-design.md](./livermore-strategy-design.md)），`indicators.js` 新增 `priorRange`（前 N 根箱体 `{upper, lower, width, count}`，`count` 供 `consolidationMinBars` 判整固根数）；注册表扩到 5 个策略，`lib/infra/base/config.js` 与 `config/strategy.json` 同步 `livermore` 段。三处硬编码策略清单（`strategy-engine`、`strategy-trend-meanrev`、`strategy-vsa`）与架构测试的纯模块白名单已补 `livermore`。`tests/strategy-livermore.test.js` 15 用例绿；`strategy-*.test.js` + `web-api` + `architecture-layers` 共 103 用例（102 通过、1 跳过）。取向：`stopMode` 最终为 `last_entry` / `first_entry` 两档（原设计的 `per_unit` 在撮合层单一 `stopPrice` 的约束下无法表达），默认 `last_entry` 与海龟同语义。
+实施状态补充（利弗莫尔关键点，2026-12-07）：新增 `lib/domain/strategy/livermore.js`（35 个可调参数，设计稿见 [livermore-strategy-design.md](./livermore-strategy-design.md)），`indicators.js` 新增 `priorRange`（前 N 根箱体 `{upper, lower, width, count}`，`count` 供 `consolidationMinBars` 判整固根数）；注册表扩到 5 个策略，`lib/infra/base/config.js` 与 `config/strategy/strategy.json` 同步 `livermore` 段。三处硬编码策略清单（`strategy-engine`、`strategy-trend-meanrev`、`strategy-vsa`）与架构测试的纯模块白名单已补 `livermore`。`tests/strategy-livermore.test.js` 15 用例绿；`strategy-*.test.js` + `web-api` + `architecture-layers` 共 103 用例（102 通过、1 跳过）。取向：`stopMode` 最终为 `last_entry` / `first_entry` 两档（原设计的 `per_unit` 在撮合层单一 `stopPrice` 的约束下无法表达），默认 `last_entry` 与海龟同语义。
 
 - 步数预估 35~45 个工具步；按 AGENTS.md 在 30/50 步节点主动汇报。
 
-实施状态补充（海龟量能确认，2026-12-04）：`lib/domain/strategy/turtle.js` 新增 `volumeConfirm` / `volumePeriod` / `volumeMultiple`（默认 true / 20 / 1），`lib/domain/strategy/indicators.js` 新增 `priorSma`（前 N 根均值，不含当根）。五处默认值（`TURTLE_DEFAULTS`、`normalizeTurtleParams`、`registry.js` 的 `TURTLE_PARAM_SPECS`、`lib/infra/base/config.js`、`config/strategy.json`）已对齐。测试：`tests/strategy-engine.test.js` 14 → 17（新增量能放行 / 量能拒绝 + 缺量能做空判 / 基准不含当根 / 预热延后各一条），全部绿灯；`strategy-experiment` 的 fixture 补了放量 bar（原为全平量，新规则下永不触发）。
+实施状态补充（海龟量能确认，2026-12-04）：`lib/domain/strategy/turtle.js` 新增 `volumeConfirm` / `volumePeriod` / `volumeMultiple`（默认 true / 20 / 1），`lib/domain/strategy/indicators.js` 新增 `priorSma`（前 N 根均值，不含当根）。五处默认值（`TURTLE_DEFAULTS`、`normalizeTurtleParams`、`registry.js` 的 `TURTLE_PARAM_SPECS`、`lib/infra/base/config.js`、`config/strategy/strategy.json`）已对齐。测试：`tests/strategy-engine.test.js` 14 → 17（新增量能放行 / 量能拒绝 + 缺量能做空判 / 基准不含当根 / 预热延后各一条），全部绿灯；`strategy-experiment` 的 fixture 补了放量 bar（原为全平量，新规则下永不触发）。
 
 实测取舍（2021-01-01..2026-06-30，OpenD 前复权日线，同一份数据、同一成本口径）：
 

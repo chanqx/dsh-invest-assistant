@@ -28,7 +28,7 @@ test('segment extraction writes a per-ticker override and loadExtractionConfig s
   })
   assert.equal(written.ok, true)
   assert.equal(written.source, 'user')
-  const file = path.join(home, 'config', 'extraction', '00700.json')
+  const file = path.join(home, 'config', 'segment', 'extraction', '00700.json')
   assert.ok(fs.existsSync(file))
   const stored = JSON.parse(fs.readFileSync(file, 'utf8'))
   assert.equal(stored.companyCode, '00700')

@@ -4,7 +4,7 @@
 - 日期：2026-12-07
 - 目标仓库：`dsh-invest-assistant`
 - 依据：《买在关键点》（杰西 · 利弗莫尔 / Jesse Livermore，Pivotal Points 交易体系）
-- 状态：已按第 10 节清单落地——`lib/domain/strategy/livermore.js`（35 个可调参数）、`indicators.js` 的 `priorRange`、注册表与 `config/strategy.json` 的 `livermore` 段、`tests/strategy-livermore.test.js`（15 用例）。落地时两处与 v0.1 不同：`stopMode` 枚举改为 `last_entry` / `first_entry`（`per_unit` 在撮合层单一 `stopPrice` 下无法表达）；`priorRange` 额外返回 `count`（窗口内有效 bar 数）供 `consolidationMinBars` 使用。
+- 状态：已按第 10 节清单落地——`lib/domain/strategy/livermore.js`（35 个可调参数）、`indicators.js` 的 `priorRange`、注册表与 `config/strategy/strategy.json` 的 `livermore` 段、`tests/strategy-livermore.test.js`（15 用例）。落地时两处与 v0.1 不同：`stopMode` 枚举改为 `last_entry` / `first_entry`（`per_unit` 在撮合层单一 `stopPrice` 下无法表达）；`priorRange` 额外返回 `count`（窗口内有效 bar 数）供 `consolidationMinBars` 使用。
 
 ---
 
@@ -12,8 +12,8 @@
 
 把《买在关键点》的交易框架翻译成**该仓库现有策略引擎可直接承载**的规则集：
 
-1. 沿用现有四层结构与环境：规则集落在 `lib/domain/strategy/livermore.js`（L3 纯函数规则），由 `simulator.js` 撮合，经 `registry.js` 注册，参数由 `config/strategy.json` 的 `strategies.livermore` 驱动。
-2. **所有指标与进出场时机可配置**：不进代码、不硬编码，全部走三层配置覆盖（bundle `config/strategy.json` → `<workspace>/config/strategy.json` → 调用参数 `params`）。
+1. 沿用现有四层结构与环境：规则集落在 `lib/domain/strategy/livermore.js`（L3 纯函数规则），由 `simulator.js` 撮合，经 `registry.js` 注册，参数由 `config/strategy/strategy.json` 的 `strategies.livermore` 驱动。
+2. **所有指标与进出场时机可配置**：不进代码、不硬编码，全部走三层配置覆盖（bundle `config/strategy/strategy.json` → `<workspace>/config/strategy/strategy.json` → 调用参数 `params`）。
 3. 与现有 `turtle` / `vsa` / `trend` / `meanrev` 保持同一契约（`prepare / entrySignal / exitSignal / addLevel / stopLevel / sizeUnit`），使回测、复用、报告、Web/CLI/工具能力零改动即可用。
 
 **非目标**：不接实盘；不做多标的组合与资金分配；不做参数寻优；不做分钟级行情；不新增运行时依赖。
@@ -70,7 +70,7 @@
 
 ---
 
-## 4. 参数总表（默认值即 `config/strategy.json` 内容）
+## 4. 参数总表（默认值即 `config/strategy/strategy.json` 内容）
 
 ### 4.1 趋势与结构
 
@@ -268,9 +268,10 @@ warmup = max( trendPeriod + trendSlopeBars,
 
 ## 7. 配置落位
 
-### 7.1 `config/strategy.json` 新增段
+### 7.1 `config/strategy/strategy.json` 新增段
 
 ```json
+{
 "strategies": {
   "livermore": {
     "enabled": true,
@@ -313,19 +314,20 @@ warmup = max( trendPeriod + trendSlopeBars,
     }
   }
 }
+}
 ```
 
 ### 7.2 同步位置
 
 | 位置 | 改动 |
 | --- | --- |
-| `config/strategy.json` | 新增 `strategies.livermore` |
+| `config/strategy/strategy.json` | 新增 `strategies.livermore` |
 | `lib/infra/base/config.js` `DEFAULTS.strategy.strategies` | 同结构默认值（与 JSON 逐字段一致，测试会比对） |
 | `lib/domain/strategy/registry.js` | 新增 `LIVERMORE_PARAM_SPECS` + `STRATEGIES.livermore = { id, name, description, defaults: LIVERMORE_DEFAULTS, normalizeParams, create, paramSpecs }` |
 | `lib/domain/strategy/livermore.js` | 新增规则集（`LIVERMORE_DEFAULTS` / `normalizeLivermoreParams` / `createLivermore`） |
 | `lib/domain/strategy/indicators.js` | 新增 `priorRange(bars, period)`（`U/L/箱高/count` 一次扫描） |
 
-三层覆盖优先级沿用不变：`DEFAULTS.strategy` → bundle `config/strategy.json` → `<workspace>/config/strategy.json` → 调用 `params`。
+三层覆盖优先级沿用不变：`DEFAULTS.strategy` → bundle `config/strategy/strategy.json` → `<workspace>/config/strategy/strategy.json` → 调用 `params`。
 
 ---
 
@@ -362,7 +364,7 @@ invest_strategy_run / CLI strategy-run / POST /invest/api/strategy/run
 | · 撮合对齐 | 与 `simulator` 集成：信号 `i` → 成交 `i+1` 开盘价 × (1 ± 滑点) |
 | `tests/architecture-layers.test.js` | `livermore.js` 加入 `STRATEGY_PURE_MODULES`，纯度扫描不得出现越层 import |
 | 三处硬编码策略清单 | `tests/strategy-engine.test.js:45`、`tests/strategy-trend-meanrev.test.js:210`、`tests/strategy-vsa.test.js:72` 的 `assert.deepEqual(ids, ['meanrev','trend','turtle','vsa'])` 需补 `'livermore'`（排序后为 `['livermore','meanrev','trend','turtle','vsa']`） |
-| 参数规格与默认值 | `strategy-detail` 返回 35 条 `paramSpecs`；`config/strategy.json` 与 `lib/infra/base/config.js` 的 `DEFAULTS.strategy.strategies.livermore` 逐字段一致 |
+| 参数规格与默认值 | `strategy-detail` 返回 35 条 `paramSpecs`；`config/strategy/strategy.json` 与 `lib/infra/base/config.js` 的 `DEFAULTS.strategy.strategies.livermore` 逐字段一致 |
 | `npm test` | 全绿（尤其架构测试不得因新 import 破防） |
 
 ---
@@ -374,7 +376,7 @@ invest_strategy_run / CLI strategy-run / POST /invest/api/strategy/run
 | P1 | `lib/domain/strategy/livermore.js` | 新增：默认值、参数校验、规则集 |
 | P2 | `lib/domain/strategy/indicators.js` | 新增 `priorRange` |
 | P3 | `lib/domain/strategy/registry.js` | 新增 `LIVERMORE_PARAM_SPECS` + 注册项 |
-| P4 | `config/strategy.json`、`lib/infra/base/config.js` | 新增 `strategies.livermore`（两处逐字段一致） |
+| P4 | `config/strategy/strategy.json`、`lib/infra/base/config.js` | 新增 `strategies.livermore`（两处逐字段一致） |
 | P5 | `tests/strategy-livermore.test.js`、`tests/architecture-layers.test.js` | 新增用例 + 纯模块清单补 `livermore.js` |
 | P6 | `README.md`、`skills/invest-assistant/SKILL.md`、`docs/trading-strategy-design.md` | 工具/策略表补 `livermore` 一行（4 → 5） |
 

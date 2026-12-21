@@ -280,7 +280,7 @@ lib/
 
 ---
 
-## 6. 配置（`config/option.json` + `DEFAULTS.option`）
+## 6. 配置（`config/option/option.json` + `DEFAULTS.option`）
 
 ```json
 {
@@ -337,7 +337,7 @@ lib/
 
 - `strategies.<id>.enabled` 是各族的总开关（缺省全开）；`recommend.strategies` 这个名字不再使用，避免与顶层 `strategies` 混淆。
 - `classic.families` 列出编排器可挑选的族，缺省 = 除 `input` 外的全部经典族（`input` 依赖用户方向，不能被编排器替用户选）。
-- 新增参数一律走配置（`lib/infra/base/config.js` 的 `DEFAULTS.option` + `loadConfig` 读取 + `configSource.option`），JS 内不写死阈值；风险利率、交易日/年等复用 `config/strategy.json`。
+- 新增参数一律走配置（`lib/infra/base/config.js` 的 `DEFAULTS.option` + `loadConfig` 读取 + `configSource.option`），JS 内不写死阈值；风险利率、交易日/年等复用 `config/strategy/strategy.json`。
 
 ---
 
@@ -413,7 +413,7 @@ GET /invest/api/option/runs?ticker=AAPL&runId=opt_xxx
 
 | Phase | 内容 | 交付 | 状态 |
 | --- | --- | --- | --- |
-| P0 | `config/option.json` + `DEFAULTS.option` + `configSource.option` + `pathsFor()` 增加 `option` 目录字段 | 配置与目录就绪（**不碰 schema**） | ✅ |
+| P0 | `config/option/option.json` + `DEFAULTS.option` + `configSource.option` + `pathsFor()` 增加 `option` 目录字段 | 配置与目录就绪（**不碰 schema**） | ✅ |
 | P1 | `scripts/fetch_option_chain_json.py` 侧车 + `lib/infra/futu/option.js`（含 `lib/infra/option/store.js` 文件读写） | 期权数据可取可查 | ✅ |
 | P2 | 纯函数模块 `normal/probability/payoff/kelly/strikes` + 单测 | 算法内核可信 | ✅ |
 | P3 | `domain/option/strategies.js`（七族 + `classic` 编排）+ `chain.js` + `recommend.js`（含数据指纹复用） | 领域能力完整 | ✅ |

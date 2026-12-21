@@ -539,7 +539,7 @@ test('industry: no executor and bad arguments are explicit errors, never a crash
   const noExecutor = await run(config, { industry: 'coal' }, { evidenceOverride: stubEvidence() })
   assert.equal(noExecutor.ok, false)
   assert.ok(noExecutor.error.startsWith('没有可用的执行器：'))
-  assert.ok(noExecutor.hint.includes('config/industry.json'))
+  assert.ok(noExecutor.hint.includes('config/industry/industry.json'))
 
   const explicitInline = await run(config, { industry: 'coal', executor: 'inline' }, { evidenceOverride: stubEvidence() })
   assert.equal(explicitInline.ok, false)
