@@ -76,9 +76,25 @@ class MetricBlocksHtmlHandler:
               sink: Dict[str, Segment]) -> int:
         fyem = int(getattr(cfg, "fiscalYearEndMonth", 12) or 12)
         default_quarter = period_type_util.determinePeriodType(table, fyem) or "Q3"
-        seq = period_sequence.build(table, default_quarter, fyem)
-        if not seq:
+        # Keep the *original* column index.  A table may have dash/blank cells,
+        # spacer columns, percentage columns and a USD column beside its RMB
+        # columns; compacting the numeric cells shifts every later period to the
+        # wrong year and can silently turn USD amounts into RMB.
+        columns = period_sequence._collect_year_columns(table, default_quarter, fyem)
+        if not columns:
             return 0
+        columns_by_index = {c.columnIdx: c for c in columns}
+        currency_by_column = period_sequence.currency_columns(table)
+        target_currency = (cfg.defaultCurrency or table.getCurrency() or '').strip().upper()
+        # HTML tables do not retain colspans.  In annual tables the date headers
+        # and the numeric cells share cell indexes, while some press releases
+        # (LI 6-K) use narrower header rows: dates at 1,4,7,10 but amounts at
+        # 2,6,10,14.  Preserve the original indexes when they are real columns;
+        # otherwise map by document order (never by compacting only one row).
+        row_numbers = [(row, self._numbers_by_column(row)) for row in table.getRows()]
+        max_numbers = max((len(nums) for _, nums in row_numbers), default=0)
+        numeric_indexes = {idx for _, nums in row_numbers if len(nums) == max_numbers for idx, _ in nums}
+        indexed_columns = bool(columns_by_index) and set(columns_by_index) <= numeric_indexes
 
         blocks = list(cfg.metricBlocks or [])
         seg_rows = list(cfg.segmentCodesByRow or [])
@@ -111,8 +127,16 @@ class MetricBlocksHtmlHandler:
                 continue
             if current is None:
                 continue
-            nums = self._numbers(row)
-            if not nums:
+            cells = next((nums for candidate, nums in row_numbers if candidate is row), [])
+            if not cells:
+                continue
+            if indexed_columns:
+                cells = [(columns_by_index[idx], value) for idx, value in cells if idx in columns_by_index]
+            elif len(cells) == len(columns):
+                cells = list(zip(columns, (value for _, value in cells)))
+            else:
+                # A missing amount in a compressed header layout is ambiguous:
+                # skipping the row is safer than shifting later quarters left.
                 continue
             if pos >= len(seg_rows):
                 # 分部行已全部消费，区块结束：后面的行属于别的口径（营业费用等），
@@ -124,11 +148,17 @@ class MetricBlocksHtmlHandler:
             if _is_skip_segment(seg_code):
                 pos += 1
                 continue
-            for i in range(min(len(nums), len(seq))):
-                period = seq[i]
-                if not period:
+            for column, value in cells:
+                period = column.period
+                # A dual-currency table labels each amount column.  Never fall
+                # back to positional period/value zipping: only the reporting
+                # currency configured for the company belongs in this series.
+                column_currency = currency_by_column.get(column.columnIdx) or (column.currency or '').upper()
+                if column_currency and target_currency and column_currency != target_currency:
                     continue
-                v = nums[i]
+                if not column_currency and target_currency and (table.getCurrency() or '').upper() != target_currency:
+                    continue
+                v = value
                 if negate:
                     v = -abs(v)
                 values.setdefault((seg_code, current, period), v)
@@ -184,6 +214,23 @@ class MetricBlocksHtmlHandler:
                 if nxt is not None and (nxt.getText() or "").strip() == "%":
                     continue
             out.append(c.getNumericValue())
+        return out
+
+    @staticmethod
+    def _numbers_by_column(row: TableRow) -> List[tuple]:
+        """Return (original cell index, numeric value), without closing gaps."""
+        out = []
+        cells = row.getCells() or []
+        for idx, c in enumerate(cells):
+            if c is None or not c.isNumeric():
+                continue
+            if "%" in (c.getText() or ""):
+                continue
+            if idx + 1 < len(cells):
+                nxt = cells[idx + 1]
+                if nxt is not None and (nxt.getText() or "").strip() == "%":
+                    continue
+            out.append((idx, c.getNumericValue()))
         return out
 
     @staticmethod

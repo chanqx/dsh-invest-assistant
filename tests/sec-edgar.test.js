@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   classifyIssuer,
+  classifyEarningsRelease,
   scoreStatementHtml,
   findEdgar,
   pickStatementDocument,
@@ -77,7 +78,8 @@ test('sec: FPI tickers resolve 20-F for annual and the ex99-1 exhibit for quarte
   }
   const cover = '<html><body>FORM 6-K EXHIBIT INDEX 99.1 Press Release</body></html>'
   const exhibit =
-    '<html><body>UNAUDITED CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS ' +
+    '<html><body><h1>Li Auto Inc. Announces Unaudited Third Quarter 2026 Financial Results</h1>' +
+    'UNAUDITED CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS ' +
     'Three months ended September 30, 2026 Revenue Net income Gross profit Operating income financial results</body></html>'
   await withFetch(
     async (url) => {
@@ -167,4 +169,45 @@ test('sec: a text-decoded PDF is rejected instead of saved as blank', () => {
   ])
   assert.throws(() => assertSoundPdf(corrupted), /corrupted by text decoding/)
   assert.throws(() => assertSoundPdf(Buffer.from('<html>nope</html>')), /not a PDF/)
+})
+
+test('sec: earnings release classifier requires a financial headline, finance terms and period', () => {
+  const release = '<html><body><h1>Li Auto Inc. Announces Unaudited Third Quarter 2023 Financial Results</h1><p>Total revenues reached RMB34 billion. For the three months ended September 30, 2023 net income was positive.</p></body></html>'
+  const result = classifyEarningsRelease(release)
+  assert.equal(result.earningsRelease, true)
+  assert.match(result.headline, /Announces.*Financial Results/)
+  const forward = release + '<p>The company delivered vehicles and outlined other business highlights.</p>'.repeat(30) + '<p>Risk factors: an equity distribution agreement may dilute holders.</p>'
+  assert.equal(classifyEarningsRelease(forward).earningsRelease, true)
+  const nonReleases = [
+    '<html><body>Li Auto Inc. Announces Financial Results. Revenue and net income for the three months ended September 30, 2023. Take no responsibility for the contents of this announcement.</body></html>',
+    '<html><body>INDEX TO UNAUDITED CONDENSED CONSOLIDATED FINANCIAL STATEMENTS Three months ended September 30, 2023 Revenue Net income Announces results</body></html>',
+    '<html><body>EX-101 IDEA: XBRL DOCUMENT Revenues for the three months ended September 30, 2023 net income</body></html>',
+    '<html><body>Equity Distribution Agreement. Revenues and net income for the year ended December 31, 2025.</body></html>',
+    '<html><body>Board notice. Revenue grew and net income improved for the three months ended September 30, 2023.</body></html>'
+  ]
+  for (const html of nonReleases) assert.equal(classifyEarningsRelease(html).earningsRelease, false)
+})
+
+test('sec: 6-K picker reads past a legal attachment and XBRL pages to find the actual release', async () => {
+  const ref = { cik: 1791706, accession: '0001104659-26-000001' }
+  const listed = [
+    { name: 'R1.htm', size: 500000 },
+    { name: 'ex99-1.htm', size: 400000 },
+    { name: 'ex99-2.htm', size: 300000 }
+  ]
+  const visited = []
+  await withFetch(async (url) => {
+    const u = String(url)
+    visited.push(u.split('/').pop())
+    if (u.endsWith('/index.json')) return jsonResponse({ directory: { item: listed } })
+    if (u.endsWith('/R1.htm')) return htmlResponse('<html><body>IDEA: XBRL DOCUMENT</body></html>')
+    if (u.endsWith('/ex99-1.htm')) return htmlResponse('<html><body>Legal notice. Revenue for the three months ended September 30, 2026.</body></html>')
+    return htmlResponse('<html><body>Li Auto Inc. Announces Unaudited Third Quarter 2026 Financial Results. Revenues and net income for the three months ended September 30, 2026.</body></html>')
+  }, async () => {
+    const { pickSixKExhibit } = await import('../lib/infra/sec/edgar.js')
+    const picked = await pickSixKExhibit(ref, config)
+    assert.equal(picked.name, 'ex99-2.htm')
+    assert.equal(picked.earningsRelease, true)
+    assert.deepEqual(visited, ['index.json', 'ex99-1.htm', 'ex99-2.htm'])
+  })
 })

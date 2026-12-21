@@ -9,7 +9,7 @@
 | invest_get_stock_ticker | 公司名/代码 → 候选股票（交易所、市场、财报类型、监管机构） |
 | invest_build | 采集三大表 N 期数据，归一化入库（幂等；默认只补本地缺失的期间，force=true 时用 startPeriod/endPeriod 限定强制重建范围） |
 | invest_financial_query | 分层指标 × 期间表格；支持别名、派生比率、FCF、口径 |
-| invest_segment_query | 分部 × 指标 × 期间表格（需先下载财报） |
+| invest_segment_query | 分部 × 指标 × 期间表格。显式 periods 或 trailing quarters/limit 缺失时自动发现并下载对应财报，增量合并，不删窗口外正确旧数据；force=true 才全量重建。仅 H1/H2 披露的公司不强制季度；autoBuild=false 只读本地 |
 | invest_generate_segment_config | 输入 ticker，读取其财报自动生成 `config/extraction/<TICKER>.json` 分部提取配置：规则抽取 + 宿主 LLM 结构化 + 模型校验，未配置 LLM 时退回规则结果并标注 needsReview；默认只预览不落盘，确认后传 save=true 写入，已有文件需 replace=true 覆盖。无本地财报时自动下载 |
 | invest_filing_qa | 基于本地财报文件检索问答，带 [Cn] 引用 |
 | invest_key_metrics | 关键业务指标提取：从财报文本抽取三大表之外的指标（默认资本开支、股票回购、股息），默认先构建，无财报文件时自动下载 |

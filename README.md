@@ -193,7 +193,8 @@ node lib/interaction/api/cli.js query --ticker AAPL --home /path/to/workspace --
 优先读取本地 fin.db；当请求的数据缺失时自动触发采集并入库（每个领域服务都有 query / build / forceBuild 三态：query 只读、build 先查缺失再补建、forceBuild 直接重建）：
 
 - `invest_financial_query`：显式指定 metrics 且某些「指标 × 期间」在本地缺失时，自动执行 invest_build（数据存入 fin.db），随后用新数据重建结果表；返回值的 `backfilled` / `warnings` 标明回补情况。可用 `autoBuild: false` 关闭。
-- `invest_segment_query`：本地分部数据为空时，自动触发 build 并重做分部提取（结果存入 fin_segment / fin_segment_value）；同样支持 `autoBuild: false`。
+- `invest_segment_query`：本地分部数据为空时自动触发 build；显式给出 `periods`，或 `quarters` / `limit` 指定最近窗口而缺口季度时，只下载并筛选对应财报，把解析结果增量合并到 fin_segment / fin_segment_value，不删除窗口外已有的正确数据。仅按 H1/H2 披露的发行人不强制补季度；`force: true` 仍全量重建。同样支持 `autoBuild: false`。
+- 美股的季度业绩公告（6-K）只接真实业绩新闻稿，读取附件时跳过 XBRL 渲染页和法务附件；年度/季度报告保留已有文件，避免重复下载。
 - 所有结构化财务数据（三大表、分部、公司档案所用指标）均以 fin.db 为唯一存储；下载的财报文件放工作空间 financial_reports/<TICKER>/（按公司代码分目录，如 BABA、00700）。
 - `invest_build` 默认只补齐本地缺失的期间（本地期数已够则直接返回 `skipped: true`）；`force: true` 为强制重建，必须同时给出 `startPeriod` / `endPeriod`（如 2024Q1 / FY2025），只重抓该窗口内的数据，窗口外的历史保留不动。
 
