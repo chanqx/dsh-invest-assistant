@@ -30,6 +30,7 @@ invest_financial_query { "ticker": "BABA", "metrics": "毛利率,净利润" }
 invest_segment_query { "ticker": "BABA" }               # 分部收入/毛利
 invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英文原文）
 invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断报告
+invest_industry { "industry": "coal" }                   # 多 agent 行业分析报告（coal / liner）
 ```
 
 也可以直接打开 Web 页面 `http://127.0.0.1:18888/invest/ui`，页面有「公司列表」（默认）、「财务数据」（公司档案）、「条件选股」和「交易策略」四个 tab（见「交互式页面」）。
@@ -45,6 +46,7 @@ invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断
 - **交易策略回测**：以 futu OpenD 日线回放策略（海龟交易法、VSA 量价、趋势跟踪/TSMOM、布林带与 RSI-2 均值回归、利弗莫尔关键点、52 周新高动量），参数全部可配；结果落库、按参数与数据哈希复用。见下文「交易策略回测」。
 - **期权组合推荐**：给定目标日、目标价与信心指数（0–100），把观点校准成到期价格的对数正态分布，用凯利公式在期权链上挑选组合并给出建议张数；另有垂直价差、跨式/宽跨式、铁鹰式、蝶式等经典族可并行比较。见下文「期权组合推荐」。
 - **个股诊断（多 agent 委员会）**：协调者只编排不下结论，基本面 / 技术面 / 行业专家 / 公司评估专家 + 五位投资大师各自独立给交易建议；观点冲突时自动开多轮讨论，50 步预算到顶即暂停并输出进展报告，由用户决定是否续跑。见下文「个股诊断（多 agent 委员会）」。
+- **行业分析（多 agent 委员会）**：按 `config/industry/<id>.json` 冻结行业口径与成员公司证据包，市场体量 / 竞争优势 / 利润 / 个股四位分析师各自独立成文、审计师核验；审计发现矛盾或质询时开有界讨论，50 步预算到顶即暂停可续跑。见下文「行业分析（多 agent 委员会）」。
 
 ## 配置
 
@@ -61,13 +63,14 @@ invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断
 | `config/strategy.json` | 交易策略：K 线取数（`ktype`/`autype`/分页/缓存天数）、回测成本（佣金、滑点、印花税、无风险利率、每手股数）、海龟参数默认值 |
 | `config/option.json` | 期权组合推荐：链筛选（`deltaMin`/`deltaMax`/`minVolume`/`minOpenInterest`/`maxSpreadPct`/到期日策略）、快照历史天数、凯利参数（`fraction`/`maxFraction`/`gridPoints`/`volSource`/`ivBlendWeight`/`driftCapAnnualPct`/`minExpectedReturn`/`topN`）、风控（`maxLossPct`/`allowNakedShort`/`keepRuns`）、各策略族开关与参数 |
 | `config/diagnosis.json` | 个股诊断：步数预算（`maxSteps` 默认 50）、讨论轮次与并发、执行器（`executor` 首轮、`discussionExecutor` 讨论/提问轮，均支持 `auto`/`host`/`inline`）、证据包范围、冲突判定阈值、10 个角色（persona 可内联，也可用 `personaFile` 指向 `config/personas/*.md`；维度可写在 persona 文件的 `## 打分维度` 小节，JSON `dimensions` 作回退） |
+| `config/industry.json` + `config/industry/<id>.json` | 行业分析：步数预算（`maxSteps` 默认 50）、讨论轮次与并发、执行器（`executor`/`discussionExecutor`）、联网补齐开关、5 个角色（`market`/`moat`/`profit`/`company`/`auditor`，`personaFile` 指向 `config/personas/industry.md` 与 `config/industry/personas/*.md`）；行业配置定义 `tickers`、口径边界 `scope`、数据锚 `dataAnchors`、利润函数、护城河核验 `moatChecks`、敏感性、联网检索锚 `webQueries`、`outputTables` 与证据 `evidence`，同名 `<id>.md` 提供叙述性行业指引 |
 | `config/web.json` | Web 服务监听地址与端口 |
 
 用户覆盖可用 `invest_config_get` / `invest_config_set`（一期支持 `segment-extraction`），或直接写入 `<workspace>/config/` 下的同名文件。`invest_sql` 的允许策略不占配置文件。
 
 ## 工具
 
-invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_generate_segment_config / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set / invest_strategy_list / invest_strategy_detail / invest_strategy_run / invest_strategy_query / invest_strategy_explain / invest_option_strategies / invest_option_chain / invest_option_recommend / invest_option_runs / invest_diagnose / invest_diagnose_session / invest_diagnose_roles / invest_stock_screen / invest_stock_screen_fields / invest_stock_screen_runs
+invest_get_stock_ticker / invest_build / invest_financial_query / invest_segment_query / invest_generate_segment_config / invest_filing_qa / invest_earnings_call / invest_key_metrics / invest_download / invest_metrics / invest_sql / invest_fx_rate / invest_env_check / invest_config_get / invest_config_set / invest_strategy_list / invest_strategy_detail / invest_strategy_run / invest_strategy_query / invest_strategy_explain / invest_option_strategies / invest_option_chain / invest_option_recommend / invest_option_runs / invest_diagnose / invest_diagnose_session / invest_diagnose_roles / invest_industry / invest_industry_session / invest_industry_roles / invest_stock_screen / invest_stock_screen_fields / invest_stock_screen_runs
 
 ### 条件选股（get_stock_screen）
 
@@ -89,6 +92,7 @@ invest_stock_screen_runs { "runId": "ss_0123456789abcdef" }        # 查询历�
   - `earnings-call/<TICKER>/` —— 电话会逐字稿纪要（一期一问一文件：`YYYY-Q1.md` … `YYYY-Q4.md`）；中文对照版为同目录 `YYYY-Q1.zh.md` 等同名兄弟文件，存在即复用
   - `company_profiles/` —— 生成的公司档案（HTML）
   - `diagnosis/` —— 个股诊断会话（`dx_*.json`，暂停后续跑凭 sessionId 读回；可随时删除）与完整报告（`reports/<TICKER>-diagnosis-<时间戳>.md`，每次运行一份）
+  - `industry/` —— 行业分析会话（`ix_*.json`，`industry/reports/<industryId>-industry-<时间戳>.md` 为完整报告，每次运行一份）
   - `data/fin.db` —— 结构化财务数据唯一存储
   - `config/` —— **用户配置覆盖**（同名文件优先于 bundle 内 config/）
   - `temp/` —— 任务临时文件（scripts/ 与 docs/ 子目录），每次任务结束自动清理
@@ -698,6 +702,22 @@ invest_diagnose { "sessionId": "dx_20261207T194500_ab12cd34", "maxRounds": 0 }  
 - 技术面依赖本地 futu OpenD 日线；OpenD 不可用时技术分析师只看到「技术面不可用」，不会编造行情。
 - 财务、分部、关键指标三块依赖本地库；未采集过的标的会先自动补采一次，仍取不到则降级。
 - 步数预算约束的是**成员调用次数**，不是 token 消耗；`inline` 执行器的单次超时与重试见 `config/diagnosis.json` 的 `llm`。
+## 行业分析（多 agent 委员会）
+
+`invest_industry` 输出一份行业研究：协调者按行业配置冻结统一证据包，四位分析师先各自独立写模块，审计师再核验；只有仍存在质询或审计矛盾时才进入有限的讨论轮。默认 50 步预算，到顶暂停并返回进展，用同一 `sessionId` + `continue: true` 续跑。
+
+```sh
+invest_industry { "industry": "coal" }
+invest_industry { "industry": "liner", "tickers": "601919,00316" }
+invest_industry { "industry": "coal", "roles": "market,moat,profit,company", "maxSteps": 20, "maxRounds": 0 }
+```
+
+- 随包行业：`coal`（煤炭开采）、`liner`（集装箱班轮运输）。新增行业只需在 `config/industry/`（或工作区覆盖目录）放一份 `<id>.json`，可选同名 `.md` 写叙述性行业指引。
+- 角色来自 `config/industry.json` 的 `roles`（`invest_industry_roles` 查看生效值）：`market` 市场体量分析师（`config/personas/industry.md`）、`moat` 竞争优势分析师、`profit` 利润分析师、`company` 个股分析师、`auditor` 审计师（后四者 persona 在 `config/industry/personas/`）。
+- 每个角色只回一个模块契约：`module`（完整 Markdown 段落）+ `keyPoints` + `sources` + 可选 `challenges` / `gaps`；审计师额外填 `verification`（`verified` / `conflict` / `missing`）。
+- 报告结构：分析报告正文（各角色完整 module）→ 各模块核心结论表 → 来源总表 → 审计校验表 → 数据缺口清单 → 讨论轨迹 → 证据包覆盖 → 免责声明。完整报告另含「逐轮完整发言」与「证据包明细」，写入 `<workspace>/industry/reports/<industryId>-industry-<YYYYMMDD-HHMMSS>.md`，正文给出可点击的「打开」链接与绝对路径。
+- 暂停时返回进展与未收敛分歧；可继续、加预算（`maxSteps`）或直接收敛（`maxRounds: 0`）。只读查看会话用 `invest_industry_session`。
+
 ## 交互式页面（公司列表 / 财务数据 / 条件选股 / 交易策略）
 
 插件自带一个独立的 HTTP 服务提供交互页面，端口由配置固定，不随宿主重启变化：默认 `http://127.0.0.1:18888/invest/ui`。

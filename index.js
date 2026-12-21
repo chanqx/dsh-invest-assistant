@@ -41,6 +41,9 @@ import { diagnose, diagnoseSession, listRoles as listDiagnosisRoles } from './li
 import { resolveChatClient } from './lib/infra/llm/chat.js'
 import { renderDiagnosis, renderDiagnosisPause } from './lib/interaction/view/diagnosisMarkdown.js'
 import { renderReportLink, saveDiagnosisReport } from './lib/interaction/view/diagnosisReport.js'
+import { industry, industrySession, listRoles as listIndustryRoles } from './lib/application/industry/tools.js'
+import { renderIndustry, renderIndustryPause } from './lib/interaction/view/industryMarkdown.js'
+import { renderIndustryReportLink, saveIndustryReport } from './lib/interaction/view/industryReport.js'
 import { renderExplain as renderStrategyExplain } from './lib/interaction/view/backtestExplainMarkdown.js'
 import {
   renderCatalog as renderStrategyCatalog,
@@ -66,6 +69,7 @@ export const Config = Schema.object({
   storage: Schema.object({}).description('Storage medium settings: {medium: "sqlite", path}'),
   strategy: Schema.object({}).description('Trading-strategy settings (config/strategy.json): kline/backtest/strategies'),
   diagnosis: Schema.object({}).description('Stock-diagnosis council settings (config/diagnosis.json): roles/budget/executor'),
+  industry: Schema.object({}).description('Industry-analysis council settings (config/industry.json): roles/budget/executor'),
   option: Schema.object({}).description('Option recommendation settings (config/option.json): chain/history/kelly/strategies'),
   stockScreen: Schema.object({}).description('Stock screen settings (config/stock-screen.json): query/catalog/output'),
   sql: Schema.object({}).description('Read-only SQL policy for invest_sql: {enabled, tables} (off by default)'),
@@ -95,6 +99,7 @@ export function apply(ctx, config) {
     storage: config.storage,
     strategy: config.strategy,
     diagnosis: config.diagnosis,
+    industry: config.industry,
     option: config.option,
     stockScreen: config.stockScreen,
     sql: config.sql,
@@ -732,6 +737,68 @@ export function apply(ctx, config) {
         return renderDiagnosisRoles(listDiagnosisRoles(cfg()))
       }
     }),
+    defineTool({
+      name: 'invest_industry',
+      description:
+        '行业分析（多 agent 研究委员会）：按 config/industry/<id>.json 冻结行业口径、数据锚与成员公司财务证据包，' +
+        '由市场体量/竞争优势/利润/个股四位分析师并行产出模块，审计师逐项核验，存在质询或审计矛盾时多轮讨论；' +
+        '输出完整行业报告（含核心结论、来源总表、审计校验表、数据缺口清单）。默认 50 步上限，超限暂停，' +
+        '可用同一 sessionId + continue 续跑。',
+      parameters: {
+        industry: { type: 'string', description: '行业配置 id，如 coal（煤炭）或 liner（集运）；续跑时可不传' },
+        tickers: { type: 'string', description: '可选：覆盖成员公司代码，逗号分隔，如 601088,601225,600188' },
+        sessionId: { type: 'string', description: '续跑已有行业分析会话（配合 continue=true）' },
+        continue: { type: 'boolean', description: '续跑该会话（默认 true）；false 表示强制新建' },
+        roles: { type: 'string', description: '只启用指定角色，逗号分隔，如 market,moat,profit,company,auditor' },
+        exclude: { type: 'string', description: '排除指定角色，逗号分隔' },
+        executor: { type: 'string', description: 'auto | host | inline（默认 auto：优先宿主子 agent）' },
+        maxSteps: { type: 'number', description: '本次运行的步数上限（默认取 config/industry.json）' },
+        maxRounds: { type: 'number', description: '讨论轮次上限（0 表示不讨论，直接出报告）' }
+      },
+      output: textOutput('Markdown 行业分析报告；暂停时返回进展与续跑指引'),
+      async execute(args, exec) {
+        const current = cfg()
+        const payload = await industry(current, args, diagnosisDeps(ctx, current, exec))
+        if (!payload.ok) {
+          const reasons = Array.isArray(payload.reasons) && payload.reasons.length
+            ? '\n' + payload.reasons.map((line) => '- ' + line).join('\n')
+            : ''
+          const session = payload.sessionId ? '\n会话：' + payload.sessionId : ''
+          const available = Array.isArray(payload.available) && payload.available.length
+            ? '\n可用行业：' + payload.available.join('、')
+            : ''
+          return 'invest_industry failed: ' + String(payload.error ?? '未知错误') + session + reasons + available +
+            (payload.hint ? '\n' + payload.hint : '')
+        }
+        return withIndustryReportLink(current, payload, payload.status === 'paused'
+          ? renderIndustryPause(payload)
+          : renderIndustry(payload, { disclaimer: current.industry?.report?.disclaimer }), exec?.agent?.session?.id)
+      }
+    }),
+    defineTool({
+      name: 'invest_industry_session',
+      description: '查看已保存的行业分析会话（进度、各模块结论、未收敛冲突、证据包），不消耗步数。',
+      parameters: {
+        sessionId: { type: 'string', required: true, description: '行业分析会话 id（ix_ 开头）' }
+      },
+      output: textOutput('会话快照（Markdown）'),
+      async execute(args, exec) {
+        const payload = industrySession(cfg(), args)
+        if (!payload.ok) return 'invest_industry_session failed: ' + String(payload.error)
+        return withIndustryReportLink(cfg(), payload, payload.status === 'completed'
+          ? renderIndustry(payload)
+          : renderIndustryPause(payload), exec?.agent?.session?.id)
+      }
+    }),
+    defineTool({
+      name: 'invest_industry_roles',
+      description: '列出行业分析委员会的角色配置（id、名称、关注点、persona 来源）与可用的行业配置 id。',
+      parameters: {},
+      output: textOutput('角色与行业清单（Markdown）'),
+      async execute() {
+        return renderIndustryRoles(listIndustryRoles(cfg()))
+      }
+    }),
     // Trading-strategy facade: specs live in lib/application/strategy/tools.js so the
     // domain owns its flags; the host only wraps them with defineTool + renderer.
     ...STRATEGY_TOOL_SPECS.map((spec) =>
@@ -874,6 +941,74 @@ function renderOptionPayload(toolName, payload) {
   if (toolName === 'invest_option_chain') return renderOptionChain(payload)
   if (toolName === 'invest_option_runs') return renderOptionRuns(payload)
   return renderOptionRecommendation(payload)
+}
+
+/**
+ * Assemble the industry-analysis dependencies from the host context.
+ * Mirrors diagnosisDeps: every host service is optional, and the LLM chat client
+ * falls back to null so a missing executor becomes an explicit error.
+ * @param {any} ctx cordis context
+ * @param {any} config resolved plugin config
+ * @param {any} exec tool execution context
+ */
+function industryDeps(ctx, config, exec) {
+  const deps = { parent: exec?.agent ?? null, subagents: null, chat: null, signal: exec?.signal }
+  try {
+    deps.subagents = ctx.get('subagents') ?? null
+  } catch {
+    deps.subagents = null
+  }
+  try {
+    const hostLlm = { llm: ctx.get('llm'), route: ctx.get('agentDefaultModel')?.currentSelection() }
+    deps.chat = resolveChatClient(config, { hostLlm, settings: config?.industry?.llm })?.chat ?? null
+  } catch {
+    deps.chat = null
+  }
+  return deps
+}
+
+/**
+ * Append the durable industry-report link to a rendered answer.
+ * A write failure degrades to the plain answer.
+ * @param {any} config resolved plugin config
+ * @param {any} payload industry payload
+ * @param {string} text rendered Markdown answer
+ * @param {string} [sessionId] host session id authorizing the report read
+ */
+function withIndustryReportLink(config, payload, text, sessionId) {
+  try {
+    const saved = saveIndustryReport(config, payload, sessionId)
+    return text + '\n\n---\n\n' + renderIndustryReportLink(saved)
+  } catch (error) {
+    return text + '\n\n---\n\n完整报告写入失败：' + String(error?.message ?? error)
+  }
+}
+
+/** Render the role roster and available industries for invest_industry_roles. */
+function renderIndustryRoles(payload) {
+  const lines = ['## 行业分析委员会', '']
+  lines.push('| 角色 id | 名称 | 类型 | 关注点 | persona 来源 |', '| --- | --- | --- | --- | --- |')
+  for (const role of payload.roles) {
+    const source = role.personaSource === 'file'
+      ? '`' + role.personaFile + '`'
+      : role.personaSource === 'fallback' ? '内联（引用失败）' : '内联'
+    lines.push(
+      '| ' + role.id + ' | ' + role.name + ' | ' + role.kind + ' | ' + (role.focus || '—') + ' | ' + source + ' |'
+    )
+  }
+  lines.push('')
+  lines.push('可用行业配置：' + ((payload.industries ?? []).join('、') || '（无）'))
+  lines.push('')
+  if (payload.warnings?.length) {
+    lines.push('⚠️ persona 引用问题：')
+    for (const warning of payload.warnings) lines.push('- ' + warning)
+    lines.push('')
+  }
+  lines.push(
+    '执行器：' + payload.settings.executor + ' · 步数上限 ' + payload.settings.maxSteps +
+    ' · 讨论轮次上限 ' + payload.settings.maxRounds + ' · 并发 ' + payload.settings.concurrency
+  )
+  return lines.join('\n')
 }
 
 /**

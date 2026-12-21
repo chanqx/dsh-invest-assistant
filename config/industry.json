@@ -1,0 +1,93 @@
+{
+  "maxSteps": 50,
+  "maxRounds": 2,
+  "concurrency": 5,
+  "maxSpeakersPerRound": 4,
+  "executor": "auto",
+  "discussionExecutor": "inline",
+  "webGapFill": true,
+  "outputTables": 4,
+  "subagent": {
+    "provider": "spawn",
+    "maxDepth": 1,
+    "timeoutMs": 300000
+  },
+  "llm": {
+    "timeoutMs": 180000,
+    "maxTokens": 4000,
+    "temperature": 0.2,
+    "retries": 1
+  },
+  "conflict": {
+    "confidenceGap": 30
+  },
+  "evidence": {
+    "metrics": [
+      "REVENUE",
+      "GROSS_PROFIT",
+      "OPERATING_INCOME",
+      "NET_INCOME",
+      "OPERATING_CF",
+      "CAPEX",
+      "FREE_CASH_FLOW",
+      "TOTAL_ASSETS",
+      "TOTAL_LIABILITIES",
+      "TOTAL_EQUITY",
+      "GROSS_MARGIN",
+      "OPERATING_MARGIN",
+      "NET_MARGIN",
+      "ROE",
+      "SHORT_TERM_BORROWING",
+      "LONG_TERM_BORROWING"
+    ],
+    "limit": 8,
+    "periodType": "",
+    "segment": {
+      "enabled": true,
+      "limit": 4
+    },
+    "keyMetrics": {
+      "enabled": true
+    }
+  },
+  "report": {
+    "disclaimer": "本报告由多角色 AI 行业分析生成，仅用于研究辅助，不构成投资建议；数据以本地库与公开披露为准，请自行核验。"
+  },
+  "roles": [
+    {
+      "id": "market",
+      "name": "市场体量分析师",
+      "kind": "analyst",
+      "focus": "行业边界、市场空间与渗透阶段",
+      "personaFile": "personas/industry.md"
+    },
+    {
+      "id": "moat",
+      "name": "竞争优势分析师",
+      "kind": "analyst",
+      "focus": "五力、护城河与资本配置",
+      "personaFile": "industry/personas/moat.md"
+    },
+    {
+      "id": "profit",
+      "name": "利润分析师",
+      "kind": "analyst",
+      "focus": "利润函数、杜邦拆解与利润质量",
+      "personaFile": "industry/personas/profit.md"
+    },
+    {
+      "id": "company",
+      "name": "个股分析师",
+      "kind": "analyst",
+      "focus": "对标公司横向对比",
+      "personaFile": "industry/personas/company.md"
+    },
+    {
+      "id": "auditor",
+      "name": "审计师",
+      "kind": "auditor",
+      "focus": "数据口径、来源核验与缺口清单",
+      "personaFile": "industry/personas/auditor.md"
+    }
+  ]
+}

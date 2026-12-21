@@ -1,0 +1,81 @@
+{
+  "id": "liner",
+  "name": "集装箱班轮运输（集运）",
+  "market": "全球",
+  "tickers": ["601919", "00316", "01308", "603565", "ZIM"],
+  "scope": {
+    "units": "金额：财报原币种的百万单位（人民币/港元/美元分别列示，不直接相加）；运量：TEU 或 TEU-海里/TEU 英里，二选一并声明；运价：美元/TEU",
+    "metrics": [
+      "收入口径二选一并全程声明：海运段收入 vs 端到端全链收入",
+      "箱量：TEU 与吨海里/TEU 英里不得混用；单箱收入 = 海运收入 ÷ 箱量",
+      "运力份额按 Alphaliner 口径（自有 + 租入），必须注明时点；运力排名与盈利参照组是两套名单，不要混为一谈",
+      "会计准则：GAAP 与 Non-GAAP、IFRS 16 租赁资本化影响需注明；集团口径 vs 集装箱航运分部口径分开"
+    ],
+    "exclusions": [
+      "干散货、油轮、滚装、码头第三方收入不计入集运主业（码头若列为第二曲线须单列）",
+      "未上市班轮公司（MSC、CMA CGM、Hapag-Lloyd 若无可得披露）数据不可得必须写明，不得估算冒充披露值"
+    ]
+  },
+  "dataAnchors": {
+    "concentration": {
+      "label": "集运前十大班轮公司运力份额 CR10 约 84.5%，属于高集中度行业",
+      "source": "用户提供的集运行业研究模板（Alphaliner 运力口径）",
+      "hint": "CR3/CR4/CR8/CR10/HHI 必须注明统计时点，引用前联网核实最新值"
+    },
+    "ranking": {
+      "label": "运力 TOP5 参照组：MSC、Maersk、CMA CGM、中远海控（COSCO）、Hapag-Lloyd；盈利参照组另列：万海、长荣、HMM、阳明、ONE、ZIM",
+      "source": "用户提供的集运行业研究模板",
+      "hint": "排名随交付与整合变化，按最新 Alphaliner 时点说明"
+    },
+    "cycle": {
+      "label": "2016–2025 覆盖行业低谷、2020–2022 运价超级周期与 2023 后回落；数据窗口取 2016–2025 最新年报/季报",
+      "source": "用户提供的集运行业研究模板",
+      "hint": "盈利对比用逐年毛利率与 EBIT margin，归因需区分周期运价 β 与公司成本/航线 α"
+    },
+    "supply": {
+      "label": "供给侧关键指标：手持订单占现有船队比、未来两年交付量、拆解量、平均船龄、红海绕行/复航",
+      "source": "用户提供的集运行业研究模板",
+      "hint": "供需对照用运力增速（TEU 与 TEU-海里）对比需求增速"
+    }
+  },
+  "profitFunction": "收入 = 箱量 × 单箱收入（运价 × 合约结构 + 附加费）；成本 = 燃油（含低硫/绿色燃料）+ 港口费 + 租金或折旧 + 船员 + 保险 + 运河费 + 碳成本；行业恒等式：运价方向 ≈ 需求增速 − 运力增速",
+  "moatChecks": [
+    "五源逐项核验：无形资产（航线牌照/码头特许/联盟席位）、转换成本（长约/直客系统）、网络效应（航线 × 挂靠港 × 舱位池）、成本优势（单箱成本/自有与租赁比/能效）、有效规模（主干线是否被联盟占满）",
+    "三档年限：Wide ≥20 年 / Narrow ≥10 年 / No moat；ROIC 对比 WACC 至少 5 年逐年对照",
+    "反例纪律：知名度高 ≠ 护城河；单年 ROIC > WACC 且与运价周期同步只能算 β；技术领先、单源锁定不算护城河",
+    "出清/控产/控价：拆解量占船队比、高龄运力、blank sailing 闲置运力托价是否真实发生"
+  ],
+  "sensitivity": [
+    "运价 ±30% 对单箱收入与 EBIT margin 的非对称影响（长协 vs 现货结构不同）",
+    "燃油/绿色燃料成本 ±20% 对单箱成本的影响",
+    "护城河失效情景：绿色燃料范式切换、联盟准入变更、贸易流向重构、长约锁定瓦解"
+  ],
+  "webQueries": [
+    { "id": "CR", "query": "Alphaliner 最新班轮公司运力排名 CR10 份额", "expected": "运力口径、统计时点" },
+    { "id": "orderbook", "query": "集装箱船手持订单占船队比 最新 交付计划", "expected": "Alphaliner/Clarkson 时点数据" },
+    { "id": "rate", "query": "SCFI CCFI 最新运价指数 走势", "expected": "指数点位与日期" },
+    { "id": "redsea", "query": "红海 苏伊士运河 复航 绕行好望角 最新", "expected": "生效时点与影响航线" }
+  ],
+  "outputTables": 4,
+  "evidence": {
+    "metrics": [
+      "REVENUE",
+      "GROSS_PROFIT",
+      "OPERATING_INCOME",
+      "NET_INCOME",
+      "OPERATING_CF",
+      "CAPEX",
+      "FREE_CASH_FLOW",
+      "TOTAL_ASSETS",
+      "TOTAL_LIABILITIES",
+      "TOTAL_EQUITY",
+      "GROSS_MARGIN",
+      "OPERATING_MARGIN",
+      "NET_MARGIN",
+      "ROE",
+      "SHORT_TERM_BORROWING",
+      "LONG_TERM_BORROWING"
+    ],
+    "limit": 8
+  }
+}
