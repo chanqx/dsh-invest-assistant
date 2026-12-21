@@ -101,12 +101,14 @@ class CompanyConfigLoader:
                 subSegmentCode=rd.get("subSegmentCode"),
                 abs=bool(rd.get("abs", False)),
                 subSegmentCodes=dict(sub_by_col) if isinstance(sub_by_col, dict) else {},
+                periodCodesByColumn=[str(c) for c in (rd.get("periodCodesByColumn") or [])],
             ))
         return PdfColumnMapping(
             layout=layout,
             columnCount=int(m.get("columnCount") or 0),
             segmentCodes=list(m.get("segmentCodes") or []),
             metricCodesByRow=list(m.get("metricCodesByRow") or []),
+            metricCodesByColumn=list(m.get("metricCodesByColumn") or []),
             periodCodesByColumn=list(m.get("periodCodesByColumn") or []),
             metricCode=m.get("metricCode"),
             rowCount=int(m.get("rowCount") or 0),

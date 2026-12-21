@@ -1,0 +1,453 @@
+{
+  "companyCode": "600938",
+  "companyName": "中国海洋石油有限公司",
+  "market": "SSE",
+  "defaultCurrency": "CNY",
+  "defaultUnit": "million",
+  "includePeriodTypes": [
+    "H1",
+    "H2",
+    "FY"
+  ],
+  "fiscalYearEndMonth": 12,
+  "segments": [
+    {
+      "segmentCode": "exploration_production",
+      "segmentName": "勘探及生产",
+      "aliases": [
+        "勘探及生产",
+        "勘探及生产分部"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "trading",
+      "segmentName": "贸易业务",
+      "aliases": [
+        "贸易业务",
+        "贸易业务分部"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "company_business",
+      "segmentName": "公司业务",
+      "aliases": [
+        "公司业务",
+        "公司业务分部"
+      ],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": [
+        "收入合计"
+      ]
+    },
+    {
+      "standardMetricCode": "EXTERNAL_REVENUE",
+      "rawMetricNames": [
+        "外部收入"
+      ]
+    },
+    {
+      "standardMetricCode": "INTER_SEGMENT_REVENUE",
+      "rawMetricNames": [
+        "分部间收入"
+      ]
+    },
+    {
+      "standardMetricCode": "NET_INCOME",
+      "rawMetricNames": [
+        "本年分部利润",
+        "本期分部利润"
+      ]
+    },
+    {
+      "standardMetricCode": "PRODUCTION_OPERATING_EXPENSES",
+      "rawMetricNames": [
+        "生产操作费"
+      ]
+    },
+    {
+      "standardMetricCode": "TAXES_AND_SURCHARGES",
+      "rawMetricNames": [
+        "税金及附加"
+      ]
+    },
+    {
+      "standardMetricCode": "EXPLORATION_EXPENSE",
+      "rawMetricNames": [
+        "勘探费用"
+      ]
+    },
+    {
+      "standardMetricCode": "DEPRECIATION_AMORTIZATION",
+      "rawMetricNames": [
+        "折旧、折耗及摊销"
+      ]
+    },
+    {
+      "standardMetricCode": "IMPAIRMENT_LOSSES",
+      "rawMetricNames": [
+        "减值及跌价准备",
+        "资产减值及跌价准备"
+      ]
+    },
+    {
+      "standardMetricCode": "SELLING_AND_ADMIN_EXPENSES",
+      "rawMetricNames": [
+        "销售及管理费用",
+        "销售、管理及运输费用"
+      ]
+    },
+    {
+      "standardMetricCode": "INTEREST_INCOME",
+      "rawMetricNames": [
+        "利息收入"
+      ]
+    },
+    {
+      "standardMetricCode": "FINANCE_EXPENSE",
+      "rawMetricNames": [
+        "财务费用"
+      ]
+    },
+    {
+      "standardMetricCode": "ASSOCIATE_INVESTMENT_INCOME",
+      "rawMetricNames": [
+        "对联营企业和合营企业的投资（损失）收益",
+        "对联营企业和合营企业的投资收益（损失）"
+      ]
+    },
+    {
+      "standardMetricCode": "INCOME_TAX",
+      "rawMetricNames": [
+        "所得税费用"
+      ]
+    },
+    {
+      "standardMetricCode": "LONG_TERM_EQUITY_INVESTMENT",
+      "rawMetricNames": [
+        "长期股权投资"
+      ]
+    },
+    {
+      "standardMetricCode": "SEGMENT_ASSETS",
+      "rawMetricNames": [
+        "分部资产"
+      ]
+    },
+    {
+      "standardMetricCode": "SEGMENT_LIABILITIES",
+      "rawMetricNames": [
+        "分部负债"
+      ]
+    },
+    {
+      "standardMetricCode": "CAPEX",
+      "rawMetricNames": [
+        "资本性支出"
+      ]
+    }
+  ],
+  "needsReview": true,
+  "_sourceFiling": "CN_600938_2026-03-26_ANNUAL_1225036017.pdf",
+  "_sourcePages": [
+    217,
+    218,
+    219
+  ],
+  "_mappingNotes": [
+    "配置根据2025年年度报告财务报表附注（十四）1、分部信息（PDF第217-219页）整理。公司披露三个经营分部：勘探及生产、贸易业务、公司业务；「公司业务」是实际披露的经营分部，不是总部费用/抵销的伪分部。",
+    "「收入合计」为分部收入合计（含分部间收入、未抵销），不等于「外部收入」；合并抵销后与利润表营业收入一致。「本年分部利润」为税后口径，三个分部加抵销后等于合并净利润122,148百万元（2025年）。",
+    "生产操作费、勘探费用、折旧及摊销、减值及跌价准备、销售及管理费用等只是分部利润的组成项目，不等同于营业成本或营业毛利，因此保留为独立指标，不映射为COST_OF_REVENUE、GROSS_PROFIT或OPERATING_INCOME。",
+    "「其他」行属于分部资产明细且标签过于通用，未纳入指标映射（rowDescriptors 中 metricCode 为空跳过）。生产操作费等费用行保留披露的负号，不取绝对值。",
+    "PDF列映射：年报及2023-2025年中期报告为左侧指标行、右侧“分部×本期/上期”数值列矩阵（SUBSEGMENT_MATRIX）。年报锁定前三个分部六列（2025年/2024年）；中期表另有抵销、合并四列，映射只取前三个分部六列（2026H1/2025H1）。「收入合计」含分部间收入，和「外部收入」分开保留。",
+    "2026年中期报告的矩阵仅披露到所得税费用及资本性支出，不再列长期股权投资、其他、分部资产、分部负债，因此另设15行映射；较早中期报告使用含长期股权投资和资产负债的19行映射。2022年中期报告的文本/表格层为乱序镜像，未纳入映射。",
+    "中国大陆准则披露口径：PDF分部信息矩阵只直接产出报告期及上年同期的FY/H1，因此includePeriodTypes限定为H1/H2/FY；2026Q1及2026Q3季报不含分部信息，未配置季度列映射。",
+    "中期表的损益行采用本期/上年同期（CURRENT_H/PRIOR_H），但分部资产、分部负债的对比列是上年年末。因此分别对这两行设置列期间覆盖：本期列为CURRENT_H，对比列为PRIOR_FY（例如2025中报对比列对应2024FY），避免把年末数误记为上年同期资产。"
+  ],
+  "pdfColumnMappings": [
+    {
+      "layout": "SUBSEGMENT_MATRIX",
+      "columnCount": 6,
+      "segmentCodes": [
+        "exploration_production",
+        "exploration_production",
+        "trading",
+        "trading",
+        "company_business",
+        "company_business"
+      ],
+      "periodCodesByColumn": [
+        "CURRENT_P",
+        "PRIOR_P",
+        "CURRENT_P",
+        "PRIOR_P",
+        "CURRENT_P",
+        "PRIOR_P"
+      ],
+      "filingPeriods": [
+        "FY"
+      ],
+      "rowDescriptors": [
+        {
+          "metricCode": "EXTERNAL_REVENUE"
+        },
+        {
+          "metricCode": "INTER_SEGMENT_REVENUE"
+        },
+        {
+          "metricCode": "REVENUE"
+        },
+        {
+          "metricCode": "NET_INCOME"
+        },
+        {
+          "metricCode": "PRODUCTION_OPERATING_EXPENSES"
+        },
+        {
+          "metricCode": "TAXES_AND_SURCHARGES"
+        },
+        {
+          "metricCode": "EXPLORATION_EXPENSE"
+        },
+        {
+          "metricCode": "DEPRECIATION_AMORTIZATION"
+        },
+        {
+          "metricCode": "IMPAIRMENT_LOSSES"
+        },
+        {
+          "metricCode": "SELLING_AND_ADMIN_EXPENSES"
+        },
+        {
+          "metricCode": "INTEREST_INCOME"
+        },
+        {
+          "metricCode": "FINANCE_EXPENSE"
+        },
+        {
+          "metricCode": "ASSOCIATE_INVESTMENT_INCOME"
+        },
+        {
+          "metricCode": "INCOME_TAX"
+        },
+        {
+          "metricCode": "LONG_TERM_EQUITY_INVESTMENT"
+        },
+        {
+          "metricCode": ""
+        },
+        {
+          "metricCode": "SEGMENT_ASSETS"
+        },
+        {
+          "metricCode": "SEGMENT_LIABILITIES"
+        },
+        {
+          "metricCode": "CAPEX"
+        }
+      ]
+    },
+    {
+      "layout": "SUBSEGMENT_MATRIX",
+      "columnCount": 10,
+      "segmentCodes": [
+        "exploration_production",
+        "exploration_production",
+        "trading",
+        "trading",
+        "company_business",
+        "company_business",
+        "SKIP",
+        "SKIP",
+        "SKIP",
+        "SKIP"
+      ],
+      "periodCodesByColumn": [
+        "CURRENT_H",
+        "PRIOR_H",
+        "CURRENT_H",
+        "PRIOR_H",
+        "CURRENT_H",
+        "PRIOR_H",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "filingPeriods": [
+        "Q2"
+      ],
+      "rowDescriptors": [
+        {
+          "metricCode": "EXTERNAL_REVENUE"
+        },
+        {
+          "metricCode": "INTER_SEGMENT_REVENUE"
+        },
+        {
+          "metricCode": "REVENUE"
+        },
+        {
+          "metricCode": "NET_INCOME"
+        },
+        {
+          "metricCode": "PRODUCTION_OPERATING_EXPENSES"
+        },
+        {
+          "metricCode": "TAXES_AND_SURCHARGES"
+        },
+        {
+          "metricCode": "EXPLORATION_EXPENSE"
+        },
+        {
+          "metricCode": "DEPRECIATION_AMORTIZATION"
+        },
+        {
+          "metricCode": "IMPAIRMENT_LOSSES"
+        },
+        {
+          "metricCode": "SELLING_AND_ADMIN_EXPENSES"
+        },
+        {
+          "metricCode": "INTEREST_INCOME"
+        },
+        {
+          "metricCode": "FINANCE_EXPENSE"
+        },
+        {
+          "metricCode": "ASSOCIATE_INVESTMENT_INCOME"
+        },
+        {
+          "metricCode": "INCOME_TAX"
+        },
+        {
+          "metricCode": "LONG_TERM_EQUITY_INVESTMENT"
+        },
+        {
+          "metricCode": ""
+        },
+        {
+          "metricCode": "SEGMENT_ASSETS",
+          "periodCodesByColumn": [
+            "CURRENT_H",
+            "PRIOR_FY",
+            "CURRENT_H",
+            "PRIOR_FY",
+            "CURRENT_H",
+            "PRIOR_FY",
+            "",
+            "",
+            "",
+            ""
+          ]
+        },
+        {
+          "metricCode": "SEGMENT_LIABILITIES",
+          "periodCodesByColumn": [
+            "CURRENT_H",
+            "PRIOR_FY",
+            "CURRENT_H",
+            "PRIOR_FY",
+            "CURRENT_H",
+            "PRIOR_FY",
+            "",
+            "",
+            "",
+            ""
+          ]
+        },
+        {
+          "metricCode": "CAPEX"
+        }
+      ]
+    },
+    {
+      "layout": "SUBSEGMENT_MATRIX",
+      "columnCount": 10,
+      "segmentCodes": [
+        "exploration_production",
+        "exploration_production",
+        "trading",
+        "trading",
+        "company_business",
+        "company_business",
+        "SKIP",
+        "SKIP",
+        "SKIP",
+        "SKIP"
+      ],
+      "periodCodesByColumn": [
+        "CURRENT_H",
+        "PRIOR_H",
+        "CURRENT_H",
+        "PRIOR_H",
+        "CURRENT_H",
+        "PRIOR_H",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "filingPeriods": [
+        "Q2"
+      ],
+      "rowDescriptors": [
+        {
+          "metricCode": "EXTERNAL_REVENUE"
+        },
+        {
+          "metricCode": "INTER_SEGMENT_REVENUE"
+        },
+        {
+          "metricCode": "REVENUE"
+        },
+        {
+          "metricCode": "NET_INCOME"
+        },
+        {
+          "metricCode": "PRODUCTION_OPERATING_EXPENSES"
+        },
+        {
+          "metricCode": "TAXES_AND_SURCHARGES"
+        },
+        {
+          "metricCode": "EXPLORATION_EXPENSE"
+        },
+        {
+          "metricCode": "DEPRECIATION_AMORTIZATION"
+        },
+        {
+          "metricCode": "IMPAIRMENT_LOSSES"
+        },
+        {
+          "metricCode": "SELLING_AND_ADMIN_EXPENSES"
+        },
+        {
+          "metricCode": "INTEREST_INCOME"
+        },
+        {
+          "metricCode": "FINANCE_EXPENSE"
+        },
+        {
+          "metricCode": "ASSOCIATE_INVESTMENT_INCOME"
+        },
+        {
+          "metricCode": "INCOME_TAX"
+        },
+        {
+          "metricCode": "CAPEX"
+        }
+      ]
+    }
+  ],
+  "_periodNote": "中国海油季报仅披露合并口径主要数据、油气销售收入/实现价格/产量与资本支出，不披露勘探及生产、贸易、公司业务三分部数据。分部信息披露频率为半年度及年度：H1来自中期报告，FY来自年度报告，H2按同年度FY−H1派生；不将半年度数据拆成单季，也不由公司总营收推算分部收入。"
+}

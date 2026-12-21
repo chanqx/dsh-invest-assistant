@@ -22,7 +22,7 @@ function clientScope() {
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
   let main = scripts[scripts.length - 1]
   main +=
-    '\n;globalThis.__T={pkey,ascBy,descBy,yoyCap,cappedYoy,yoyAxis,compRoot,segmentTree,reorderedTree,' +
+    '\n;globalThis.__T={pkey,ascBy,descBy,yoyCap,cappedYoy,yoyAxis,compRoot,segmentTree,compMetricRow,reorderedTree,' +
     'setRich:(v)=>{S.rich=v},setN:(v)=>{N=v},setComp:(v)=>{S.comp=v}};'
   const noop = () => {}
   const el = () => ({
@@ -335,6 +335,58 @@ test('segment composition derives 毛利率 / EBITA利润率 with a pp YoY', asy
   // only assert the series exists and stays aligned with the period columns.
   assert.equal(margRow.cells.length, tree.periods.length)
   assert.ok(margRow.cells.every((c) => c.yoyPp == null || typeof c.yoyPp === 'number'))
+})
+
+test('half-year segment composition keeps costs and compares H1/H2 with the same half a year earlier', () => {
+  const points = [
+    // period, revenue, cost, gross profit (all in millions)
+    ['2024H1', 90, 70, 20],
+    ['2024H2', 80, 70, 10],
+    ['2025H1', 100, 60, 40],
+    ['2025H2', 120, 90, 30],
+    ['2026H1', 110, 80, 30]
+  ]
+  const rows = []
+  for (const [fiscal_period, revenue, cost, gross] of points) {
+    rows.push(
+      { fiscal_period, segment_code: 'SHIP', metric_code: 'REVENUE', value: revenue },
+      { fiscal_period, segment_code: 'SHIP', metric_code: 'COST_OF_REVENUE', value: cost },
+      { fiscal_period, segment_code: 'SHIP', metric_code: 'GROSS_PROFIT', value: gross }
+    )
+  }
+  const segments = [{ segment_code: 'SHIP', segment_name: '航运', level: 1, parent_code: null }]
+  const comp = segmentComposition(segments, rows, 12)
+  assert.deepEqual(comp.periods, ['2026H1', '2025H2', '2025H1', '2024H2', '2024H1'])
+  assert.deepEqual(comp.metrics, ['REVENUE', 'COST_OF_REVENUE', 'GROSS_PROFIT', 'GROSS_MARGIN'])
+  assert.equal(comp.metricLabels.COST_OF_REVENUE, '成本')
+  const metric = (code) => comp.segments[0].metrics.find((m) => m.code === code)
+  assert.deepEqual(metric('REVENUE').yoys, [10, 50, 11.1, null, null])
+  assert.deepEqual(metric('COST_OF_REVENUE').yoys, [33.3, 28.6, -14.3, null, null])
+  assert.deepEqual(metric('GROSS_PROFIT').yoys, [-25, 200, 100, null, null])
+  assert.deepEqual(metric('GROSS_MARGIN').values, [27.27, 25, 40, 12.5, 22.22])
+  assert.deepEqual(metric('GROSS_MARGIN').yoys, [-12.73, 12.5, 17.78, null, null])
+
+  // The layered modal must show cost as a reported row and render the amount
+  // and margin YoY in the same cells as quarterly/HK/US segment tables.
+  const T = clientScope()
+  T.setRich({ segmentComposition: comp })
+  T.setComp({ code: 'section:segment', collapsed: new Set(), metric: null })
+  const tree = T.segmentTree()
+  const rowsOut = metricRowsOf(tree.tree)
+  const cost = rowsOut.find((r) => r.code === 'SHIP::COST_OF_REVENUE')
+  const gross = rowsOut.find((r) => r.code === 'SHIP::GROSS_PROFIT')
+  const margin = rowsOut.find((r) => r.code === 'SHIP::GROSS_MARGIN')
+  assert.equal(cost.name, '成本')
+  assert.equal(cost.derived, false)
+  assert.equal(gross.derived, false)
+  assert.equal(margin.derived, true)
+  assert.equal(cost.cells[0].yoy, 33.3)
+  assert.equal(gross.cells[0].yoy, -25)
+  assert.equal(margin.cells[0].yoyPp, -12.73)
+  assert.equal(margin.cells[0].yoy, null)
+  assert.match(T.compMetricRow(cost, 12), /class="c-yoy up">33\.3%/)
+  assert.match(T.compMetricRow(gross, 12), /class="c-yoy down">-25\.0%/)
+  assert.match(T.compMetricRow(margin, 12), /class="c-yoy down">-12\.73pt/)
 })
 
 test('segment composition derives 营业利润率 when 收入 and 营业利润 are both reported', () => {

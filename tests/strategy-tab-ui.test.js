@@ -105,15 +105,18 @@ function strategyScope() {
   return { T: ctx.__T, elements, grid: () => gridElements }
 }
 
-test('the page is a two-tab shell with 财务数据 as the default tab', () => {
+test('the page opens on the company-list tab, followed by 财务数据', () => {
   const html = renderInteractivePage(null, 't')
   assert.match(html, /id="mainTabs"/)
+  assert.match(html, /data-tab="companies"[^>]*>公司列表/)
   assert.match(html, /data-tab="finance"[^>]*>财务数据/)
   assert.match(html, /data-tab="strategy"[^>]*>交易策略/)
-  assert.match(html, /<div class="page" id="tab-finance">/)
+  assert.ok(html.indexOf('data-tab="companies"') < html.indexOf('data-tab="finance"'))
+  assert.match(html, /<div class="page" id="tab-companies">/)
+  assert.match(html, /<div class="page" id="tab-finance" hidden>/)
   assert.match(html, /<div class="page" id="tab-strategy" hidden>/)
-  // 财务数据 is the tab marked active in the static markup.
-  assert.match(html, /class="tab active" data-tab="finance"/)
+  // 公司列表 is the tab marked active in the static markup.
+  assert.match(html, /class="tab active" data-tab="companies"/)
 })
 
 test('the tab shell carries every control the strategy view needs', () => {
@@ -326,4 +329,3 @@ test('a satisfied explain keeps the tables and drops the suggestion block', () =
   assert.match(html, /一、策略横向对照/)
   assert.doesNotMatch(html, /若要实现该动作，需要修改的配置/)
 })
-

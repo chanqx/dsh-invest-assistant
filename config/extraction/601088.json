@@ -1,0 +1,183 @@
+{
+  "companyCode": "601088",
+  "companyName": "中国神华能源股份有限公司",
+  "market": "SSE",
+  "defaultCurrency": "CNY",
+  "defaultUnit": "million",
+  "includePeriodTypes": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "FY"
+  ],
+  "fiscalYearEndMonth": 12,
+  "needsReview": true,
+  "_sourceFiling": "CN_601088_2026-03-30_ANNUAL_1225064293.pdf",
+  "_sourcePages": [
+    277,
+    278
+  ],
+  "_mappingNotes": [
+    "配置根据2025年年度报告财务报表附注「十五、其他重要事项 1、分部报告」（PDF第277-278页）整理。公司确定煤炭、发电、铁路、港口、航运、煤化工共六个报告分部；「未分配项目」「分部抵销」「合计」为调节/汇总列，不纳入分部。",
+    "收入口径：分部营业收入合计（含分部间交易收入，未抵销）映射为REVENUE；对外交易收入映射为EXTERNAL_REVENUE；分部间交易收入映射为INTER_SEGMENT_REVENUE。REVENUE为分部口径，各分部加总不等于合并营业收入；合并口径仅对外交易收入（2025年为294,916百万元）。",
+    "报告分部营业成本与分部营业收入直接配比（表中以负数列示，保留原始符号），映射为COST_OF_REVENUE，可由引擎派生GROSS_PROFIT = REVENUE - |COST_OF_REVENUE|；报告分部利润总额为税前口径，映射为PROFIT_BEFORE_TAX，不等同于净利润。",
+    "净利息支出、资产减值损失、信用减值损失、于联营公司投资收益、折旧和摊销费用、报告分部资本开支是分部利润的组成/补充项目，保留为独立指标，不并入营业成本或利润；报告分部资本开支按附注1定义为年内购建预期使用期限一年以上分部资产的支出总额。",
+    "资产总额、负债总额对应附注2的分部资产总额、分部负债总额（各分部不含未分配项目，合计列经未分配项目与抵销调节后为合并口径），映射为TOTAL_ASSETS、TOTAL_LIABILITIES；负债总额以负数列示，保留原始符号。",
+    "本配置为基于年报附注文本整理的规则映射；年报PDF表格为「指标行 × 9个列组（6个分部+未分配项目+分部抵销+合计）× 双年度（2025年度、2024年度已重述）」的宽表，尚需补充并验证pdfColumnMappings列映射后才能完成自动提取。"
+  ],
+  "segments": [
+    {
+      "segmentCode": "coal",
+      "segmentName": "煤炭",
+      "aliases": [
+        "煤炭",
+        "煤炭业务",
+        "煤炭分部",
+        "煤炭业务分部"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "power_generation",
+      "segmentName": "发电",
+      "aliases": [
+        "发电",
+        "发电业务",
+        "发电分部",
+        "发电业务分部"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "railway_transport",
+      "segmentName": "铁路",
+      "aliases": [
+        "铁路",
+        "铁路业务",
+        "铁路分部",
+        "铁路运输业务"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "port_operations",
+      "segmentName": "港口",
+      "aliases": [
+        "港口",
+        "港口业务",
+        "港口分部",
+        "港口业务分部"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "shipping_transport",
+      "segmentName": "航运",
+      "aliases": [
+        "航运",
+        "航运业务",
+        "航运分部",
+        "航运业务分部"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "coal_chemical",
+      "segmentName": "煤化工",
+      "aliases": [
+        "煤化工",
+        "煤化工业务",
+        "煤化工分部",
+        "煤化工业务分部"
+      ],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "EXTERNAL_REVENUE",
+      "rawMetricNames": [
+        "对外交易收入"
+      ]
+    },
+    {
+      "standardMetricCode": "INTER_SEGMENT_REVENUE",
+      "rawMetricNames": [
+        "分部间交易收入"
+      ]
+    },
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": [
+        "分部营业收入合计"
+      ]
+    },
+    {
+      "standardMetricCode": "COST_OF_REVENUE",
+      "rawMetricNames": [
+        "报告分部营业成本"
+      ]
+    },
+    {
+      "standardMetricCode": "PROFIT_BEFORE_TAX",
+      "rawMetricNames": [
+        "报告分部利润总额"
+      ]
+    },
+    {
+      "standardMetricCode": "NET_INTEREST_EXPENSE",
+      "rawMetricNames": [
+        "净利息支出"
+      ]
+    },
+    {
+      "standardMetricCode": "ASSET_IMPAIRMENT_LOSSES",
+      "rawMetricNames": [
+        "资产减值损失"
+      ]
+    },
+    {
+      "standardMetricCode": "CREDIT_IMPAIRMENT_LOSSES",
+      "rawMetricNames": [
+        "信用减值损失"
+      ]
+    },
+    {
+      "standardMetricCode": "ASSOCIATE_INVESTMENT_INCOME",
+      "rawMetricNames": [
+        "于联营公司投资收益"
+      ]
+    },
+    {
+      "standardMetricCode": "DEPRECIATION_AMORTIZATION",
+      "rawMetricNames": [
+        "折旧和摊销费用"
+      ]
+    },
+    {
+      "standardMetricCode": "CAPEX",
+      "rawMetricNames": [
+        "报告分部资本开支"
+      ]
+    },
+    {
+      "standardMetricCode": "TOTAL_ASSETS",
+      "rawMetricNames": [
+        "资产总额"
+      ]
+    },
+    {
+      "standardMetricCode": "TOTAL_LIABILITIES",
+      "rawMetricNames": [
+        "负债总额"
+      ]
+    }
+  ]
+}

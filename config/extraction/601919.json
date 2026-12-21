@@ -1,0 +1,228 @@
+{
+  "companyCode": "601919",
+  "companyName": "中远海运控股股份有限公司",
+  "market": "SSE",
+  "defaultCurrency": "CNY",
+  "defaultUnit": "million",
+  "includePeriodTypes": [
+    "H1",
+    "H2",
+    "FY"
+  ],
+  "segments": [
+    {
+      "segmentCode": "container_shipping",
+      "segmentName": "集装箱航运业务",
+      "aliases": [
+        "集装箱航运业务",
+        "集装箱航运分部",
+        "集装箱运输及相关业务",
+        "container shipping"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "terminal_ports",
+      "segmentName": "码头业务",
+      "aliases": [
+        "码头业务",
+        "码头业务分部",
+        "terminal business",
+        "ports"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "other",
+      "segmentName": "其他业务",
+      "aliases": [
+        "其他业务",
+        "其他业务分部",
+        "other business"
+      ],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": [
+        "营业收入",
+        "Revenue",
+        "Revenues",
+        "收入",
+        "营业收入",
+        "营收"
+      ]
+    },
+    {
+      "standardMetricCode": "COST_OF_REVENUE",
+      "rawMetricNames": [
+        "营业成本",
+        "Cost of revenue",
+        "Cost of revenues",
+        "营业成本",
+        "销售成本",
+        "成本"
+      ]
+    },
+    {
+      "standardMetricCode": "GROSS_PROFIT",
+      "rawMetricNames": [
+        "毛利润",
+        "Gross profit",
+        "Gross Profit",
+        "毛利",
+        "毛利润"
+      ]
+    },
+    {
+      "standardMetricCode": "OPERATING_EXPENSES",
+      "rawMetricNames": [
+        "运营费用",
+        "Operating expenses",
+        "Operating Expenses",
+        "运营费用",
+        "营业费用",
+        "经营费用"
+      ]
+    },
+    {
+      "standardMetricCode": "RD_EXPENSES",
+      "rawMetricNames": [
+        "研发费用",
+        "Research and development",
+        "R&D expenses",
+        "研发费用",
+        "研究与开发费用"
+      ]
+    },
+    {
+      "standardMetricCode": "OPERATING_INCOME",
+      "rawMetricNames": [
+        "经营利润",
+        "Operating income",
+        "Operating Income",
+        "Income from operations",
+        "经营利润",
+        "营业利润"
+      ]
+    },
+    {
+      "standardMetricCode": "OPERATING_COST",
+      "rawMetricNames": [
+        "营业成本"
+      ]
+    },
+    {
+      "standardMetricCode": "TAXES_AND_SURCHARGES",
+      "rawMetricNames": [
+        "税金及附加"
+      ]
+    },
+    {
+      "standardMetricCode": "SELLING_EXPENSE",
+      "rawMetricNames": [
+        "销售费用"
+      ]
+    },
+    {
+      "standardMetricCode": "ADMIN_EXPENSE",
+      "rawMetricNames": [
+        "管理费用"
+      ]
+    },
+    {
+      "standardMetricCode": "RND_EXPENSE",
+      "rawMetricNames": [
+        "研发费用"
+      ]
+    },
+    {
+      "standardMetricCode": "FINANCE_EXPENSE",
+      "rawMetricNames": [
+        "财务费用"
+      ]
+    },
+    {
+      "standardMetricCode": "TOTAL_ASSETS",
+      "rawMetricNames": [
+        "资产总额"
+      ]
+    },
+    {
+      "standardMetricCode": "TOTAL_LIABILITIES",
+      "rawMetricNames": [
+        "负债总额"
+      ]
+    }
+  ],
+  "fiscalYearEndMonth": 12,
+  "needsReview": true,
+  "_periodNote": "公司季报不披露业务分部收入、成本；仅从半年报提取H1、从年报提取FY，H2=FY−H1由系统派生（source=DERIVED），不生成单季分部值。",
+  "_mappingNotes": [
+    "年报、半年报正文MD&A「主营业务分行业情况」表共7列：业务标签、营业收入、营业成本、毛利率、收入同比、成本同比、毛利率同比；columnCount为不含标签的数据列数6。",
+    "半年报CURRENT_H→YYYYH1；年报CURRENT_P→YYYYFY。仅映射集装箱航运业务、码头业务两项实际单列业务；小计、抵销、合计、其他业务不映射。",
+    "页面「单位：元 币种：人民币」由解析器识别为yuan，换算为百万元并保留小数。",
+    "GROSS_PROFIT由服务层按营业收入−营业成本派生，不使用表内毛利率反推。"
+  ],
+  "pdfColumnMappings": [
+    {
+      "layout": "SEGMENTS_AS_ROWS",
+      "columnCount": 6,
+      "segmentCodes": [
+        "container_shipping",
+        "terminal_ports"
+      ],
+      "metricCodesByColumn": [
+        "REVENUE",
+        "COST_OF_REVENUE",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "periodCodesByColumn": [
+        "CURRENT_P",
+        "CURRENT_P",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "filingPeriods": [
+        "FY"
+      ]
+    },
+    {
+      "layout": "SEGMENTS_AS_ROWS",
+      "columnCount": 6,
+      "segmentCodes": [
+        "container_shipping",
+        "terminal_ports"
+      ],
+      "metricCodesByColumn": [
+        "REVENUE",
+        "COST_OF_REVENUE",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "periodCodesByColumn": [
+        "CURRENT_H",
+        "CURRENT_H",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "filingPeriods": [
+        "Q2"
+      ]
+    }
+  ]
+}

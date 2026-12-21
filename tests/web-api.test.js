@@ -8,6 +8,9 @@ test('webApi: registers health, profile and ui routes', () => {
   const { routes, ctx } = routeContext()
   const dispose = registerWebApi(ctx, { home: tempHome() })
   assert.deepEqual([...routes.keys()].sort(), [
+    '/invest/api/companies',
+    '/invest/api/company/reveal',
+    '/invest/api/fx',
     '/invest/api/health',
     '/invest/api/income/build',
     '/invest/api/key-metrics/build',
@@ -130,4 +133,3 @@ test('webApi: missing ticker returns 400', async () => {
   assert.equal(explain.status, 400)
   assert.equal((await explain.json()).error, 'ticker is required')
 })
-

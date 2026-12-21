@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Fetch one market snapshot (price / valuation / size) from Futu OpenD as JSON.
+"""Fetch one or more market snapshots (price / valuation / size) from Futu OpenD as JSON.
 
 Companion to fetch_statements_json.py and fetch_corporate_actions_json.py; shares
 their final-JSON-line protocol so the Node bootstrap (lib/infra/futu) probes and
@@ -8,9 +8,11 @@ parses it the same way. Only the official futu SDK plus a running OpenD client
 are required; everything else is standard library.
 
 Usage:
-    python fetch_snapshot_json.py <code> [--output PATH]
+    python fetch_snapshot_json.py <code[,code...]> [--output PATH]
 
-    <code> is a data-source code, e.g. HK.00700 / US.AAPL / SH.600519.
+    Each code is a data-source code, e.g. HK.00700 / US.AAPL / SH.600519.
+    Comma-separated codes use one SDK call and keep per-symbol failures in
+    the output document under `snapshots`.
 
 Final stdout line is always a single JSON object. On success:
     {"status": "ok"|"partial", "code": "HK.00700", "market": "HK",
@@ -186,6 +188,15 @@ def _row_to_dict(data):
     return row if isinstance(row, dict) else {}
 
 
+def _rows_to_list(data):
+    """Turn a multi-row snapshot DataFrame into a list of plain dicts."""
+    try:
+        records = data.to_dict("records")
+    except AttributeError:
+        records = data if isinstance(data, list) else []
+    return [row for row in records if isinstance(row, dict)]
+
+
 def normalize(row, code, market):
     """Map the SDK columns onto the documented output keys."""
     snapshot = {"code": code, "market": market, "currency": MARKET_CURRENCY.get(market)}
@@ -210,7 +221,7 @@ def normalize(row, code, market):
     return snapshot
 
 
-def default_output_path(code):
+def default_output_path(code, batch=False):
     base = os.environ.get("INVEST_ASSISTANT_WORKSPACE")
     if not base:
         base = os.path.join(tempfile.gettempdir(), "dsh-invest-assistant")
@@ -220,24 +231,29 @@ def default_output_path(code):
     except OSError:
         target_dir = tempfile.gettempdir()
     safe = code.replace(".", "_").replace("/", "_")
-    return os.path.join(target_dir, "%s_snapshot_%d.json" % (safe, int(time.time())))
+    suffix = "_batch" if batch else ""
+    return os.path.join(target_dir, "%s_snapshot%s_%d.json" % (safe, suffix, int(time.time())))
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Fetch one Futu market snapshot as JSON")
+    parser = argparse.ArgumentParser(description="Fetch one or more Futu market snapshots as JSON")
     parser.add_argument("code", help="data-source code, e.g. HK.00700 / US.AAPL / SH.600519")
     parser.add_argument("--output", default=None, help="output JSON path")
     args = parser.parse_args()
 
-    code = (args.code or "").strip().upper()
-    market = code.split(".")[0] if "." in code else ""
-    if market not in SUPPORTED_MARKETS:
-        _fail(
-            "UNSUPPORTED_MARKET",
-            "unsupported market %r (code must look like HK.00700 / US.AAPL / SH.600519)" % market,
-            hint="futu only covers US / HK / SH / SZ markets.",
-            code=code,
-        )
+    codes = [part.strip().upper() for part in (args.code or "").split(",") if part.strip()]
+    codes = list(dict.fromkeys(codes))
+    if not codes:
+        _fail("INVALID_CODE", "at least one data-source code is required")
+    for code in codes:
+        market = code.split(".")[0] if "." in code else ""
+        if market not in SUPPORTED_MARKETS:
+            _fail(
+                "UNSUPPORTED_MARKET",
+                "unsupported market %r (code must look like HK.00700 / US.AAPL / SH.600519)" % market,
+                hint="futu only covers US / HK / SH / SZ markets.",
+                code=code,
+            )
 
     host, port = _opend_target()
     if not _probe_opend(host, port):
@@ -246,53 +262,96 @@ def main():
             "cannot connect to Futu OpenD at %s:%s" % (host, port),
             hint="Start the Futu OpenD client, log in, and make sure it listens on %s:%s "
                  "(override with FUTU_OPEND_HOST / FUTU_OPEND_PORT)." % (host, port),
-            code=code,
+            code=codes[0],
         )
 
     futu, _home, note = _import_futu()
     with contextlib.redirect_stdout(sys.stderr):
         quote = futu.OpenQuoteContext(host=host, port=port)
     try:
-        ret, data = quote.get_market_snapshot([code])
+        ret, data = quote.get_market_snapshot(codes)
     finally:
         try:
             quote.close()
         except Exception:  # noqa: BLE001
             pass
     if ret != 0:
-        _fail("SNAPSHOT_FAILED", "get_market_snapshot failed: %s" % (data,), code=code)
-    row = _row_to_dict(data)
-    if not row:
+        _fail("SNAPSHOT_FAILED", "get_market_snapshot failed: %s" % (data,), code=codes[0])
+    rows = _rows_to_list(data)
+    by_code = {}
+    for row in rows:
+        row_code = str(row.get("code") or "").strip().upper()
+        if row_code and row_code not in by_code:
+            by_code[row_code] = row
+    # Older SDK payloads may omit the code column for a single-symbol request.
+    if len(codes) == 1 and not by_code and rows:
+        by_code[codes[0]] = rows[0]
+
+    entries = []
+    for code in codes:
+        market = code.split(".")[0]
+        row = by_code.get(code)
+        if not row:
+            entries.append({
+                "code": code,
+                "market": market,
+                "currency": MARKET_CURRENCY.get(market),
+                "snapshot": None,
+                "error": {
+                    "errorCode": "SNAPSHOT_EMPTY",
+                    "message": "no snapshot row returned for %s" % code,
+                },
+            })
+            continue
+        snapshot = normalize(row, code, market)
+        entries.append({
+            "code": code,
+            "market": market,
+            "currency": snapshot.get("currency"),
+            "snapshot": snapshot,
+        })
+    if not any(entry.get("snapshot") for entry in entries):
         _fail(
             "SNAPSHOT_EMPTY",
-            "no snapshot row returned for %s" % code,
-            hint="Check that the ticker is listed and that the OpenD account has quote permission.",
-            code=code,
+            "no snapshot row returned for %s" % ",".join(codes),
+            hint="Check that the tickers are listed and that the OpenD account has quote permission.",
+            code=codes[0],
         )
-
-    snapshot = normalize(row, code, market)
-    doc = {"code": code, "market": market, "currency": snapshot.get("currency"), "snapshot": snapshot}
+    first = next(entry for entry in entries if entry.get("snapshot"))
+    single = len(codes) == 1
+    doc = {"snapshots": entries}
+    if single:
+        doc.update({
+            "code": first["code"],
+            "market": first["market"],
+            "currency": first["currency"],
+            "snapshot": first["snapshot"],
+        })
     if note:
         doc["notes"] = [note]
 
-    output = os.path.abspath(os.path.expanduser(args.output or default_output_path(code)))
+    output = os.path.abspath(os.path.expanduser(args.output or default_output_path(first["code"], not single)))
     try:
         os.makedirs(os.path.dirname(output) or ".", exist_ok=True)
         with open(output, "w", encoding="utf-8") as fh:
             json.dump(doc, fh, ensure_ascii=False, indent=2)
     except OSError as exc:
-        _fail("OUTPUT_UNWRITABLE", "cannot write %s: %s" % (output, exc), code=code)
+        _fail("OUTPUT_UNWRITABLE", "cannot write %s: %s" % (output, exc), code=codes[0])
 
-    _emit({
-        "status": "ok",
-        "code": code,
-        "market": market,
-        "currency": snapshot.get("currency"),
+    errors = {entry["code"]: entry["error"] for entry in entries if entry.get("error")}
+    summary = {
+        "status": "partial" if errors else "ok",
+        "code": first["code"],
+        "market": first["market"],
+        "currency": first["currency"],
         "output": output,
-        "lastPrice": snapshot.get("lastPrice"),
-        "totalMarketVal": snapshot.get("totalMarketVal"),
-        "errors": {},
-    })
+        "lastPrice": first["snapshot"].get("lastPrice"),
+        "totalMarketVal": first["snapshot"].get("totalMarketVal"),
+        "batchSize": len(codes),
+        "errors": errors,
+        "snapshots": entries,
+    }
+    _emit(summary)
     return 0
 
 

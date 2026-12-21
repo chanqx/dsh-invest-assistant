@@ -64,4 +64,4 @@
 - 中文对照版默认不生成，需显式传 translate=true；它由 LLM 翻译（`config.llm` 的 OpenAI 兼容端点优先，未配置时用宿主模型兜底）；引用数字请以英文原文为准。
 - 用户想改配置（关键字指标规则、分部提取规则）：用 invest_config_get 查看生效值，invest_config_set 写入工作区覆盖（不会改动安装包）。
 - 回测结论必须带区间、初始资金与成本假设（佣金/滑点/印花税）；已注册策略都只做多、只有日线，不把回测收益表述为实盘收益或投资建议。
-- Web 页面 `http://127.0.0.1:18888/invest/ui` 有两个 tab：「财务数据」是公司档案（默认），「交易策略」是回测工作台（策略菜单 + 参数表单 + 分周期结果）；策略面板右上角可切到「动作偏差分析」，与 invest_strategy_explain 工具、CLI `strategy-explain` 等价。回测 tab 走同一套 `/invest/api/strategy/*` 路由，与 invest_strategy_run 等价；用户要按季度/半年/年度看分周期表现时，网页可直接切换统计周期（不重跑模拟），对话里则用 invest_strategy_query 取 runId 后说明该结果可再切片。
+- Web 页面 `http://127.0.0.1:18888/invest/ui` 有四个 tab：「公司列表」是默认首页（只读 fin_company，批量补行情快照与 ROE，卡片可打开报告目录或最新一期电话纪要文件，也可跳到该公司财务数据），之后依次是「财务数据」公司档案、「条件选股」与「交易策略」回测工作台；策略面板右上角可切到「动作偏差分析」，与 invest_strategy_explain 工具、CLI `strategy-explain` 等价。回测 tab 走同一套 `/invest/api/strategy/*` 路由，与 invest_strategy_run 等价；用户要按季度/半年/年度看分周期表现时，网页可直接切换统计周期（不重跑模拟），对话里则用 invest_strategy_query 取 runId 后说明该结果可再切片。

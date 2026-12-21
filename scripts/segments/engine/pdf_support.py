@@ -23,7 +23,7 @@ class PdfExtractionSupport:
         t = text.strip()
         if not t:
             return None
-        if t.endswith("%") or t in ("-", "–", "—", "*"):
+        if t.endswith("%") or t in ("-", "–", "—", "−", "－", "﹣", "*"):
             return None
         neg = False
         if t.startswith("(") and t.endswith(")"):
@@ -46,7 +46,7 @@ class PdfExtractionSupport:
         if c is None:
             return True
         s = c.strip()
-        return s == "" or s in ("-", "–", "—", "*")
+        return s == "" or s in ("-", "–", "—", "−", "－", "﹣", "*")
 
     @staticmethod
     def isSkipColumn(segCode: Optional[str]) -> bool:

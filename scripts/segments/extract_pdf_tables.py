@@ -6,11 +6,12 @@
 针对中文字体编码问题（港股PDF常见），不依赖中文文本识别，
 而是基于**表格列结构**和**数值位置**来定位分部数据。
 
-提取引擎优先级（从准确率高到低）：
-  1. camelot-py lattice  —— 适合有完整边框线的表格（Ghostscript 渲染列线）
-  2. camelot-py stream   —— 适合无边框、靠空白对齐的表格
-  3. pdfplumber lines    —— pdfplumber 内置 lines 策略
-  4. pdfplumber text     —— pdfplumber 文本对齐策略（带 snap_tolerance 调参）
+提取引擎优先级：
+  1. pdfplumber lines    —— pdfplumber 内置 lines 策略
+  2. pdfplumber text     —— pdfplumber 文本对齐策略（带 snap_tolerance 调参）
+  3. pdfplumber plaintext —— 从页面文字兜底聚合表格行
+  4. camelot-py          —— 仅当 pdfplumber 没有提取到有效分部表时，才回退尝试
+                            lattice（有边框线）和 stream（无边框、靠空白对齐）
 
 不同引擎对同一页可能各自提取出表格，本脚本会按 (page, columnCount, 前若干数字)
 做去重，避免下游 DataExtractor 重复处理。
@@ -63,6 +64,7 @@ _IMPORT_ERRORS = []
 
 try:
     import camelot  # type: ignore
+    from pypdf import PdfReader
     _HAS_CAMELOT = True
 except Exception as e:  # ImportError or runtime backend missing (ghostscript)
     _IMPORT_ERRORS.append(f"camelot unavailable: {e}")
@@ -185,13 +187,13 @@ def looks_like_segment_table(table_data):
     """判断是否疑似分部财务数据表
 
     特征：
-      - 至少3行、4-10列
+      - 至少3行、4-20列（含披露抵销/合并列或按列区分期间的宽矩阵）
       - 至少 5 个百万级数字（>100，避免误抓"年份/页码"小表）
     """
     if not table_data or len(table_data) < 3:
         return False
     cols = len(table_data[0]) if table_data[0] else 0
-    if cols < 4 or cols > 10:
+    if cols < 4 or cols > 20:
         return False
     large_numbers = 0
     total_numeric = 0
@@ -234,13 +236,15 @@ def get_table_context(page_text):
 def _detect_unit(text):
     """从一段文字里识别金额单位；识别不到返回 None。
 
-    优先级：从大到小 —— billion > million > thousand。
+    显式的「单位：元」优先；其余从大到小 —— billion > million > thousand。
     港股 PDF 常见形式：（人民幣百萬元） / （人民幣千元） / (in millions) / (in thousands)。
     **必须作用在表格的表头上，而不是整页文字**：港股 MD&A 表头写「人民幣千元」，
     而同一页的叙述文字写「人民幣1,509.2百萬元」，整页识别会把千元表误放大 1000 倍。
     """
     if not text:
         return None
+    if _DECLARED_YUAN_UNIT_RE.search(text):
+        return "yuan"
     lower = text.lower()
     if "billion" in lower or "十亿" in text or "十億" in text:
         return "billion"
@@ -250,6 +254,11 @@ def _detect_unit(text):
             or "in thousands" in lower or "thousand" in lower:
         return "thousand"
     return None
+
+
+_DECLARED_YUAN_UNIT_RE = re.compile(
+    r"单位\s*[:：]?\s*(?:人民币|人民幣|RMB|CNY)?\s*元(?=$|[\s）)，,；;])", re.IGNORECASE
+)
 
 
 _UNIT_LINE_NUM_RE = re.compile(r"(?:^|\s)[\(\-]?\d[\d,]*(?:\.\d+)?%?")
@@ -322,14 +331,14 @@ def _table_fingerprint(page_num, clean_rows):
 def _extract_with_camelot(pdf_path, max_pages):
     """用 camelot 抽取，先 lattice 后 stream。返回 [(engine, page_num, raw_rows)]"""
     results = []
-    # camelot 的 pages 参数不接受"超过总页数"的显式页号 —— 传 "1,2,...,100"
-    # 但 PDF 只有 50 页会抛 "list index out of range"。所以：
-    #   max_pages<=0 → "all"（camelot 自动扫全部）
-    #   max_pages>0  → 让 camelot 自己 clamp：用范围语法 "1-N"，比逗号列表更宽容
+    # camelot 1.0.9 不会把超过总页数的 pages 范围自动截断。显式请求 "1-100"
+    # 但 PDF 只有 50 页时，它处理完前 50 页才在第 51 页抛 IndexError。
+    # 因此回退到 camelot 前先按实际页数夹紧范围，避免再次空耗整份文档。
     if max_pages <= 0:
         page_arg = "all"
     else:
-        page_arg = f"1-{max_pages}"
+        total_pages = len(PdfReader(pdf_path, strict=False).pages)
+        page_arg = f"1-{min(max_pages, total_pages)}"
 
     for flavor in ("lattice", "stream"):
         try:
@@ -342,8 +351,9 @@ def _extract_with_camelot(pdf_path, max_pages):
                 suppress_stdout=True,
             )
         except Exception as e:
-            # 有些 PDF 页数少于 max_pages，仍可能被范围语法误伤 —— 再退到 "all"
-            if "list index out of range" in str(e) and page_arg != "all":
+            # 兼容不同 pypdf 版本的越界报错文本；仍失败则放弃当前 flavor。
+            if ("list index out of range" in str(e) or "sequence index out of range" in str(e)) \
+                    and page_arg != "all":
                 try:
                     tables = camelot.read_pdf(
                         pdf_path,
@@ -374,6 +384,11 @@ def _extract_with_camelot(pdf_path, max_pages):
 
 def _extract_with_pdfplumber(pdf_path, max_pages):
     """用 pdfplumber 抽取，尝试 lines 和 text 两种策略。返回 [(engine, page_num, raw_rows, page_text)]"""
+    return _extract_with_pdfplumber_pages(pdf_path, max_pages)
+
+
+def _extract_with_pdfplumber_pages(pdf_path, max_pages, page_numbers=None):
+    """Run table extraction on all pages, or on a pre-ranked candidate page list."""
     results = []
     page_texts = {}
 
@@ -400,8 +415,12 @@ def _extract_with_pdfplumber(pdf_path, max_pages):
     with pdfplumber.open(pdf_path) as pdf:
         total_pages = len(pdf.pages)
         end_page = min(max_pages, total_pages) if max_pages > 0 else total_pages
+        if page_numbers is None:
+            indices = range(end_page)
+        else:
+            indices = [page - 1 for page in page_numbers if 1 <= page <= end_page]
 
-        for page_idx in range(end_page):
+        for page_idx in indices:
             page = pdf.pages[page_idx]
             page_num = page_idx + 1
             page_text = page.extract_text() or ""
@@ -429,6 +448,36 @@ def _extract_with_pdfplumber(pdf_path, max_pages):
                 results.append(("pdfplumber-plaintext", page_num, raw_rows))
 
     return results, page_texts
+
+
+# Dense numeric rows are the layout-independent fingerprint of a segment matrix.
+# Ranking with pypdf avoids paying pdfplumber's full table-extraction cost on
+# hundreds of narrative pages; any failure falls back to scanning every page.
+_DENSE_ROW_NUMBERS = 4
+_CANDIDATE_PAGE_LIMIT = 15
+_PAGE_NUMERIC_TOKEN = re.compile(r'(?<![\d.,])\(?\d[\d,]*(?:\.\d+)?\)?(?![\d.,])')
+
+
+def select_table_candidate_pages(pdf_path, limit=_CANDIDATE_PAGE_LIMIT):
+    """Return 1-based pages with the densest numeric tables, or None on failure."""
+    try:
+        from pypdf import PdfReader as _TextReader  # type: ignore
+        reader = _TextReader(str(pdf_path))
+        scored = []
+        for page_idx, page in enumerate(reader.pages):
+            text = page.extract_text() or ''
+            counts = [len(_PAGE_NUMERIC_TOKEN.findall(line)) for line in text.splitlines()]
+            dense_rows = sum(1 for count in counts if count >= _DENSE_ROW_NUMBERS)
+            score = dense_rows * 3 + sum(counts)
+            if score > 0:
+                scored.append((score, page_idx + 1))
+        if not scored:
+            return None
+        scored.sort(key=lambda item: (-item[0], item[1]))
+        return sorted(page for _, page in scored[:limit])
+    except Exception as e:  # noqa: BLE001
+        print(f"[pdfplumber] candidate page scan failed, using all pages: {e}", file=sys.stderr)
+        return None
 
 
 # 数字 token：正负号 + 千分位 + 小数 + 可选百分号 + 括号负数
@@ -589,57 +638,8 @@ def _extract_plaintext_rows(page_text):
 
 # ---- 主流程 ------------------------------------------------------------------
 
-def extract_tables(pdf_path, max_pages=0):
-    """从PDF提取所有疑似分部财务数据表（多引擎合并去重）"""
-    if not _HAS_CAMELOT and not _HAS_PDFPLUMBER:
-        raise RuntimeError("No PDF extraction backend available. "
-                           "Install at least one of: pdfplumber, camelot-py[base]. "
-                           f"Import errors: {_IMPORT_ERRORS}")
-
-    used_engines = []
-    page_texts = {}
-    candidates = []  # [(engine, page_num, raw_rows)]
-
-    # 引擎 1+2：camelot（lattice / stream）
-    if _HAS_CAMELOT:
-        try:
-            cam_results = _extract_with_camelot(pdf_path, max_pages)
-            for r in cam_results:
-                candidates.append(r)
-            if cam_results:
-                seen_engines = set()
-                for engine, _, _ in cam_results:
-                    seen_engines.add(engine)
-                used_engines.extend(sorted(seen_engines))
-        except Exception as e:
-            print(f"[camelot] backend error, skipping: {e}", file=sys.stderr)
-
-    # 引擎 3+4：pdfplumber（lines / text）
-    if _HAS_PDFPLUMBER:
-        try:
-            pp_results, pp_page_texts = _extract_with_pdfplumber(pdf_path, max_pages)
-            page_texts.update(pp_page_texts)
-            for r in pp_results:
-                candidates.append(r)
-            seen_engines = set()
-            for engine, _, _ in pp_results:
-                seen_engines.add(engine)
-            used_engines.extend(sorted(seen_engines))
-        except Exception as e:
-            print(f"[pdfplumber] backend error, skipping: {e}", file=sys.stderr)
-
-    # 如果 camelot 跑过但没拿到 page text，再用 pdfplumber 单独跑一遍获取页面文字（用于推断周期）
-    if _HAS_PDFPLUMBER and not page_texts:
-        try:
-            with pdfplumber.open(pdf_path) as pdf:
-                total_pages = len(pdf.pages)
-                end_page = min(max_pages, total_pages) if max_pages > 0 else total_pages
-                for page_idx in range(end_page):
-                    page_texts[page_idx + 1] = pdf.pages[page_idx].extract_text() or ""
-        except Exception as e:
-            print(f"[pdfplumber] page text fetch failed: {e}", file=sys.stderr)
-
-    # 候选去重 + 过滤
+def _finalize_tables(candidates, page_texts):
+    """Filter, de-duplicate and enrich raw table candidates from one backend."""
     seen_fingerprints = set()
     seen_engine_table_ids = {}  # page -> per-engine table counter
     result_tables = []
@@ -690,10 +690,59 @@ def extract_tables(pdf_path, max_pages=0):
 
     # 按页码排序方便阅读
     result_tables.sort(key=lambda t: (t["page"], t["tableId"]))
+    return result_tables
+
+
+def extract_tables(pdf_path, max_pages=0, page_numbers=None):
+    """从PDF提取疑似分部财务数据表；优先 pdfplumber，无有效表时才回退 camelot。"""
+    if not _HAS_CAMELOT and not _HAS_PDFPLUMBER:
+        raise RuntimeError("No PDF extraction backend available. "
+                           "Install at least one of: pdfplumber, camelot-py[base]. "
+                           f"Import errors: {_IMPORT_ERRORS}")
+
+    page_texts = {}
+    pp_candidates = []  # [(engine, page_num, raw_rows)]
+
+    # 引擎 1-3：pdfplumber（lines / text / plaintext）。默认唯一需要执行的引擎。
+    if _HAS_PDFPLUMBER:
+        try:
+            if page_numbers is None:
+                pp_results, pp_page_texts = _extract_with_pdfplumber(pdf_path, max_pages)
+            else:
+                pp_results, pp_page_texts = _extract_with_pdfplumber_pages(pdf_path, max_pages, page_numbers)
+            page_texts.update(pp_page_texts)
+            pp_candidates.extend(pp_results)
+        except Exception as e:
+            print(f"[pdfplumber] backend error, skipping: {e}", file=sys.stderr)
+
+    # pdfplumber 文本抽取异常时单独补取页面文字，供表格上下文和回退分支使用。
+    if _HAS_PDFPLUMBER and not page_texts:
+        try:
+            with pdfplumber.open(pdf_path) as pdf:
+                total_pages = len(pdf.pages)
+                end_page = min(max_pages, total_pages) if max_pages > 0 else total_pages
+                if page_numbers is None:
+                    indices = range(end_page)
+                else:
+                    indices = [page - 1 for page in page_numbers if 1 <= page <= end_page]
+                for page_idx in indices:
+                    page_texts[page_idx + 1] = pdf.pages[page_idx].extract_text() or ""
+        except Exception as e:
+            print(f"[pdfplumber] page text fetch failed: {e}", file=sys.stderr)
+
+    result_tables = _finalize_tables(pp_candidates, page_texts)
+
+    # 只有 pdfplumber 没有产出任何有效分部表时才回退到 camelot（lattice / stream）。
+    if not result_tables and _HAS_CAMELOT:
+        try:
+            cam_results = _extract_with_camelot(pdf_path, max_pages)
+            result_tables = _finalize_tables(cam_results, page_texts)
+        except Exception as e:
+            print(f"[camelot] backend error, skipping: {e}", file=sys.stderr)
 
     return {
         "tables": result_tables,
-        "engines": sorted(set(used_engines)),
+        "engines": sorted({t["engine"] for t in result_tables}),
     }
 
 

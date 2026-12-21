@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .filing_context import FilingContext
-from .model import CompanyConfig, Segment
+from .model import CompanyConfig, Layout, Segment
 from .pdf_handlers.metric_blocks import MetricBlocksHandler
 from .pdf_handlers.segments_as_columns import SegmentsAsColumnsHandler
 from .pdf_handlers.segments_by_label import SegmentsByLabelHandler
@@ -83,13 +83,33 @@ class PdfFileSegmentParser:
 
         logger.info("Parsing PDF report via multi-engine extractor: %s", file.name)
 
+        context = FilingContext.parse(file)
+        if self.companyConfig is not None and self.companyConfig.pdfColumnMappings:
+            if not any(self._filing_period_matches(m, context)
+                       for m in self.companyConfig.pdfColumnMappings):
+                logger.info("No PDF column mapping applies to %s (%s), skipping extraction",
+                            file.name, context.period or "unknown period")
+                return []
+
         extract_mod = _load_extract_pdf_tables()
         if extract_mod is None:
             logger.warning("extract_pdf_tables module unavailable for: %s", file.name)
             return []
 
         try:
-            result = extract_mod.extract_tables(str(file), max_pages=100)
+            applicable = [
+                m for m in (self.companyConfig.pdfColumnMappings if self.companyConfig else [])
+                if self._filing_period_matches(m, context)
+            ]
+            page_numbers = None
+            if any(m.layout == Layout.SUBSEGMENT_MATRIX for m in applicable):
+                selector = getattr(extract_mod, 'select_table_candidate_pages', None)
+                if selector is not None:
+                    page_numbers = selector(str(file))
+            if page_numbers is None:
+                result = extract_mod.extract_tables(str(file), max_pages=0)
+            else:
+                result = extract_mod.extract_tables(str(file), max_pages=0, page_numbers=page_numbers)
         except Exception as e:  # noqa: BLE001
             logger.warning("extract_pdf_tables failed for %s: %s", file.name, e)
             return []
@@ -103,7 +123,6 @@ class PdfFileSegmentParser:
         if engines:
             logger.info("PDF extractor used engines: %s", engines)
 
-        context = FilingContext.parse(file)
         logger.info("Filing context for %s: %s", file.name, context)
 
         sink: Dict[str, Segment] = {}

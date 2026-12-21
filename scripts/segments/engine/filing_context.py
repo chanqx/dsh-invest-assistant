@@ -148,6 +148,8 @@ class FilingContext:
             return self.currentHalf()
         if code == "PRIOR_H":
             return self.priorHalf()
+        if code == "PRIOR_FY":
+            return f"{self.year - 1}FY" if self.year > 0 else ""
         return code  # literal value
 
     def __repr__(self) -> str:

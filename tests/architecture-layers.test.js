@@ -137,6 +137,9 @@ const DOMAIN_SERVICES = {
   filing: { module: 'filing/service.js', roles: { query: 'query', build: 'ensure' } },
   earningsCall: { module: 'earningsCall/service.js', roles: { query: 'query', build: 'build', forceBuild: 'forceBuild' } },
   filingQa: { module: 'filingQa/service.js', roles: { query: 'filingQa' } },
+  // Pure field normalization/provenance for the company-list view; owns no
+  // stored dataset (the L2 service reads fin_company and fills in quotes).
+  company: { module: 'company/service.js', roles: { normalize: 'buildCompanyRecord' } },
   strategy: { module: 'strategy/backtest.js', roles: { query: 'query', build: 'build', forceBuild: 'forceBuild' } },
   option: {
     module: 'option/recommend.js',

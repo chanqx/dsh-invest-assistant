@@ -18,6 +18,9 @@ def normalizeToMillion(value: float, unit: Optional[str]) -> float:
     if unit is None or not unit.strip():
         return value
     lower = unit.lower().strip()
+    # 单位为「元」时换算成「百万元」必须保留小数，不能按千元规则截断。
+    if lower in ("yuan", "rmb yuan", "cny yuan", "元", "人民币元", "人民幣元"):
+        return value / 1000000.0
     if "million" in lower or "百万" in lower or "百萬" in lower:
         return value
     if "thousand" in lower or "千" in lower:

@@ -1,0 +1,5 @@
+{
+  "cacheTtlMs": 60000,
+  "batchSize": 20,
+  "quoteTimeoutMs": 30000
+}

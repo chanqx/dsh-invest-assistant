@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 import {
   deriveSegmentQuarters,
   deriveQuarterFromAnnual,
@@ -11,7 +13,7 @@ import {
 } from '../lib/domain/segment/segmentDerive.js'
 import { normalizeFyeMonth } from '../lib/infra/base/util.js'
 import { canonicalPeriod, reportNaturalPeriod } from '../lib/domain/segment/service.js'
-import { canonicalFileName, dateFromFileName } from '../lib/infra/segment/engine.js'
+import { canonicalFileName, dateFromFileName, stageFilings } from '../lib/infra/segment/engine.js'
 import { loadConfig, loadExtractionConfig } from '../lib/infra/base/config.js'
 import { tempHome } from './helpers/workspace.js'
 
@@ -310,8 +312,27 @@ test('segment engine: staging rewrites legacy/EM names into <TICKER>_<date>_<TYP
   assert.equal(dateFromFileName('EM_20260929_AN202609291829976701.pdf'), '2026-09-29')
   assert.equal(canonicalFileName('00700', '/x/2023_0322_2023032200281.pdf'), '00700_2023-03-22_ANNUAL.pdf')
   assert.equal(canonicalFileName('00700', '/x/EM_20260929_AN202609291829976701.pdf'), '00700_2026-09-29_QUARTERLY.pdf')
+  assert.equal(canonicalFileName('600938', '/x/CN_600938_2022-04-28_Q1_1213224983.pdf'), '600938_2022-04-28_QUARTERLY.pdf')
   // Already canonical names pass through untouched.
   assert.equal(canonicalFileName('BABA', '/x/BABA_2026-09-22_10-Q.html'), 'BABA_2026-09-22_10-Q.html')
+})
+
+test('segment engine: staging keeps the largest copy of a duplicate canonical filing', () => {
+  const home = tempHome()
+  const dir = path.join(home, 'filings')
+  fs.mkdirSync(dir, { recursive: true })
+  const small = path.join(dir, 'CN_600938_2026-03-26_ANNUAL_1.pdf')
+  const large = path.join(dir, 'CN_600938_2026-03-26_ANNUAL_2.pdf')
+  fs.writeFileSync(small, 'small report')
+  fs.writeFileSync(large, 'complete annual report content')
+  const out = stageFilings('600938', [small, large])
+  try {
+    assert.equal(out.staged.length, 1)
+    assert.equal(out.staged[0].original, large)
+    assert.equal(path.basename(out.staged[0].staged), '600938_2026-03-26_ANNUAL.pdf')
+  } finally {
+    fs.rmSync(out.root, { recursive: true, force: true })
+  }
 })
 
 test('config: BABA / 00700 / 03690 extraction configs load with segments', () => {

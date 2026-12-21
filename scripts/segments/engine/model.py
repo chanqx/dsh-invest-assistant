@@ -264,6 +264,10 @@ class RowDescriptor:
     # 同名但需独立编码的二级分部（如美团 配送服務 在核心本地商業=DELIVERY、在新業務=NEW_DELIVERY）。
     # 为空或列未命中时回退 subSegmentCode。
     subSegmentCodes: Dict[str, str] = field(default_factory=dict)
+    # Optional per-column period overrides for this row (same length as mapping columns).
+    # Needed when P&L columns are current/prior half but balance-sheet columns are
+    # current half / prior fiscal year-end.
+    periodCodesByColumn: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -273,6 +277,8 @@ class PdfColumnMapping:
     columnCount: int = 0
     segmentCodes: List[str] = field(default_factory=list)
     metricCodesByRow: List[str] = field(default_factory=list)
+    # SEGMENTS_AS_ROWS 可选：同一行分部表里每列对应的指标（与 periodCodesByColumn 对齐）。
+    metricCodesByColumn: List[str] = field(default_factory=list)
     periodCodesByColumn: List[str] = field(default_factory=list)
     metricCode: Optional[str] = None
     rowCount: int = 0

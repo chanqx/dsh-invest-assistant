@@ -91,9 +91,15 @@ class SubsegmentMatrixHandler(PdfLayoutHandler):
             if attempted == 0 or passed < attempted:
                 return 0
 
-        period = context.resolvePeriod(mapping.periodCode)
-        if not period:
-            return 0
+        period_codes_by_col = list(mapping.periodCodesByColumn or [])
+        if period_codes_by_col:
+            if len(period_codes_by_col) != expected_data_cols:
+                return 0
+            default_period = ""
+        else:
+            default_period = context.resolvePeriod(mapping.periodCode)
+            if not default_period:
+                return 0
 
         l1_buckets: Dict[str, Segment] = {}
 
@@ -104,6 +110,9 @@ class SubsegmentMatrixHandler(PdfLayoutHandler):
             metric_code = desc.metricCode
             if metric_code is None or metric_code == "":
                 continue
+            row_period_codes = list(desc.periodCodesByColumn or [])
+            if row_period_codes and len(row_period_codes) != expected_data_cols:
+                continue
             row_cells = qualified[row_idx]
 
             for col_idx in range(len(segment_codes)):
@@ -111,6 +120,15 @@ class SubsegmentMatrixHandler(PdfLayoutHandler):
                     continue
                 l1_code = segment_codes[col_idx]
                 if self.support.isSkipColumn(l1_code):
+                    continue
+
+                if row_period_codes:
+                    period = context.resolvePeriod(row_period_codes[col_idx])
+                elif period_codes_by_col:
+                    period = context.resolvePeriod(period_codes_by_col[col_idx])
+                else:
+                    period = default_period
+                if not period:
                     continue
 
                 value = self.support.parseNumber(row_cells[col_idx + 1])
