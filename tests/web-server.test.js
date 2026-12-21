@@ -81,6 +81,25 @@ test('web server: an unknown path is a 404, not a crash', async () => {
   }
 })
 
+test('web server: POST JSON bodies are forwarded to route handlers', async () => {
+  const home = tempHome()
+  const port = await probePort()
+  const dispose = startWebServer({ home }, { host: '127.0.0.1', port }, { logger: { info() {}, warn() {} } })
+  try {
+    await waitFor(port)
+    const res = await fetch(`http://127.0.0.1:${port}/invest/api/company/reveal`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ticker: 'AAPL', kind: 'other' })
+    })
+    const body = await res.json()
+    assert.equal(res.status, 400)
+    assert.equal(body.code, 'INVALID_KIND')
+  } finally {
+    dispose()
+  }
+})
+
 /** Poll until the port accepts a TCP connection. */
 async function waitFor(port, timeoutMs = 3000) {
   const net = await import('node:net')
