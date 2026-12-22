@@ -112,6 +112,12 @@ class HtmlReportParser:
         r"(?:year|fiscal\s+year)\s+ended\s+([a-z]+)\s+(\d{1,2})\s*,?\s*(\d{4})",
         re.IGNORECASE,
     )
+    # "For the first half ended September 30, 2025" — Toyota's semi-annual 6-K
+    # segment tables state the period this way instead of "six months ended".
+    _HALF_ENDED_RE = re.compile(
+        r"(?:first|1st)\s+half(?:\s+year)?\s+ended\s+([a-z]+)\s+(\d{1,2})\s*,?\s*(\d{4})",
+        re.IGNORECASE,
+    )
 
     _MONTH_NAMES = ("january","february","march","april","may","june",
                     "july","august","september","october","november","december")
@@ -141,7 +147,8 @@ class HtmlReportParser:
             # Normalize newlines inside the phrase (e.g. "March 31,\n2026")
             low_norm = re.sub(r"[,\s]+", " ", low)
             best = None
-            for pat in (self._PERIOD_PHRASE_RE, self._YEAR_ENDED_RE, self._QUARTER_ENDED_RE):
+            for pat in (self._PERIOD_PHRASE_RE, self._YEAR_ENDED_RE, self._QUARTER_ENDED_RE,
+                        self._HALF_ENDED_RE):
                 # Use a version that allows embedded commas/newlines between tokens
                 for m in pat.finditer(low_norm):
                     try:
@@ -212,7 +219,14 @@ class HtmlReportParser:
                 accumulated_len += len(txt)
             prev = self._previous_element_sibling(prev)
 
-        # Check next sibling for immediately-following caption/period note
+        # A period phrase right before the table belongs to this table. The next
+        # sibling is often the heading of the *following* table (Toyota's 20-F
+        # prints "For the year ended March 31, 2026" between table N and N+1), so
+        # it is only a fallback when no preceding phrase exists.
+        if best_match is not None:
+            return best_match[2]
+
+        # Fallback: a caption/period note that immediately follows the table.
         nxt = self._next_element_sibling(table_el)
         if nxt is not None:
             ntxt = self._element_text(nxt).strip()
@@ -220,9 +234,6 @@ class HtmlReportParser:
                 hit = _find_phrase_in_text(ntxt)
                 if hit is not None:
                     return hit[2]
-
-        if best_match is not None:
-            return best_match[2]
         return None
 
     # ---- title -------------------------------------------------------

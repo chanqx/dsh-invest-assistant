@@ -92,6 +92,7 @@ test('db schema: the two media declare the same tables and columns', () => {
     'name',
     'currency',
     'fy_end_month',
+    'favorite',
     'updated_at'
   ])
   assert.equal(tableColumns('unknown_table').length, 0)

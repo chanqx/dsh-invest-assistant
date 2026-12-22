@@ -347,6 +347,10 @@ class CompanyConfig:
     # True 时跳过「行标签必须命中指标名」的门槛：部分平台表把指标名写在
     # 表头/单元格而非行标签（TSM 6-K 的 "Platform / Net Revenue" 表）。
     skipMetricRowGate: bool = False
+    # True 时不使用 GenericHtmlLayoutHandler 兜底。丰田的合并利润表 / 地区收入表里
+    # 也有与分部同名的行（"Financial services"），通用兜底会把它们误当分部数据；
+    # 这类公司的分部表由专用/自识别 handler 覆盖，不需要通用兜底。
+    disableGenericFallback: bool = False
     includePeriodTypes: List[str] = field(default_factory=list)
     htmlLayout: Optional[str] = None
     # SINGLE_METRIC：一张表只承载一个指标（历史默认）。

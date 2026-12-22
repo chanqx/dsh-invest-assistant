@@ -107,6 +107,88 @@ class SegmentsAsColumnsHtmlTest(unittest.TestCase):
         )
         self.assertFalse(self.handler.supports(t, _cfg()))
 
+    # --- Toyota-style layout: padded columns, period from surrounding text ---------
+
+    def _toyota_cfg(self):
+        return CompanyConfig(
+            companyCode='TM',
+            defaultUnit='million',
+            fiscalYearEndMonth=3,
+            segments=[
+                SegmentConfig(segmentCode='automotive_operations', segmentName='Automotive operations', aliases=['Automotive']),
+                SegmentConfig(segmentCode='financial_services_operations', segmentName='Financial services operations', aliases=['Financial services']),
+                SegmentConfig(segmentCode='all_other_operations', segmentName='All other operations', aliases=['All other']),
+            ],
+            metricMappingRules=[
+                MetricMappingRule(standardMetricCode='EXTERNAL_REVENUE', rawMetricNames=['Revenues from external customers']),
+                MetricMappingRule(standardMetricCode='OPERATING_INCOME', rawMetricNames=['Operating income']),
+                MetricMappingRule(standardMetricCode='REVENUE', rawMetricNames=['Total']),
+            ],
+        )
+
+    @staticmethod
+    def _toyota_table(period):
+        """Toyota 20-F shape: 15 header cells with spacer cells, 20 data cells."""
+        def row(label, texts):
+            r = TableRow()
+            r.label = label
+            for txt in texts:
+                r.addCell(TableCell(txt))
+            return r
+
+        t = FinancialTable()
+        t.tableId = 'tm0'
+        t.period = period
+        t.rows.append(row('', ['', 'Yen in millions', '']))
+        t.rows.append(row('', ['', 'Automotive', '', '', 'Financial services', '', '', 'All other', '', '',
+                               'Inter-segment Elimination/ Unallocated Amount', '', '', 'Consolidated', '']))
+        t.rows.append(row('Sales revenues', [''] * 20))
+        # Sub-row: only the Automotive column is filled -> not a segment metric.
+        t.rows.append(row('Revenues from external customers Vehicles',
+                          ['', '', '38,847,899', '', '', '', '—', '', '', '', '—', '', '', '', '—', '', '', '', '', '']))
+        t.rows.append(row('Total revenues from external customers',
+                          ['', '', '45,201,924', '', '', '', '4,819,003', '', '', '', '664,026', '', '', '', '—', '', '', '', '50,684,952', '']))
+        t.rows.append(row('Operating income',
+                          ['', '', '2,777,049', '', '', '', '851,722', '', '', '', '132,079', '', '', '', '5,366', '', '', '', '3,766,216', '']))
+        return t
+
+    def test_padded_columns_take_period_from_table_hint(self):
+        t = self._toyota_table('year ended march 31 2026')
+        cfg = self._toyota_cfg()
+        self.assertTrue(self.handler.supports(t, cfg))
+        sink = {}
+        hits = self.handler.apply(t, cfg, sink)
+        self.assertGreater(hits, 0)
+        auto = sink['automotive_operations']
+        fin = sink['financial_services_operations']
+        other = sink['all_other_operations']
+        # The "Vehicles" sub-row (38,847,899) must not win over the total external revenue.
+        self.assertEqual(auto.getMetric('EXTERNAL_REVENUE', '2026FY').value, 45201924.0)
+        self.assertEqual(auto.getMetric('OPERATING_INCOME', '2026FY').value, 2777049.0)
+        self.assertEqual(fin.getMetric('EXTERNAL_REVENUE', '2026FY').value, 4819003.0)
+        self.assertEqual(fin.getMetric('OPERATING_INCOME', '2026FY').value, 851722.0)
+        self.assertEqual(other.getMetric('EXTERNAL_REVENUE', '2026FY').value, 664026.0)
+        self.assertEqual(other.getMetric('OPERATING_INCOME', '2026FY').value, 132079.0)
+
+    def test_first_half_phrase_emits_h1_period(self):
+        t = self._toyota_table('first half ended september 30 2025')
+        cfg = self._toyota_cfg()
+        sink = {}
+        self.handler.apply(t, cfg, sink)
+        self.assertEqual(
+            sink['financial_services_operations'].getMetric('EXTERNAL_REVENUE', '2026H1').value, 4819003.0
+        )
+        self.assertIsNone(sink['financial_services_operations'].getMetric('EXTERNAL_REVENUE', '2025H1'))
+
+    def test_six_months_phrase_stays_qtd6(self):
+        t = self._toyota_table('six months ended september 30 2025')
+        cfg = self._toyota_cfg()
+        sink = {}
+        self.handler.apply(t, cfg, sink)
+        self.assertEqual(
+            sink['financial_services_operations'].getMetric('EXTERNAL_REVENUE', '2026QTD6').value, 4819003.0
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

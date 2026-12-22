@@ -69,9 +69,20 @@ class SegmentsAsColumnsHtmlHandler:
         period = self._period_of(table, cfg, header_idx)
         if not period:
             return 0
-        header_count = len((table.getRows()[header_idx].getCells() or []))
+        header_cells = table.getRows()[header_idx].getCells() or []
+        header_count = len(header_cells)
         if header_count <= 0:
             return 0
+        # Position of each header cell among the non-empty header labels. Some
+        # filings (Toyota's 20-F) pad each segment column with spacer cells, so
+        # the header and the data rows have different physical column counts;
+        # the k-th non-empty header label then lines up with the k-th number.
+        label_pos: Dict[int, int] = {}
+        pos = 0
+        for ci, cell in enumerate(header_cells):
+            if _clean(cell.getText()):
+                label_pos[ci] = pos
+                pos += 1
 
         hits = 0
         for row in table.getRows()[header_idx + 1:]:
@@ -79,14 +90,34 @@ class SegmentsAsColumnsHtmlHandler:
             if metric_code is None:
                 continue
             cells = row.getCells() or []
-            if not cells or len(cells) % header_count != 0:
+            if not cells:
                 continue
-            group = len(cells) // header_count
+            if len(cells) % header_count == 0:
+                # MU-style tables: a fixed number of physical columns per segment.
+                group = len(cells) // header_count
+                for cell_idx, seg_code in col_segments:
+                    group_cells = cells[cell_idx * group:(cell_idx + 1) * group]
+                    value = self._first_numeric(group_cells)
+                    if value is None:
+                        continue
+                    segment = self.support.getOrCreateSegment(sink, cfg, seg_code)
+                    self.support.addMetric(segment, metric_code, period, value, table, cfg.defaultUnit)
+                    hits += 1
+                continue
+            # Padded-column layout: align the k-th non-empty header label with
+            # the k-th numeric cell. Require numbers for at least two configured
+            # segments: a row that only fills one segment's column is a sub-item
+            # of that segment (e.g. Toyota's "Vehicles" line), not a segment metric.
+            numbers = self._numbers(cells)
+            found: List[Tuple[str, float]] = []
             for cell_idx, seg_code in col_segments:
-                group_cells = cells[cell_idx * group:(cell_idx + 1) * group]
-                value = self._first_numeric(group_cells)
-                if value is None:
+                at = label_pos.get(cell_idx, cell_idx)
+                if at >= len(numbers):
                     continue
+                found.append((seg_code, numbers[at]))
+            if len(found) < 2:
+                continue
+            for seg_code, value in found:
                 segment = self.support.getOrCreateSegment(sink, cfg, seg_code)
                 self.support.addMetric(segment, metric_code, period, value, table, cfg.defaultUnit)
                 hits += 1
@@ -107,12 +138,14 @@ class SegmentsAsColumnsHtmlHandler:
 
     def _find_segment_header(self, table: FinancialTable,
                              cfg: CompanyConfig) -> Tuple[int, List[Tuple[int, str]]]:
-        """Return (row_index, [(cell_index, segmentCode), ...]) of the segment header row."""
+        """Return (row_index, [(cell_index, segmentCode), ...]) of the segment header row.
+
+        The period phrase may sit on the header row itself (MU style) or in the
+        text around the table (`table.period`, Toyota style); the header only has
+        to be the row that names the segment columns.
+        """
         names = self._segment_names(cfg)
         for idx, row in enumerate(table.getRows()[:6]):
-            label = _clean(row.getLabel())
-            if not _PERIOD_PHRASE_RE.search(label):
-                continue
             found: List[Tuple[int, str]] = []
             seen: set = set()
             for ci, cell in enumerate(row.getCells() or []):
@@ -120,29 +153,47 @@ class SegmentsAsColumnsHtmlHandler:
                 if code and code not in seen:
                     found.append((ci, code))
                     seen.add(code)
-            if len(found) >= 2:
+            if len(found) >= 2 and self._period_of(table, cfg, idx):
                 return idx, found
         return -1, []
 
+    @staticmethod
+    def _period_text(table: FinancialTable, row: TableRow) -> Optional[str]:
+        """The period wording: the header label when it carries one, else the table hint."""
+        label = _clean(row.getLabel()).lower()
+        if _PERIOD_PHRASE_RE.search(label) or _YEAR_RE.search(label):
+            return label
+        hint = _clean(getattr(table, "period", None)).lower()
+        return hint or None
+
     def _period_of(self, table: FinancialTable, cfg: CompanyConfig, header_idx: int) -> Optional[str]:
-        label = _clean(table.getRows()[header_idx].getLabel()).lower()
-        m = _YEAR_RE.search(label)
+        text = self._period_text(table, table.getRows()[header_idx])
+        if not text:
+            return None
+        m = _YEAR_RE.search(text)
         if not m:
             return None
         year = int(m.group(1))
         fyem = int(getattr(cfg, "fiscalYearEndMonth", 12) or 12)
         m2q = period_type_util._build_month_to_quarter_map(fyem)
-        suffix = period_type_util._from_period_phrase(label, m2q)
+        suffix = period_type_util._from_period_phrase(text, m2q)
         if not suffix:
             return None
+        mon = period_sequence._find_month(text)
         if suffix in ("Q1", "Q2", "Q3", "Q4"):
-            mon = period_sequence._find_month(label)
             if not mon:
                 return None
-            eff_mon = period_type_util.effective_period_month(label, mon)
+            eff_mon = period_type_util.effective_period_month(text, mon)
             fy = period_sequence._fiscal_year(year, period_sequence.MONTH_NUM[eff_mon], fyem)
             return f"{fy}{m2q[eff_mon]}"
-        # FY / QTD6 / QTD9：年份即财年标签
+        # FY / QTD6 / QTD9: normalise to the fiscal year the period ends in.
+        if mon:
+            eff_mon = period_type_util.effective_period_month(text, mon)
+            year = period_sequence._fiscal_year(year, period_sequence.MONTH_NUM[eff_mon], fyem)
+        # A "first half ended ..." table reports a half-year, not a YTD column
+        # waiting to be differenced: emit the H1 label used by the PDF path.
+        if suffix == "QTD6" and "first half" in text:
+            return f"{year}H1"
         return f"{year}{suffix}"
 
     def _metric_of(self, row: TableRow, cfg: CompanyConfig) -> Optional[str]:
@@ -172,3 +223,17 @@ class SegmentsAsColumnsHtmlHandler:
             if c is not None and c.isNumeric():
                 return c.getNumericValue()
         return None
+
+    @staticmethod
+    def _numbers(cells: List) -> List[float]:
+        """Numeric cell values in order, skipping percentage columns."""
+        out: List[float] = []
+        for idx, c in enumerate(cells):
+            if c is None or not c.isNumeric():
+                continue
+            if "%" in (c.getText() or ""):
+                continue
+            if idx + 1 < len(cells) and _clean(cells[idx + 1].getText()) == "%":
+                continue
+            out.append(c.getNumericValue())
+        return out

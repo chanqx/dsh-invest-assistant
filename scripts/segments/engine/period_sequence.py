@@ -204,7 +204,7 @@ def _collect_year_columns(table: FinancialTable, defaultQuarter: str,
                 if "three month" in lbl_lower:
                     label_default_month = mon
                     label_default_suffix = defaultQuarter
-                elif "six month" in lbl_lower:
+                elif "six month" in lbl_lower or "first half" in lbl_lower:
                     label_default_month = mon
                     label_default_suffix = "QTD6"
                 elif "nine month" in lbl_lower:
@@ -243,7 +243,15 @@ def _collect_year_columns(table: FinancialTable, defaultQuarter: str,
                 # group qualifier -- treat as the quarter for that month.
                 # 财历溢出归一：结束日落在次月初（如 Apple "April 1, 2023"）按上月定财季。
                 eff_mon = effective_period_month(lower, mon_in_cell)
-                q = m2q[eff_mon]
+                # BUT when the table itself was already classified as an annual /
+                # YTD table (e.g. title/rows say "Year Ended December 27, 2025"),
+                # the bare date columns are annual totals, not Q4. Trust the
+                # table-level period for FY/QTD6/QTD9; a date cell alone must not
+                # turn a 10-K annual table into four Q4 columns (AMD FY2025).
+                if defaultQuarter in ("FY", "QTD6", "QTD9"):
+                    q = defaultQuarter
+                else:
+                    q = m2q[eff_mon]
                 fy = _fiscal_year(year, MONTH_NUM[eff_mon], fiscal_year_end_month)
                 self_contained.append(_Column(c_idx, f"{fy}{q}", _detect_currency(lower)))
                 continue
@@ -461,7 +469,7 @@ def _build_column_month_map(table: FinancialTable, m2q: dict) -> dict:
             if mon is not None:
                 if "three month" in lbl_lower or "quarter" in lbl_lower:
                     month_cells.append((1, m2q[mon], mon))
-                elif "six month" in lbl_lower:
+                elif "six month" in lbl_lower or "first half" in lbl_lower:
                     month_cells.append((1, "QTD6", mon))
                 elif "nine month" in lbl_lower:
                     month_cells.append((1, "QTD9", mon))
@@ -502,7 +510,7 @@ def _classify_hint_suffix(hint_lower: str, defaultQuarter: str,
         return "FY"
     if "nine month" in hint_lower:
         return "QTD9"
-    if "six month" in hint_lower:
+    if "six month" in hint_lower or "first half" in hint_lower:
         return "QTD6"
     # "quarter ended" or "three months ended"
     return m2q.get(mon, defaultQuarter)
@@ -539,13 +547,13 @@ def _scan_header_groups(table: FinancialTable, m2q: dict) -> List[Tuple[int, str
         if not any(kw in lower for kw in (
                 "three month", "six month", "nine month", "twelve month",
                 "year ended", "fiscal year", "quarter ended", "full year",
-                "year to date", "ytd", "half year")):
+                "year to date", "ytd", "half year", "first half")):
             continue
         if "year ended" in lower or "fiscal year" in lower or "twelve month" in lower or "full year" in lower:
             suffix = "FY"
         elif "nine month" in lower or "year to date" in lower or "ytd" in lower:
             suffix = "QTD9"
-        elif "six month" in lower or "half year" in lower:
+        elif "six month" in lower or "half year" in lower or "first half" in lower:
             suffix = "QTD6"
         elif "three month" in lower or "quarter" in lower:
             suffix = m2q.get(mon)
@@ -581,7 +589,7 @@ def _scan_headers_for_period(table: FinancialTable, m2q: dict,
     # Require an explicit period-starter keyword to avoid false matches
     has_period_kw = any(kw in combined for kw in (
         "three months", "six months", "nine months", "twelve months",
-        "year ended", "fiscal year", "quarter ended",
+        "year ended", "fiscal year", "quarter ended", "first half",
     ))
     if not has_period_kw:
         return None, None
@@ -590,7 +598,7 @@ def _scan_headers_for_period(table: FinancialTable, m2q: dict,
         return mon, "FY"
     if "nine months" in combined:
         return mon, "QTD9"
-    if "six months" in combined:
+    if "six months" in combined or "first half" in combined:
         return mon, "QTD6"
     # "three months" / "quarter" → use month→quarter mapping
     return mon, m2q.get(mon, defaultQuarter)
@@ -639,7 +647,7 @@ def _classify_group_suffix(lower: str, defaultQuarter: str) -> Optional[str]:
     if ("nine month" in l or "9 month" in l
             or "year to date" in l or "ytd" in l):
         return "QTD9"
-    if "six month" in l or "6 month" in l:
+    if "six month" in l or "6 month" in l or "first half" in l:
         return "QTD6"
     if ("year ended" in l or "twelve months" in l
             or "12 months" in l or "full year" in l

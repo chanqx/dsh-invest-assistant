@@ -54,6 +54,7 @@ class CompanyConfigLoader:
             unitByReportType=dict(data.get("unitByReportType") or {}),
             currencyByReportType=dict(data.get("currencyByReportType") or {}),
             skipMetricRowGate=bool(data.get("skipMetricRowGate", False)),
+            disableGenericFallback=bool(data.get("disableGenericFallback", False)),
             includePeriodTypes=list(data.get("includePeriodTypes") or []),
             htmlLayout=data.get("htmlLayout"),
             tableMode=str(data.get("tableMode") or "SINGLE_METRIC").upper(),

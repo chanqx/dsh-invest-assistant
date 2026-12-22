@@ -113,7 +113,7 @@ def _from_period_phrase(lower_text: str, m2q: dict) -> str:
         return "FY"
     if "nine months ended" in lower_text:
         return "QTD9"
-    if "six months ended" in lower_text or "half year" in lower_text:
+    if "six months ended" in lower_text or "half year" in lower_text or "first half" in lower_text:
         return "QTD6"
     if "quarter ended" in lower_text or "three months ended" in lower_text:
         mon = effective_period_month(lower_text, _month_from_text(lower_text))
@@ -140,7 +140,7 @@ def _from_rows(rows, m2q: dict) -> Optional[str]:
     has_qtd9 = any(_row_contains(r, kw) for r in rows
                    for kw in ("nine months ended", "9 months ended"))
     has_qtd6 = any(_row_contains(r, kw) for r in rows
-                   for kw in ("six months ended", "6 months ended", "half year"))
+                   for kw in ("six months ended", "6 months ended", "half year", "first half"))
     has_quarter = any(_row_contains(r, kw) for r in rows
                       for kw in ("three months ended", "three month ended",
                                  "three-month", "3 months ended", "3 month ended",
@@ -248,7 +248,7 @@ def _from_title(lower_title: str, m2q: dict) -> str:
         return "FY"
     if "nine months" in lower_title or "9 months" in lower_title:
         return "QTD9"
-    if any(x in lower_title for x in ("six months", "six-month", "half year")):
+    if any(x in lower_title for x in ("six months", "six-month", "half year", "first half")):
         return "QTD6"
     if "three months" in lower_title or "three-month" in lower_title or "quarter" in lower_title:
         mon = effective_period_month(lower_title, _month_from_text(lower_title))
@@ -266,7 +266,7 @@ def _from_header(header: Optional[str], m2q: dict) -> Optional[str]:
         return "FY"
     if "nine months ended" in h or "9 months ended" in h:
         return "QTD9"
-    if "six months ended" in h or "6 months ended" in h or "half year" in h:
+    if "six months ended" in h or "6 months ended" in h or "half year" in h or "first half" in h:
         return "QTD6"
     if any(x in h for x in ("three months ended", "three month ended",
                             "three-month", "3 months ended", "quarter ended")):

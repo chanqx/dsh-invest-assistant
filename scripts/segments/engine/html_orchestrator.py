@@ -52,6 +52,12 @@ class HtmlReportOrchestrator:
         handlers = self.handlers
         if cfg is not None and (cfg.tableMode or "").upper() == "MULTI_METRIC":
             handlers = [h for h in handlers if getattr(h, "multi_metric_only", False)]
+        # Some issuers (Toyota) use segment names as ordinary line items in the
+        # consolidated statements / geography tables; the generic fallback would
+        # read those as segment data. Their segment tables are covered by the
+        # dedicated handlers, so the fallback is opt-out per company.
+        if cfg is not None and getattr(cfg, "disableGenericFallback", False):
+            handlers = [h for h in handlers if not isinstance(h, GenericHtmlLayoutHandler)]
         for table in tables:
             for handler in handlers:
                 if not handler.supports(table, cfg):

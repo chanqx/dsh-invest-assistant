@@ -64,6 +64,7 @@ invest_industry { "industry": "coal" }                   # 多 agent 行业分�
 | `config/option/option.json` | 期权组合推荐：链筛选（`deltaMin`/`deltaMax`/`minVolume`/`minOpenInterest`/`maxSpreadPct`/到期日策略）、快照历史天数、凯利参数（`fraction`/`maxFraction`/`gridPoints`/`volSource`/`ivBlendWeight`/`driftCapAnnualPct`/`minExpectedReturn`/`topN`）、风控（`maxLossPct`/`allowNakedShort`/`keepRuns`）、各策略族开关与参数 |
 | `config/diagnosis/diagnosis.json` | 个股诊断：步数预算（`maxSteps` 默认 50）、讨论轮次与并发、执行器（`executor` 首轮、`discussionExecutor` 讨论/提问轮，均支持 `auto`/`host`/`inline`）、证据包范围、冲突判定阈值、10 个角色（persona 可内联，也可用 `personaFile` 指向 `config/diagnosis/personas/*.md`；维度可写在 persona 文件的 `## 打分维度` 小节，JSON `dimensions` 作回退） |
 | `config/industry/industry.json` + `config/industry/<id>.json` | 行业分析：步数预算（`maxSteps` 默认 50）、讨论轮次与并发、执行器（`executor`/`discussionExecutor`）、联网补齐开关、5 个角色（`market`/`moat`/`profit`/`company`/`auditor`，`personaFile` 指向 `config/diagnosis/personas/industry.md` 与 `config/industry/personas/*.md`）；行业配置定义 `tickers`、口径边界 `scope`、数据锚 `dataAnchors`、利润函数、护城河核验 `moatChecks`、敏感性、联网检索锚 `webQueries`、`outputTables` 与证据 `evidence`，同名 `<id>.md` 提供叙述性行业指引 |
+| `config/infra/network.json` | 联网补齐来源白名单：`webWhitelist.domestic`（境内可直连）与 `webWhitelist.global`（境外，可能需要代理）两组域名；诊断与行业委员会的 `webGapFill` 只允许引用白名单来源，越界来源在报告中标注为「白名单外 / 无链接」并列入校验表。子域自动匹配（`data.sec.gov` 属于 `sec.gov`），仿冒域名不匹配。两组都留空即关闭校验。预置了东方财富、同花顺、国家统计局、上交所/深交所/巨潮及 SEC、Alphaliner 等权威站点 |
 | `config/interaction/web.json` | Web 服务监听地址与端口 |
 
 用户覆盖可用 `invest_config_get` / `invest_config_set`（一期支持 `segment-extraction`），或直接写入 `<workspace>/config/` 下的同名文件。`invest_sql` 的允许策略不占配置文件。
@@ -702,6 +703,7 @@ invest_diagnose { "sessionId": "dx_20261207T194500_ab12cd34", "maxRounds": 0 }  
 - 技术面依赖本地 futu OpenD 日线；OpenD 不可用时技术分析师只看到「技术面不可用」，不会编造行情。
 - 财务、分部、关键指标三块依赖本地库；未采集过的标的会先自动补采一次，仍取不到则降级。
 - 步数预算约束的是**成员调用次数**，不是 token 消耗；`inline` 执行器的单次超时与重试见 `config/diagnosis/diagnosis.json` 的 `llm`。
+- **联网补齐与来源白名单**：`webGapFill`（默认 true）允许委员会成员用宿主的 `web_fetch` / `web_search` 补证据缺口，模型记忆与无来源数字仍禁止。`config/infra/network.json` 的 `webWhitelist` 按境内 / 境外两组列出可信域名（预置东方财富、同花顺、国家统计局、沪深交易所、巨潮、SEC、Alphaliner 等）：成员检索时只被引导向白名单站点，报告对每个引用链接做事后核验，白名单外的来源标注为「白名单外 / 无链接」并在校验表列出，不改变结论本身。国内网络下境外站点可能需要代理，不可达时成员应改用境内来源或写「数据不足」。两组都留空即关闭校验。
 ## 行业分析（多 agent 委员会）
 
 `invest_industry` 输出一份行业研究：协调者按行业配置冻结统一证据包，四位分析师先各自独立写模块，审计师再核验；只有仍存在质询或审计矛盾时才进入有限的讨论轮。默认 50 步预算，到顶暂停并返回进展，用同一 `sessionId` + `continue: true` 续跑。
@@ -713,6 +715,7 @@ invest_industry { "industry": "coal", "roles": "market,moat,profit,company", "ma
 ```
 
 - 随包行业：`coal`（煤炭开采）、`liner`（集装箱班轮运输）。新增行业只需在 `config/industry/`（或工作区覆盖目录）放一份 `<id>.json`，可选同名 `.md` 写叙述性行业指引。
+- **联网补齐（集中式）**：行业委员会的 `webGapFill`（默认 true）与个股诊断不同——协调者按行业配置的 `webQueries` 用宿主 `web.search` **一次性并发检索**、按来源白名单过滤、URL 去重，冻结成证据包里的 `【联网补齐证据】` 块供所有成员引用；成员（尤其 `executor: inline`）不再各自联网检索，避免重复的失败重试。检索条数/结果数/超时/来源上限在 `config/industry/industry.json` 的 `webEvidence` 配置（可工作区覆盖），结果按行业按天缓存。宿主无 web 服务或查询失败时降级为「证据不足」并记入警告，不阻断分析。审计师仍按白名单核验每个引用来源。
 - 角色来自 `config/industry/industry.json` 的 `roles`（`invest_industry_roles` 查看生效值）：`market` 市场体量分析师（`config/diagnosis/personas/industry.md`）、`moat` 竞争优势分析师、`profit` 利润分析师、`company` 个股分析师、`auditor` 审计师（后四者 persona 在 `config/industry/personas/`）。
 - 每个角色只回一个模块契约：`module`（完整 Markdown 段落）+ `keyPoints` + `sources` + 可选 `challenges` / `gaps`；审计师额外填 `verification`（`verified` / `conflict` / `missing`）。
 - 报告结构：分析报告正文（各角色完整 module）→ 各模块核心结论表 → 来源总表 → 审计校验表 → 数据缺口清单 → 讨论轨迹 → 证据包覆盖 → 免责声明。完整报告另含「逐轮完整发言」与「证据包明细」，写入 `<workspace>/industry/reports/<industryId>-industry-<YYYYMMDD-HHMMSS>.md`，正文给出可点击的「打开」链接与绝对路径。
@@ -732,7 +735,7 @@ invest_industry { "industry": "coal", "roles": "market,moat,profit,company", "ma
 路由（需重启 harness 使插件生效）：
 
 - `GET /invest/ui`：交互页面；`GET /invest/api/profile?ticker=...&quarters=...`：读取（或按需构建）公司档案数据。
-- `GET /invest/api/companies[?refresh=1]`：只读 `fin_company` 返回公司卡片（补充批量行情快照与本地 ROE）；`POST /invest/api/company/reveal`（JSON `{ticker, kind}`，`kind=filings|diagnosis|earnings`）由服务端白名单校验后在本机打开对应报告目录或最新一期电话纪要文件。
+- `GET /invest/api/companies[?refresh=1&scope=favorite|all]`：只读 `fin_company` 返回公司卡片（补充批量行情快照与本地 ROE），`scope` 默认 `favorite` 只返回收藏公司，`all` 返回全部；`POST /invest/api/company/favorite`（JSON `{ticker, favorite}`）把收藏标签写入 `fin_company.favorite`；`POST /invest/api/company/reveal`（JSON `{ticker, kind}`，`kind=filings|diagnosis|earnings`）由服务端白名单校验后在本机打开对应报告目录或最新一期电话纪要文件。
 - 交易策略相关的五个路由：`GET /invest/api/strategy/list`（策略与参数目录）、`GET /invest/api/strategy/run`（运行或复用一次回测）、`GET /invest/api/strategy/runs`（查询已存回测）、`GET /invest/api/strategy/periods`（按季度/半年/年度重新切片）、`GET /invest/api/strategy/explain`（期望动作偏差分析，见「策略诊断」）。
 - 「财务数据」tab 顶部只有三个控件：股票代码、季度数、查询。普通查询只读本地 fin.db，不回写、不触发采集。
 - 四大板块各自有独立的构建入口，互不连带：
@@ -754,9 +757,9 @@ invest_industry { "industry": "coal", "roles": "market,moat,profit,company", "ma
 
 ### 公司列表 tab
 
-默认展示「公司列表」：公司来自本地 `fin_company`（不新增表、不自动 build），卡片补充公司名、当前股价、股本、市值、PE 与 ROE。当前股价、股本、市值、PE 及其口径标签来自 futu 批量快照（`config/company/company.json` 的 `batchSize` / `quoteTimeoutMs` / `cacheTtlMs` 可调）；ROE 沿用诊断口径（TTM 净利润 / 最新股东权益，分母非正时不可用），缺失时回落快照净利润 / 净资产。页面右侧可手动「刷新」，短时内存缓存；刷新失败保留上次成功行情并在卡片与页面列出警告，缺失值显示 `—`。
+默认展示「公司列表」：公司来自本地 `fin_company`（不新增表、不自动 build），卡片补充公司名、当前股价、股本、市值、PE 与 ROE。当前股价、股本、市值、PE 及其口径标签来自 futu 批量快照（`config/company/company.json` 的 `batchSize` / `quoteTimeoutMs` / `cacheTtlMs` 可调）；ROE 沿用诊断口径（TTM 净利润 / 最新股东权益，分母非正时不可用），缺失时回落快照净利润 / 净资产。页面右侧可手动「刷新」，短时内存缓存；刷新失败保留上次成功行情并在卡片与页面列出警告，缺失值显示 `—`。工具栏的「仅收藏 / 全部」切换决定列表范围，默认「仅收藏」；卡片上的「☆ 收藏 / ★ 已收藏」在该页直接切换，收藏状态写入 `fin_company.favorite`（旧库启动时会幂等补列，默认 0）。
 
-每张卡片有四个按钮：「公司详情」填入股票代码、切到「财务数据」并加载该公司档案；「财报文件」「诊断报告」分别打开 `financial_reports/<TICKER>/`、`diagnosis/reports/` 目录，「电话纪要」打开 `earnings-call/<TICKER>/` 中最新一期的具体纪要文件（如 `YYYY-QN.md`；目录或对应文件不存在时按钮禁用）。打开动作只接受上述白名单路径且必须已存在，不会创建目录或自动采集；不支持的桌面平台会返回明确错误。
+每张卡片有五个按钮：「收藏 / 已收藏」切换收藏标签；「公司详情」填入股票代码、切到「财务数据」并加载该公司档案；「财报文件」「诊断报告」分别打开 `financial_reports/<TICKER>/`、`diagnosis/reports/` 目录，「电话纪要」打开 `earnings-call/<TICKER>/` 中最新一期的具体纪要文件（如 `YYYY-QN.md`；目录或对应文件不存在时按钮禁用）。打开动作只接受上述白名单路径且必须已存在，不会创建目录或自动采集；不支持的桌面平台会返回明确错误。
 
 ### 交易策略 tab
 
@@ -846,6 +849,8 @@ invest_industry { "industry": "coal", "roles": "market,moat,profit,company", "ma
   - lib/infra/segment/engine.js 负责解释器发现（复用 PDF venv）、文件名 staging（把 `EM_20260929_*.pdf` / `2023_0322_*.pdf` 规范成 `<TICKER>_<date>_<TYPE>.<ext>`，引擎据此推断报告期）与 execFile 调用。
   - 退出码 2 表示「财报里没有分部表」，按无数据处理而不报错。
   - **HTML 与 PDF 财报都交给该引擎**：HTML 需要 colspan 展开、多行表头合并与期间分组（引擎用 BeautifulSoup 实现），进程内正则解析器做不到，曾导致季报分部行被静默丢弃。解释器校验依赖时按「导入期就需要」处理：PDF 需 pdfplumber，并且 `bs4` + `lxml` 对两种文档族都是必需（引擎导入期即构造 parser 注册表），必须有单个解释器同时具备全部模块，缺依赖时给出 `分部引擎依赖缺失` 警告而不是静默失败；`html_parser.py` 对 bs4 做了惰性降级，纯 PDF 场景不会因缺 bs4 在导入期崩溃。
+  - **HTML 分部作列布局（丰田 20-F 式）**：表头行只列分部名、不带期间短语时，期间取自表前正文（`table.period`，表前的期间短语优先于表后的下一张表标题）；表头与数据行物理列数不同（每分部夹着占位空列）时，按「非空表头标签顺序 ↔ 数值列顺序」对齐；只填一个分部列的子行（如 `Vehicles`）不当作分部指标。`first half ended …` 期间短语识别为半年期（H1，财年按财年结束月归一），6-K 的半年分部表因此可提取；`six months ended …` 仍为 QTD6 累计列，供单季派生。
+  - **`disableGenericFallback: true`**：关闭通用兜底 handler。丰田的合并利润表 / 按地区收入表里也有名为 `Financial services` 的行，通用兜底会把它们误当分部数据；配置该开关的公司只由自识别 / 专用 handler 提取（分部表已由这些 handler 覆盖）。
   - 采集后按参考规则派生单季（Q2=QTD6−Q1、Q3=QTD9−QTD6、Q4=FY−QTD9，source=DERIVED/confidence=60），父分部无直接数据时从子分部聚合，再按 includePeriodTypes 过滤。
   - 引擎不产出 QTD9（10-Q 的九个月累计列被标成 Q3），所以 `Q4 = FY − QTD9` 实际永不触发；真正兜底的是下面这条与财年结束月无关的**年报缺口补齐**规则。
   - 期间标签一律是自然日历季度（`2025Q1` = 2025 年 1–3 月），年报值单独记 `FY{年}`。财年结束月取自个股配置 > `extraction.config.fiscalYearEndMonth` > 12（空值、空串、0、越界或非数字一律回落 12，统一走 `normalizeFyeMonth()`，JSON 里的字符串 `"6"` 与数字 `6` 等价），一个财年的四个季度由 `fiscalYearQuarters()` 推出：结束月 12 月 → FY2026 即 2026Q1–2026Q4；9 月（AAPL）→ 2025Q4 + 2026Q1–2026Q3；6 月（MSFT）→ 2025Q3、2025Q4 + 2026Q1、2026Q2，即 Q2 = FY − 上年Q3 − 上年Q4 − 今年Q1；1/3 月（NVDA/BABA）→ 2025Q2–2025Q4 + 2026Q1。

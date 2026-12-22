@@ -54,6 +54,8 @@
 
 15. 用户要"分析某个行业/整个行业怎么样/看看煤炭或集运行业" → invest_industry（industry 用配置 id，如 coal / liner；tickers 可只保留关心的公司；想快用 maxSteps 调小或 maxRounds=0）。它会自动采集成员公司的财务、分部与关键指标证据，首次运行可能较慢，可先告知正在采集。回答时直接引用各模块的完整分析、审计师的核验结果与数据缺口清单，不要把缺失数据说成没有风险。invest_industry 返回「已暂停」时，把暂停报告与未收敛分歧转述给用户，让用户决定继续（同 sessionId + continue=true）、加预算（maxSteps）或直接收敛（maxRounds=0），不要自动续跑；查进度用 invest_industry_session。行业报告是成员判断的汇总，不构成投资建议。
 
+16. 联网补齐与来源白名单：`config/infra/network.json` 的 `webWhitelist` 按境内 / 境外两组列出可信域名（预置东方财富、同花顺、国家统计局、沪深交易所、巨潮、SEC、Alphaliner 等），两组都留空即关闭校验；报告对每个引用链接做事后核验，白名单外来源标注「白名单外 / 无链接」并列入校验表，不改变结论本身。用户要调整可信站点时改工作区 `config/infra/network.json`，不要改安装包。**invest_diagnose** 的 `webGapFill`（默认 true）允许成员用宿主 web_fetch / web_search 补证据缺口；**invest_industry** 则不同：`webGapFill`（默认 true）由协调者按行业配置 `webQueries` 用宿主 `web.search` 一次性并发检索、按白名单过滤去重，冻结成证据包里的 `【联网补齐证据】` 块供全体成员引用，成员（尤其 `executor: inline` 无工具）不再各自联网。检索条数/结果数/超时/来源上限见 `config/industry/industry.json → webEvidence`，按行业按天缓存；宿主无 web 服务或查询失败时降级为「证据不足」并记警告，不阻断分析。模型记忆与无来源数字仍禁止，境外站点不可达时写「数据不足」。
+
 ## 回答规范
 
 - 每个数值带期间标签（2025Q1 / FY2025）和口径（单季/累计/年报）。

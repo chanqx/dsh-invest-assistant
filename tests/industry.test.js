@@ -30,6 +30,7 @@ import { createInlineRoleExecutor } from '../lib/application/industry/executors/
 import { renderIndustry, renderIndustryPause } from '../lib/interaction/view/industryMarkdown.js'
 import { renderIndustryReportLink, saveIndustryReport } from '../lib/interaction/view/industryReport.js'
 import { listIndustries, loadConfig, loadIndustryConfig } from '../lib/infra/base/config.js'
+import { gatherWebEvidence, webEvidenceText } from '../lib/application/industry/webEvidence.js'
 import { tempHome } from './helpers/workspace.js'
 
 /** Throwaway workspace plus the shipped industry defaults and raw overrides. */
@@ -278,6 +279,70 @@ test('industry: shipped configs load; role roster comes from config with file pe
 // ---------------------------------------------------------------------------
 // Coordinator
 // ---------------------------------------------------------------------------
+
+test('industry: web gap-fill is centralized, whitelist-filtered, deduped and cached', async () => {
+  const config = testConfig({ webGapFill: true, webEvidence: { maxSources: 3, maxResults: 5 } })
+  const cfg = {
+    id: 'liner',
+    webQueries: [{ id: 'CR', query: 'CR10' }, { id: 'rate', query: 'SCFI' }]
+  }
+  const good = 'https://www.sse.net.cn/index/singleIndex?indexType=scfi'
+  const allowed = 'https://www.alphaliner.com/top100/'
+  const blocked = 'https://evil.example.com/data'
+  const web = {
+    search: async (req) => ({
+      content: '',
+      sources: req.query === 'CR10'
+        ? [
+            { url: allowed, title: 'Alphaliner', snippet: 'CR10 84.5%', publishedAt: '2026-12-21' },
+            { url: good, title: 'SCFI', snippet: '3800 点', publishedAt: '2026-12-18' },
+            { url: blocked, title: '恶站', snippet: 'x' },
+            { url: allowed, title: '重复', snippet: 'y' }
+          ]
+        : [{ url: good, title: '重复跨查询', snippet: 'z' }]
+    })
+  }
+  const first = await gatherWebEvidence(config, cfg, { web, settings: config.industry.webEvidence })
+  assert.equal(first.cached, false)
+  assert.equal(first.available, true)
+  // Blocked domain dropped, duplicate URLs collapsed, whitelist ones kept.
+  assert.deepEqual(first.sources.map((s) => s.url), [allowed, good])
+  assert.ok(first.sources[0].date.startsWith('2026-12-21'))
+  assert.ok(webEvidenceText(first).includes('alphaliner.com'))
+
+  // A second call in the same UTC day reads the cache: no search calls.
+  let calls = 0
+  const web2 = { search: async () => { calls += 1; return { sources: [] } } }
+  const second = await gatherWebEvidence(config, cfg, { web: web2, settings: config.industry.webEvidence })
+  assert.equal(second.cached, true)
+  assert.equal(calls, 0)
+  assert.deepEqual(second.sources.map((s) => s.url), [allowed, good])
+
+  // No web service → explicit degradation, never a stall.
+  const config2 = testConfig({ webGapFill: true })
+  const offline = await gatherWebEvidence(config2, cfg, { web: null })
+  assert.equal(offline.available, false)
+  assert.ok(offline.warnings[0].includes('web.search'))
+})
+
+test('industry: gather freezes web evidence into the pack for every member', async () => {
+  const config = testConfig({
+    webGapFill: true,
+    webEvidence: { maxSources: 5 },
+    evidence: { metrics: [], segment: { enabled: false }, keyMetrics: { enabled: false } }
+  })
+  const source = 'https://www.sse.net.cn/index/singleIndex?indexType=scfi'
+  const web = { search: async () => ({ sources: [{ url: source, title: 'SCFI', snippet: '3812 点', publishedAt: '2026-12-18' }] }) }
+  const cfg = loadIndustryConfig(config, 'liner')
+  const { gatherIndustryEvidence, renderIndustryEvidenceText } = await import('../lib/application/industry/evidence.js')
+  const pack = await gatherIndustryEvidence(config, cfg, { web })
+  assert.equal(pack.webEvidence.available, true)
+  assert.deepEqual(pack.webEvidence.sources.map((s) => s.url), [source])
+  const text = renderIndustryEvidenceText(pack)
+  assert.ok(text.includes('【联网补齐证据】'))
+  assert.ok(text.includes('sse.net.cn'))
+  assert.ok(text.includes('3812 点'))
+})
 
 test('industry: coordinator runs analysts in parallel, then the auditor; clean run converges without discussion', async () => {
   const config = testConfig()

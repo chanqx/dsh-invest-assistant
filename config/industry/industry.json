@@ -6,6 +6,13 @@
   "executor": "auto",
   "discussionExecutor": "inline",
   "webGapFill": true,
+  "webEvidence": {
+    "maxQueries": 6,
+    "maxResults": 5,
+    "timeoutMs": 12000,
+    "maxSources": 20,
+    "maxSnippetChars": 400
+  },
   "outputTables": 4,
   "subagent": {
     "provider": "spawn",

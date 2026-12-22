@@ -151,7 +151,12 @@ class DataExtractor:
             if row.getLabel() is None:
                 continue
             lower_label = row.getLabel().lower().strip()
-            if self._matches_segment(lower_label, segmentCode, segmentName):
+            if not self._matches_segment(lower_label, segmentCode, segmentName):
+                continue
+            # A segment heading row (e.g. "Automotive" above its product lines) has
+            # no numbers; keep scanning for the row that actually carries the data
+            # (e.g. "Total automotive").
+            if any(c is not None and c.isNumeric() for c in (row.getCells() or [])):
                 return row
 
         if section_header >= 0:
@@ -215,6 +220,11 @@ class DataExtractor:
             lower_label = row.getLabel().lower().strip()
             if not any(k in lower_label for k in keywords):
                 continue
+            # OPERATING_INCOME 的关键词只有 "operating"/"income"/"profit" 这类宽泛词，
+            # 「Cost of sales and operating expenses:」也会命中；它不是经营利润段，
+            # 必须跳过，否则会把这组成本行误标成 OPERATING_INCOME（AMD 2025Q2 即如此）。
+            if metricCode == "OPERATING_INCOME" and self._is_cost_or_expense_header(lower_label):
+                continue
             if section_title_detector.isSectionTitleRow(row, lower_label):
                 return i
         # shortcut fallback via title
@@ -224,6 +234,16 @@ class DataExtractor:
                 if kw in lower_title and not self._title_mentions_other_metrics(lower_title, metricCode):
                     return -1
         return -1
+
+    # 这些短语说明标题行是成本/费用段，不是经营利润段（用于排除 OPERATING_INCOME 误命中）
+    _COST_OR_EXPENSE_HEADER_PHRASES = (
+        "cost of sales", "cost of revenue", "cost of goods", "costs and expenses",
+        "cost and expense", "costs and operating expenses",
+        "operating expense", "营业成本", "营业费用", "销售成本",
+    )
+
+    def _is_cost_or_expense_header(self, lower_label: str) -> bool:
+        return any(p in lower_label for p in self._COST_OR_EXPENSE_HEADER_PHRASES)
 
     def _title_mentions_other_metrics(self, lower_title: str, current: str) -> bool:
         has_revenue = self._matches_revenue_title(lower_title)

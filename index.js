@@ -73,6 +73,7 @@ export const Config = Schema.object({
   option: Schema.object({}).description('Option recommendation settings (config/option/option.json): chain/history/kelly/strategies'),
   stockScreen: Schema.object({}).description('Stock screen settings (config/stockScreen/stock-screen.json): query/catalog/output'),
   sql: Schema.object({}).description('Read-only SQL policy for invest_sql: {enabled, tables} (off by default)'),
+  network: Schema.object({}).description('Web source whitelist for council gap-fill (config/infra/network.json): {webWhitelist: {domestic, global}}'),
   llm: Schema.object({}).description('Optional OpenAI-compatible LLM settings'),
   registerTools: Schema.boolean().default(true).description('Register the invest-assistant tools'),
   webUi: Schema.boolean().default(true).description('Serve interactive profile page at /invest/ui'),
@@ -856,7 +857,12 @@ export function apply(ctx, config) {
  * @param {any} exec tool execution context (carries the live parent agent)
  */
 function diagnosisDeps(ctx, config, exec) {
-  const deps = { parent: exec?.agent ?? null, subagents: null, chat: null, signal: exec?.signal }
+  const deps = { parent: exec?.agent ?? null, subagents: null, chat: null, web: null, signal: exec?.signal }
+  try {
+    deps.web = ctx.get('web') ?? null
+  } catch {
+    deps.web = null
+  }
   try {
     deps.subagents = ctx.get('subagents') ?? null
   } catch {
@@ -952,7 +958,12 @@ function renderOptionPayload(toolName, payload) {
  * @param {any} exec tool execution context
  */
 function industryDeps(ctx, config, exec) {
-  const deps = { parent: exec?.agent ?? null, subagents: null, chat: null, signal: exec?.signal }
+  const deps = { parent: exec?.agent ?? null, subagents: null, chat: null, web: null, signal: exec?.signal }
+  try {
+    deps.web = ctx.get('web') ?? null
+  } catch {
+    deps.web = null
+  }
   try {
     deps.subagents = ctx.get('subagents') ?? null
   } catch {
