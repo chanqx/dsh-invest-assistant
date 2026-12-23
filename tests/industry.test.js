@@ -238,8 +238,8 @@ test('industry: prompts embed persona, guidance, evidence, contract and JSON rul
 
 test('industry: shipped configs load; role roster comes from config with file personas', () => {
   const config = testConfig()
-  assert.deepEqual(listIndustries(config), ['chipdesign', 'coal', 'hotel', 'liner', 'payment'])
-  for (const id of ['coal', 'liner', 'chipdesign', 'hotel', 'payment']) {
+  assert.deepEqual(listIndustries(config), ['chipdesign', 'coal', 'hotel', 'liner', 'oil', 'payment'])
+  for (const id of ['coal', 'liner', 'chipdesign', 'hotel', 'oil', 'payment']) {
     const industryCfg = loadIndustryConfig(config, id)
     assert.equal(industryCfg.id, id)
     assert.ok(industryCfg.name && industryCfg.profitFunction)
@@ -260,7 +260,7 @@ test('industry: shipped configs load; role roster comes from config with file pe
   assert.deepEqual(roster.roles.map((role) => role.id), ['market', 'moat', 'profit', 'company', 'auditor'])
   assert.ok(roster.roles.every((role) => role.personaSource === 'file'))
   assert.deepEqual(roster.warnings, [])
-  assert.deepEqual(roster.industries, ['chipdesign', 'coal', 'hotel', 'liner', 'payment'])
+  assert.deepEqual(roster.industries, ['chipdesign', 'coal', 'hotel', 'liner', 'oil', 'payment'])
   assert.equal(roster.settings.maxRounds, 2)
 
   // Config roles override the roster; inline personas need no file.
@@ -614,7 +614,7 @@ test('industry: no executor and bad arguments are explicit errors, never a crash
   assert.equal(explicitInline.ok, false)
   assert.ok(explicitInline.error.includes('未配置可用的 LLM'))
 
-  assert.deepEqual(await run(config, { industry: 'nope' }), { ok: false, error: '未找到行业配置：nope（可用：chipdesign、coal、hotel、liner、payment）' })
+  assert.deepEqual(await run(config, { industry: 'nope' }), { ok: false, error: '未找到行业配置：nope（可用：chipdesign、coal、hotel、liner、oil、payment）' })
   assert.equal((await run(config, {})).error, '缺少 industry 参数（例如 industry: "coal" 或 "liner"）')
   const noRole = await run(config, { industry: 'coal', exclude: ['market', 'moat', 'profit', 'company', 'auditor'] })
   assert.deepEqual(noRole, { ok: false, error: '没有可用的行业分析角色' })
@@ -629,9 +629,9 @@ test('industry: facade validates arguments, resumes by sessionId alone, and read
   const missing = await industry(config, {})
   assert.equal(missing.ok, false)
   assert.equal(missing.error, 'industry 或 sessionId 至少提供一个')
-  assert.deepEqual(missing.available, ['chipdesign', 'coal', 'hotel', 'liner', 'payment'])
+  assert.deepEqual(missing.available, ['chipdesign', 'coal', 'hotel', 'liner', 'oil', 'payment'])
   assert.deepEqual(await industry(config, { sessionId: 'ix_missing' }), { ok: false, error: '未找到会话 ix_missing' })
-  assert.deepEqual(await industry(config, { industry: 'nope' }), { ok: false, error: '未找到行业配置：nope（可用：chipdesign、coal、hotel、liner、payment）' })
+  assert.deepEqual(await industry(config, { industry: 'nope' }), { ok: false, error: '未找到行业配置：nope（可用：chipdesign、coal、hotel、liner、oil、payment）' })
   assert.deepEqual(await industrySession(config, {}), { ok: false, error: 'sessionId 必填' })
   assert.deepEqual(await industrySession(config, { sessionId: 'nope' }), { ok: false, error: '未找到会话 nope' })
 

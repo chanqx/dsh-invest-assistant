@@ -30,7 +30,7 @@ invest_financial_query { "ticker": "BABA", "metrics": "毛利率,净利润" }
 invest_segment_query { "ticker": "BABA" }               # 分部收入/毛利
 invest_earnings_call { "ticker": "00700" }              # 电话会纪要（英文原文）
 invest_diagnose { "ticker": "BABA" }                    # 多 agent 个股诊断报告
-invest_industry { "industry": "coal" }                   # 多 agent 行业分析报告（coal / liner / chipdesign / hotel / payment）
+invest_industry { "industry": "coal" }                   # 多 agent 行业分析报告（coal / liner / chipdesign / hotel / oil / payment）
 ```
 
 也可以直接打开 Web 页面 `http://127.0.0.1:18888/invest/ui`，页面有「公司列表」（默认）、「财务数据」（公司档案）、「条件选股」和「交易策略」四个 tab（见「交互式页面」）。
@@ -714,7 +714,7 @@ invest_industry { "industry": "liner", "tickers": "601919,00316" }
 invest_industry { "industry": "coal", "roles": "market,moat,profit,company", "maxSteps": 20, "maxRounds": 0 }
 ```
 
-- 随包行业（`config/industry/sectors/`）：`coal`（煤炭开采）、`liner`（集装箱班轮运输）、`chipdesign`（芯片设计）、`hotel`（酒店/住宿业）、`payment`（支付与清算）。新增行业只需在 `config/industry/sectors/`（或工作区覆盖目录的同级位置）放一份 `<id>.json`，可选同名 `.md` 写叙述性行业指引；加载器按「用户覆盖优先、根目录与子目录」顺序查找。
+- 随包行业（`config/industry/sectors/`）：`coal`（煤炭开采）、`liner`（集装箱班轮运输）、`chipdesign`（芯片设计）、`hotel`（酒店/住宿业）、`oil`（石油天然气）、`payment`（支付与清算）。新增行业只需在 `config/industry/sectors/`（或工作区覆盖目录的同级位置）放一份 `<id>.json`，可选同名 `.md` 写叙述性行业指引；加载器按「用户覆盖优先、根目录与子目录」顺序查找。
 - **联网补齐（集中式）**：行业委员会的 `webGapFill`（默认 true）与个股诊断不同——协调者按行业配置的 `webQueries` 用宿主 `web.search` **一次性并发检索**、按来源白名单过滤、URL 去重，冻结成证据包里的 `【联网补齐证据】` 块供所有成员引用；成员（尤其 `executor: inline`）不再各自联网检索，避免重复的失败重试。检索条数/结果数/超时/来源上限在 `config/industry/industry.json` 的 `webEvidence` 配置（可工作区覆盖），结果按行业按天缓存。宿主无 web 服务或查询失败时降级为「证据不足」并记入警告，不阻断分析。审计师仍按白名单核验每个引用来源。
 - 角色来自 `config/industry/industry.json` 的 `roles`（`invest_industry_roles` 查看生效值）：`market` 市场体量分析师（`config/diagnosis/personas/industry.md`）、`moat` 竞争优势分析师、`profit` 利润分析师、`company` 个股分析师、`auditor` 审计师（后四者 persona 在 `config/industry/personas/`）。
 - 每个角色回一个模块契约：`module`（完整 Markdown 段落）+ `keyPoints` + `sources` + 可选 `challenges` / `gaps`，并按分工填写报告字段：`market` 填 `positioning`（一句话行业定位）、`thesis`、`answer`（必答②）；`profit` 填 `thesis`、`answer`（必答①）；`moat` 填 `thesis`、`answer`（必答③）；`company` 填 `thesis`、`answer`（必答④）与 `matrix`（结论矩阵，每家公司一行含盈利质量/资本纪律/β 暴露/相对结论）；`auditor` 填 `cannotAnswer`（本稿不能回答什么）与 `verification`（`verified` / `conflict` / `missing`）。

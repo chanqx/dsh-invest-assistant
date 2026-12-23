@@ -1,0 +1,76 @@
+{
+  "companyCode": "ATAT",
+  "companyName": "Atour Lifestyle Holdings Limited",
+  "market": "US",
+  "defaultCurrency": "RMB",
+  "defaultUnit": "thousand",
+  "htmlLayout": "SEGMENT_ROWS_PERIOD_COLUMNS",
+  "includePeriodTypes": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "FY"
+  ],
+  "segments": [
+    {
+      "segmentCode": "manachised_hotels",
+      "segmentName": "Manachised hotels",
+      "aliases": [
+        "Manachised hotels",
+        "托管加盟酒店"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "leased_hotels",
+      "segmentName": "Leased hotels",
+      "aliases": [
+        "Leased hotels",
+        "租赁酒店"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "retail",
+      "segmentName": "Retail",
+      "aliases": [
+        "Retail",
+        "零售业务"
+      ],
+      "level": 1,
+      "parentCode": null
+    },
+    {
+      "segmentCode": "others",
+      "segmentName": "Others",
+      "aliases": [
+        "Others",
+        "其他业务"
+      ],
+      "level": 1,
+      "parentCode": null
+    }
+  ],
+  "metricMappingRules": [
+    {
+      "standardMetricCode": "REVENUE",
+      "rawMetricNames": [
+        "Revenues",
+        "Revenues:",
+        "Net revenues",
+        "Revenue"
+      ]
+    }
+  ],
+  "fiscalYearEndMonth": 12,
+  "disableGenericFallback": true,
+  "needsReview": false,
+  "_mappingNotes": [
+    "20-F Note 16 (Segment Information) 与 Note 2(ac)：公司仅有一个报告分部 Atour Group，CODM 按集团整体考核，无分部间分部表；因此按 20-F/6-K 合并利润表与 MD&A 持续披露的四条业务线收入拆分提取：Manachised hotels / Leased hotels / Retail / Others（Others 主要为会员业务）。",
+    "表格布局为「业务线作行、期间作列」（SEGMENT_ROWS_PERIOD_COLUMNS）：20-F 披露 FY，6-K 披露 Q1/Q2/Q3/Q4 与 QTD6/QTD9；金额单位为人民币千元，经 normalizeToMillion 归一化为百万元。",
+    "指标仅提取 REVENUE；Hotel operating costs / Retail costs 等成本行不是收入表，_has_metric_row 严格门槛与 _is_cost_like 共同防止误读。"
+  ]
+}
