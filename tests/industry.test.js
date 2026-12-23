@@ -29,7 +29,7 @@ import { createHostSubagentExecutor } from '../lib/application/industry/executor
 import { createInlineRoleExecutor } from '../lib/application/industry/executors/inlineRole.js'
 import { renderIndustry, renderIndustryPause } from '../lib/interaction/view/industryMarkdown.js'
 import { renderIndustryReportLink, saveIndustryReport } from '../lib/interaction/view/industryReport.js'
-import { listIndustries, loadConfig, loadIndustryConfig } from '../lib/infra/base/config.js'
+import { listIndustries, loadConfig, loadIndustryConfig, readIndustryGuidance } from '../lib/infra/base/config.js'
 import { gatherWebEvidence, webEvidenceText } from '../lib/application/industry/webEvidence.js'
 import { tempHome } from './helpers/workspace.js'
 
@@ -238,17 +238,21 @@ test('industry: prompts embed persona, guidance, evidence, contract and JSON rul
 
 test('industry: shipped configs load; role roster comes from config with file personas', () => {
   const config = testConfig()
-  assert.deepEqual(listIndustries(config), ['coal', 'liner'])
-  for (const id of ['coal', 'liner']) {
+  assert.deepEqual(listIndustries(config), ['chipdesign', 'coal', 'hotel', 'liner', 'payment'])
+  for (const id of ['coal', 'liner', 'chipdesign', 'hotel', 'payment']) {
     const industryCfg = loadIndustryConfig(config, id)
     assert.equal(industryCfg.id, id)
     assert.ok(industryCfg.name && industryCfg.profitFunction)
     assert.ok(Array.isArray(industryCfg.tickers) && industryCfg.tickers.length > 0 && industryCfg.tickers.length <= 12)
     assert.ok(industryCfg.tickers.every((ticker) => typeof ticker === 'string' && ticker.length > 0))
     assert.ok(industryCfg.scope.metrics.length > 0 && industryCfg.moatChecks.length > 0 && industryCfg.webQueries.length > 0)
+    const guidance = readIndustryGuidance(config, id)
+    assert.ok(guidance && guidance.text.includes('# '), id + ' narrative guidance should load')
   }
   assert.equal(loadIndustryConfig(config, 'nope'), null)
   assert.equal(loadIndustryConfig(config, '../escape'), null)
+  assert.match(loadIndustryConfig(config, 'coal').source, /config\/industry\/sectors\/coal\.json$/)
+  assert.match(loadIndustryConfig(config, 'liner').source, /config\/industry\/sectors\/liner\.json$/)
 
   const roster = listRoles(config)
   assert.equal(roster.ok, true)
@@ -256,7 +260,7 @@ test('industry: shipped configs load; role roster comes from config with file pe
   assert.deepEqual(roster.roles.map((role) => role.id), ['market', 'moat', 'profit', 'company', 'auditor'])
   assert.ok(roster.roles.every((role) => role.personaSource === 'file'))
   assert.deepEqual(roster.warnings, [])
-  assert.deepEqual(roster.industries, ['coal', 'liner'])
+  assert.deepEqual(roster.industries, ['chipdesign', 'coal', 'hotel', 'liner', 'payment'])
   assert.equal(roster.settings.maxRounds, 2)
 
   // Config roles override the roster; inline personas need no file.
@@ -610,7 +614,7 @@ test('industry: no executor and bad arguments are explicit errors, never a crash
   assert.equal(explicitInline.ok, false)
   assert.ok(explicitInline.error.includes('未配置可用的 LLM'))
 
-  assert.deepEqual(await run(config, { industry: 'nope' }), { ok: false, error: '未找到行业配置：nope（可用：coal、liner）' })
+  assert.deepEqual(await run(config, { industry: 'nope' }), { ok: false, error: '未找到行业配置：nope（可用：chipdesign、coal、hotel、liner、payment）' })
   assert.equal((await run(config, {})).error, '缺少 industry 参数（例如 industry: "coal" 或 "liner"）')
   const noRole = await run(config, { industry: 'coal', exclude: ['market', 'moat', 'profit', 'company', 'auditor'] })
   assert.deepEqual(noRole, { ok: false, error: '没有可用的行业分析角色' })
@@ -625,9 +629,9 @@ test('industry: facade validates arguments, resumes by sessionId alone, and read
   const missing = await industry(config, {})
   assert.equal(missing.ok, false)
   assert.equal(missing.error, 'industry 或 sessionId 至少提供一个')
-  assert.deepEqual(missing.available, ['coal', 'liner'])
+  assert.deepEqual(missing.available, ['chipdesign', 'coal', 'hotel', 'liner', 'payment'])
   assert.deepEqual(await industry(config, { sessionId: 'ix_missing' }), { ok: false, error: '未找到会话 ix_missing' })
-  assert.deepEqual(await industry(config, { industry: 'nope' }), { ok: false, error: '未找到行业配置：nope（可用：coal、liner）' })
+  assert.deepEqual(await industry(config, { industry: 'nope' }), { ok: false, error: '未找到行业配置：nope（可用：chipdesign、coal、hotel、liner、payment）' })
   assert.deepEqual(await industrySession(config, {}), { ok: false, error: 'sessionId 必填' })
   assert.deepEqual(await industrySession(config, { sessionId: 'nope' }), { ok: false, error: '未找到会话 nope' })
 
@@ -670,15 +674,38 @@ test('industry: facade validates arguments, resumes by sessionId alone, and read
 test('industry: completed and paused views render modules, tables, sources, audit, gaps and evidence coverage', async () => {
   const config = testConfig()
   const executor = stubExecutor(cleanResponder({
+    market: {
+      opening: () => mod('market', {
+        positioning: '煤炭开采：政策定价的成熟周期行业',
+        thesis: '行业 CR10 为 49.8%，集中度仍受价格区间管制',
+        answer: '基准情形：需求平台期，概率 60%；切换指标为港口库存天数与长协履约率'
+      })
+    },
+    profit: {
+      opening: () => mod('profit', {
+        thesis: '自产煤毛利率 44.5% 远高于贸易煤 1.8%',
+        answer: '收入 = 销量 × 售价，价格周期由供给弹性与水电来水驱动'
+      })
+    },
+    moat: {
+      opening: () => mod('moat', {
+        thesis: '龙头吨煤运输成本差达 130 元/吨',
+        answer: '超额利润主要来自矿权禀赋（α），与煤价同涨部分属 β'
+      })
+    },
     company: {
       opening: () => mod('company', {
         challenges: [{ target: 'moat', point: '成本锚偏高' }],
         gaps: ['缺口B：缺少最新长协占比'],
+        thesis: '头部公司分红率维持在 60% 以上',
+        answer: '无大额烧钱主体，现金主要返还股东，风险为资本开支上行',
+        matrix: [{ company: '601088', profitQuality: '自产煤毛利率 44.5%', capitalDiscipline: '分红率 60%', betaExposure: '动力煤价弹性高', relativeVerdict: '成本与运距领先' }],
         sources: [{ name: '公司公告', url: 'https://example.com/company-notice', date: '2026-01-10', note: '公告' }]
       })
     },
     auditor: {
       audit: () => mod('auditor', {
+        cannotAnswer: ['2027 年长协基准价是否下调'],
         verification: [
           { item: '收入口径', verdict: 'conflict', detail: '两模块不一致' },
           { item: '利润口径', verdict: 'verified', detail: '一致' },
@@ -692,30 +719,44 @@ test('industry: completed and paused views render modules, tables, sources, audi
   const text = renderIndustry(result, { disclaimer: '测试免责声明' })
   assert.ok(text.startsWith('## 煤炭开采 行业分析报告'))
   assert.ok(text.includes('执行器：stub · 步数 5/50 · 讨论 0/0 轮 · 会话 ' + result.sessionId))
-  assert.ok(text.includes('### 一、分析报告正文'))
-  // Modules in report order, each under its display name.
-  const positions = ['#### 市场体量分析师', '#### 竞争优势分析师', '#### 利润分析师', '#### 个股分析师', '#### 审计师'].map((heading) => text.indexOf(heading))
+  assert.ok(text.includes('### 一、报告摘要'))
+  assert.ok(text.includes('**一句话行业定位**：煤炭开采：政策定价的成熟周期行业'))
+  assert.ok(text.includes('1. 行业 CR10 为 49.8%，集中度仍受价格区间管制'))
+  assert.ok(text.includes('4. 头部公司分红率维持在 60% 以上'))
+  assert.ok(text.includes('| 盈利质量 | 自产煤毛利率 44.5% |'))
+  assert.ok(text.includes('| 相对结论 | 成本与运距领先 |'))
+  assert.ok(text.includes('**本稿不能回答什么**：'))
+  assert.ok(text.includes('- 2027 年长协基准价是否下调'))
+  assert.ok(text.includes('### 二、四个必答问题'))
+  assert.ok(text.includes('#### ① 这门生意怎么赚钱、是否存在周期、周期靠什么转'))
+  assert.ok(text.includes('收入 = 销量 × 售价，价格周期由供给弹性与水电来水驱动'))
+  assert.ok(text.includes('#### ② 现在处于周期哪一段（基准情形 + 概率 + 切换指标）'))
+  assert.ok(text.includes('基准情形：需求平台期，概率 60%'))
+  assert.ok(text.includes('#### ③ 谁赚得多，是 α 还是 β'))
+  assert.ok(text.includes('#### ④ 谁在烧钱、钱怎么分给股东 + 风险'))
+  assert.ok(text.includes('### 三、证据与底稿'))
+  // Drafts follow the template order, with the auditor opinion last.
+  const positions = ['#### 3.2 财务对比表', '#### 3.3 五力表与护城河五源表', '#### 3.4 ROE/杜邦表与利润桥', '#### 3.5 周期与市场体量底稿', '#### 3.7 审计意见、方法与口径声明'].map((heading) => text.indexOf(heading))
   assert.ok(positions.every((index) => index > 0))
   assert.deepEqual([...positions].sort((a, b) => a - b), positions)
-  assert.ok(text.includes('market 核心结论'))
-  assert.ok(text.includes('### 二、各模块核心结论'))
-  assert.ok(text.includes('| 市场体量分析师 | market 核心结论 |'))
-  assert.ok(text.includes('### 三、来源总表'))
+  assert.ok(text.includes('### company 模块'))
+  assert.ok(text.includes('### market 模块'))
+  assert.ok(text.includes('#### 3.8 来源总表'))
   assert.ok(text.includes('https://example.com/market'))
   assert.ok(text.includes('https://example.com/company-notice'))
   assert.ok(text.includes('| 公司公告 | https://example.com/company-notice | 2026-01-10 | 公告 | 个股分析师 |'))
-  assert.ok(text.includes('### 四、审计校验表'))
+  assert.ok(text.includes('复核：审计师'))
+  assert.ok(text.includes('### auditor 模块'))
   assert.ok(text.includes('| 收入口径 | ⚠️ 矛盾 | 两模块不一致 |'))
   assert.ok(text.includes('| 利润口径 | ✅ 一致 | 一致 |'))
   assert.ok(text.includes('| 集中度来源 | ❌ 缺失 | 无链接 |'))
-  assert.ok(text.includes('### 五、数据缺口清单'))
+  assert.ok(text.includes('#### 3.6 缺口表'))
   assert.ok(text.includes('- 缺口A：集中度缺少最新时点（审计师）'))
   assert.ok(text.includes('- 缺口B：缺少最新长协占比（个股分析师）'))
   assert.equal(text.split('缺口A：集中度缺少最新时点').length - 1, 1)
-  assert.ok(text.includes('### 六、讨论轨迹'))
+  assert.ok(text.includes('#### 3.9 讨论轨迹与证据包覆盖'))
   assert.ok(text.includes('审计：审计师 已尝试核验各模块'))
   assert.ok(text.includes('讨论：首轮后无待解决冲突，未进入讨论'))
-  assert.ok(text.includes('### 七、证据包覆盖'))
   assert.ok(text.includes('- 601088：财务 ❌ · 分部 ❌ · 关键指标 ❌'))
   assert.ok(text.includes('测试免责声明'))
   assert.ok(text.includes('完整报告') === false)
@@ -725,7 +766,7 @@ test('industry: completed and paused views render modules, tables, sources, audi
   assert.ok(pauseText.includes('尚未收敛的分歧'))
   assert.ok(pauseText.includes('论点质疑'))
   assert.ok(pauseText.includes('个股分析师 质疑 竞争优势分析师：成本锚偏高'))
-  assert.ok(!pauseText.includes('### 二、各模块核心结论'))
+  assert.ok(!pauseText.includes('### 二、四个必答问题'))
 })
 
 test('industry: a finished run writes a durable report keeping every round and the evidence details', async () => {
@@ -752,7 +793,7 @@ test('industry: a finished run writes a durable report keeping every round and t
 
   const body = readFileSync(saved.path, 'utf8')
   assert.ok(body.includes('煤炭开采 行业分析报告'))
-  assert.ok(body.includes('### 八、逐轮完整发言'))
+  assert.ok(body.includes('### 四、逐轮完整发言'))
   assert.ok(body.includes('#### 首轮（各自独立陈述）（round 0）'))
   assert.ok(body.includes('#### 审计轮（round 1）'))
   assert.ok(body.includes('#### 第 1 轮讨论（round 2）'))
@@ -761,7 +802,7 @@ test('industry: a finished run writes a durable report keeping every round and t
   assert.ok(body.includes('承认成本优势。'))
   assert.ok(body.includes('本轮修改了模块'))
   assert.ok(body.includes('核验结果：'))
-  assert.ok(body.includes('### 九、证据包明细'))
+  assert.ok(body.includes('### 五、证据包明细'))
   assert.ok(body.includes('行业分析指引'))
   assert.ok(body.includes('行业指引：先看成本曲线。'))
   assert.ok(body.includes('601088'))

@@ -746,7 +746,7 @@ export function apply(ctx, config) {
         '输出完整行业报告（含核心结论、来源总表、审计校验表、数据缺口清单）。默认 50 步上限，超限暂停，' +
         '可用同一 sessionId + continue 续跑。',
       parameters: {
-        industry: { type: 'string', description: '行业配置 id，如 coal（煤炭）或 liner（集运）；续跑时可不传' },
+        industry: { type: 'string', description: '行业配置 id，如 coal（煤炭）、liner（集运）、chipdesign（芯片设计）、hotel（酒店住宿）或 payment（支付与清算）；续跑时可不传' },
         tickers: { type: 'string', description: '可选：覆盖成员公司代码，逗号分隔，如 601088,601225,600188' },
         sessionId: { type: 'string', description: '续跑已有行业分析会话（配合 continue=true）' },
         continue: { type: 'boolean', description: '续跑该会话（默认 true）；false 表示强制新建' },
