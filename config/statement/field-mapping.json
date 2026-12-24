@@ -589,6 +589,9 @@
         "COST_OF_REVENUE": [
           3010
         ],
+        "TAXES_AND_SURCHARGES": [
+          3012
+        ],
         "SELLING_EXPENSE": [
           3013
         ],
@@ -603,6 +606,15 @@
         ],
         "INTEREST_EXPENSE": [
           3017
+        ],
+        "CREDIT_IMPAIRMENT_LOSS": [
+          3021
+        ],
+        "ASSET_IMPAIRMENT_LOSS": [
+          3022
+        ],
+        "OI_INVESTMENT_GAIN": [
+          3024
         ],
         "OPERATING_INCOME": [
           3032

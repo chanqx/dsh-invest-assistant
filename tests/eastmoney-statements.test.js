@@ -129,6 +129,10 @@ test('eastmoney CN: reads the wide A-share table and falls back to 营业收入'
       CURRENCY: 'CNY',
       // A bank has no 营业总收入: only the plain 营业收入 line exists.
       OPERATE_INCOME: 118000000000,
+      OPERATE_TAX_ADD: 18194000000,
+      CREDIT_IMPAIRMENT_INCOME: -9000000,
+      ASSET_IMPAIRMENT_INCOME: -3809000000,
+      INVEST_INCOME: -943000000,
       NETPROFIT: 45000000000
     }
   ]
@@ -141,7 +145,78 @@ test('eastmoney CN: reads the wide A-share table and falls back to 营业收入'
     const byField = new Map(report.items.map((i) => [i.fieldId, i.value]))
     assert.equal(byField.get(3001), 118000, 'the 营业收入 alias fills revenue')
     assert.equal(byField.get(3043), 45000)
+    assert.equal(byField.get(3012), 18194, '税金及附加')
+    assert.equal(byField.get(3021), -9, '信用减值损失 keeps its reported sign')
+    assert.equal(byField.get(3022), -3809, '资产减值损失 keeps its reported sign')
+    assert.equal(byField.get(3024), -943, '投资收益 keeps its reported sign')
+
+    const mapped = mapStatements(data, { fieldMapping: config.fieldMapping, market: 'CN', source: 'EASTMONEY' })
+    const metric = (code) => mapped.rows.find((r) => r.metric_code === code)?.value
+    assert.equal(metric('TAXES_AND_SURCHARGES'), 18194)
+    assert.equal(metric('CREDIT_IMPAIRMENT_LOSS'), -9)
+    assert.equal(metric('ASSET_IMPAIRMENT_LOSS'), -3809)
+    assert.equal(metric('OI_INVESTMENT_GAIN'), -943)
   })
+  fs.rmSync(home, { recursive: true, force: true })
+})
+
+test('eastmoney CN: maps legacy impairment field and only falls back when the new field is absent', async () => {
+  const home = tempHome()
+  const config = loadConfig({ home })
+  const rows = [
+    {
+      SECUCODE: '600519.SH',
+      REPORT_DATE: '2015-12-31 00:00:00',
+      REPORT_TYPE: '年报',
+      CURRENCY: 'CNY',
+      OPERATE_INCOME: 1000000000,
+      ASSET_IMPAIRMENT_LOSS: -20000000
+    }
+  ]
+  await withFetch(reportServer({ RPT_F10_FINANCE_GINCOME: rows }), async () => {
+    const { data } = await fetchStatements({ ticker: '600519', periods: 8, config })
+    const report = data.statements.income.reports[0]
+    const byField = new Map(report.items.map((i) => [i.fieldId, i.value]))
+    assert.equal(byField.get(3022), -20, 'the legacy negative loss field is stored as-is')
+  })
+  fs.rmSync(home, { recursive: true, force: true })
+})
+
+test('CN income: futu field ids for taxes, impairment and investment gain map to the same metrics', () => {
+  const home = tempHome()
+  const config = loadConfig({ home })
+  const data = {
+    ticker: '600938',
+    market: 'CN',
+    currency: 'CNY',
+    statements: {
+      income: {
+        fields: [],
+        reports: [
+          {
+            period: '2025/FY',
+            periodEnd: '2025-12-31',
+            ftype: 7,
+            currency: 'CNY',
+            items: [
+              { fieldId: 3012, value: 18194 },
+              { fieldId: 3021, value: -9 },
+              { fieldId: 3022, value: -3809 },
+              { fieldId: 3024, value: -943 }
+            ]
+          }
+        ]
+      },
+      balance: { fields: [], reports: [] },
+      cashflow: { fields: [], reports: [] }
+    }
+  }
+  const mapped = mapStatements(data, { fieldMapping: config.fieldMapping, market: 'CN', source: 'FUTU_API' })
+  const metric = (code) => mapped.rows.find((r) => r.metric_code === code && r.period_type === 'FY')?.value
+  assert.equal(metric('TAXES_AND_SURCHARGES'), 18194)
+  assert.equal(metric('CREDIT_IMPAIRMENT_LOSS'), -9)
+  assert.equal(metric('ASSET_IMPAIRMENT_LOSS'), -3809)
+  assert.equal(metric('OI_INVESTMENT_GAIN'), -943)
   fs.rmSync(home, { recursive: true, force: true })
 })
 

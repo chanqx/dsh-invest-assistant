@@ -50,6 +50,21 @@
       ]
     },
     {
+      "code": "TAXES_AND_SURCHARGES",
+      "name_cn": "营业税金及附加",
+      "name_en": "Taxes and surcharges",
+      "statement": "income",
+      "parent": "TOTAL_OPERATING_COST",
+      "sort_order": 22,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "税金及附加",
+        "营业税金及附加",
+        "taxes and surcharges"
+      ]
+    },
+    {
       "code": "GROSS_PROFIT",
       "name_cn": "毛利",
       "name_en": "Gross profit",
@@ -270,7 +285,7 @@
       "name_cn": "投资收益",
       "name_en": "Investment gain",
       "statement": "income",
-      "parent": "OTHER_INCOME_EXPENSE",
+      "parent": null,
       "sort_order": 551,
       "value_type": "FLOW",
       "unit": "million",
@@ -342,6 +357,34 @@
         "利润特殊项目",
         "其他营业外收支",
         "other income expense items"
+      ]
+    },
+    {
+      "code": "ASSET_IMPAIRMENT_LOSS",
+      "name_cn": "资产减值损失",
+      "name_en": "Asset impairment loss",
+      "statement": "income",
+      "parent": null,
+      "sort_order": 56,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "资产减值损失",
+        "asset impairment loss"
+      ]
+    },
+    {
+      "code": "CREDIT_IMPAIRMENT_LOSS",
+      "name_cn": "信用减值损失",
+      "name_en": "Credit impairment loss",
+      "statement": "income",
+      "parent": null,
+      "sort_order": 57,
+      "value_type": "FLOW",
+      "unit": "million",
+      "aliases": [
+        "信用减值损失",
+        "credit impairment loss"
       ]
     },
     {
