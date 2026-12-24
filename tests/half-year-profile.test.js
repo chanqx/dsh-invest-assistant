@@ -53,6 +53,10 @@ function seedHalfYear(config) {
     flow(`FY${year}`, 'FY', revenue)
     stock(`${year}Q4`, revenue * 4)
   }
+  // Legacy quarterly rows from before the issuer switched to half-year
+  // reporting make SINGLE_Q look like the dossier's granularity; the income
+  // axis still has to come from the CUMULATIVE H1 + FY rows only.
+  for (const period of ['2014Q1', '2014Q2', '2014Q3', '2014Q4']) flow(period, 'SINGLE_Q', 100)
   flow('2026Q2', 'CUMULATIVE', 136485)
   stock('2026Q4', 1155673)
   store.replaceMetricValues('00001', rows)
